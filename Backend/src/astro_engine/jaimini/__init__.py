@@ -6,6 +6,11 @@ from src.astro_engine.jaimini.aspects import (
     has_rashi_drishti,
     rashi_drishti_targets,
 )
+from src.astro_engine.jaimini.chart import (
+    JaiminiChartContext,
+    compute_jaimini_chart,
+    compute_jaimini_chart_from_utc,
+)
 from src.astro_engine.jaimini.config import (
     ArudhaExceptionRule,
     CharaDashaRule,
@@ -44,11 +49,14 @@ __all__ = [
     "CharaKarakaScheme",
     "CharaKarakasResult",
     "DualLordRule",
+    "JaiminiChartContext",
     "JaiminiConfig",
     "calculate_argala",
     "calculate_arudha_padas",
     "calculate_chara_dasha",
     "calculate_chara_karakas",
+    "compute_jaimini_chart",
+    "compute_jaimini_chart_from_utc",
     "has_rashi_drishti",
     "rashi_drishti_targets",
     "resolve_jaimini_sign_lord",

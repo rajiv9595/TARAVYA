@@ -1,0 +1,86 @@
+"""Root process liveness and dependency readiness endpoints."""
+
+from __future__ import annotations
+
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, status
+from fastapi.responses import JSONResponse
+from redis.asyncio import Redis
+from sqlalchemy.ext.asyncio import AsyncEngine
+
+from src.api.dependencies import get_db_engine, get_ephemeris_engine, get_redis_client
+from src.api.schemas.common import (
+    DependencyHealth,
+    HealthLiveResponse,
+    HealthReadyResponse,
+)
+from src.astro_engine.core.ephemeris import EphemerisEngine
+from src.astro_engine.core.exceptions import EphemerisFileError
+from src.astro_engine.core.versioning import ENGINE_VERSION
+from src.core.database import check_database_health
+from src.core.exceptions import CacheConnectionError, DatabaseConnectionError
+from src.core.redis import check_redis_health
+
+router = APIRouter(tags=["health"])
+
+
+@router.get(
+    "/health/live",
+    response_model=HealthLiveResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Process liveness probe",
+)
+async def health_live() -> HealthLiveResponse:
+    """Confirm the FastAPI process and event loop are responsive."""
+    return HealthLiveResponse(
+        status="ok",
+        service="taravya-backend",
+        engine_version=ENGINE_VERSION,
+    )
+
+
+@router.get(
+    "/health/ready",
+    response_model=HealthReadyResponse,
+    summary="Dependency readiness probe (PostgreSQL, Redis, Swiss Ephemeris)",
+)
+async def health_ready(
+    db_engine: Annotated[AsyncEngine, Depends(get_db_engine)],
+    redis: Annotated[Redis, Depends(get_redis_client)],
+    ephemeris: Annotated[EphemerisEngine, Depends(get_ephemeris_engine)],
+) -> JSONResponse:
+    """Verify PostgreSQL 16 pool, Redis 7 client, and verified ``.se1`` ephemeris files."""
+    deps: dict[str, DependencyHealth] = {}
+    all_up = True
+
+    try:
+        ok = await check_database_health(db_engine)
+        deps["postgres"] = DependencyHealth(status="up" if ok else "down")
+        all_up = all_up and ok
+    except DatabaseConnectionError as exc:
+        deps["postgres"] = DependencyHealth(status="down", detail=exc.message)
+        all_up = False
+
+    try:
+        ok = await check_redis_health(redis)
+        deps["redis"] = DependencyHealth(status="up" if ok else "down")
+        all_up = all_up and ok
+    except CacheConnectionError as exc:
+        deps["redis"] = DependencyHealth(status="down", detail=exc.message)
+        all_up = False
+
+    try:
+        ephemeris.verify_ephemeris_files()
+        deps["ephemeris"] = DependencyHealth(status="up")
+    except EphemerisFileError as exc:
+        deps["ephemeris"] = DependencyHealth(status="down", detail=str(exc))
+        all_up = False
+
+    body = HealthReadyResponse(
+        status="ready" if all_up else "degraded",
+        engine_version=ENGINE_VERSION,
+        dependencies=deps,
+    )
+    http_status = status.HTTP_200_OK if all_up else status.HTTP_503_SERVICE_UNAVAILABLE
+    return JSONResponse(status_code=http_status, content=body.model_dump(mode="json"))

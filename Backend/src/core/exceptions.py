@@ -35,3 +35,27 @@ class CacheConnectionError(TaravyaError):
 
 class SecurityError(TaravyaError):
     """Raised on signature verification or cryptographic validation failures."""
+
+
+class NotFoundError(TaravyaError):
+    """Raised when a requested database entity does not exist."""
+
+
+class ConflictError(TaravyaError):
+    """Raised on state conflict, optimistic locking, or immutability violations."""
+
+
+class ImmutableRecordError(ConflictError):
+    """Raised when attempting to mutate an immutable record such as a birth profile."""
+
+
+class IdempotencyConflictError(ConflictError):
+    """Raised when an Idempotency-Key is reused with a different request payload."""
+
+
+class IdempotencyInProgressError(ConflictError):
+    """Raised when a matching in-flight idempotent request has not yet completed."""
+
+
+class ValidationDomainError(TaravyaError):
+    """Raised when a domain input fails business/timezone/coordinate validation."""

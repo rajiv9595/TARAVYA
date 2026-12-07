@@ -38,6 +38,12 @@ class Settings(BaseSettings):
 
     ephe_dir: Path = Field(default=Path("./ephe"))
 
+    chart_cache_ttl_seconds: int = Field(default=3600, ge=10, le=604800)
+    chart_lock_ttl_seconds: int = Field(default=15, ge=1, le=120)
+    chart_lock_wait_timeout_seconds: float = Field(default=5.0, gt=0.1, le=30.0)
+    idempotency_ttl_seconds: int = Field(default=86400, ge=60, le=604800)
+    astro_compute_max_concurrency: int = Field(default=16, ge=1, le=256)
+
     @field_validator("database_url")
     @classmethod
     def _validate_database_url(cls, value: str) -> str:
