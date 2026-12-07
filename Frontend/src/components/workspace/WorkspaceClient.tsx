@@ -234,13 +234,10 @@ export function WorkspaceClient() {
             <span className="font-serif text-[22px] font-semibold tracking-tight text-[#1E1B18]">
               TARAVYA
             </span>
-            <span className="hidden sm:inline font-mono text-[11px] uppercase tracking-[0.1em] text-[#9A6B26] border border-[#D8CFC0] bg-[#F5F0E6] px-2 py-0.5 rounded-[2px]">
-              Engine v1.2.0
-            </span>
           </div>
           <span className="hidden md:inline-block h-4 w-[1px] bg-[#D8CFC0]" />
           <span className="hidden md:inline text-[12px] text-[#5C5449]">
-            Classical Jyotish &amp; Ephemeris Ledger
+            Classical Jyotish &amp; Astrology
           </span>
         </div>
 
@@ -251,7 +248,7 @@ export function WorkspaceClient() {
               htmlFor="active-profile-select"
               className="hidden lg:inline text-[11px] font-semibold uppercase tracking-[0.06em] text-[#5C5449]"
             >
-              Native
+              Profile
             </label>
             <select
               id="active-profile-select"
@@ -286,13 +283,10 @@ export function WorkspaceClient() {
             + New Birth Profile
           </button>
 
-          {/* Authenticated Principal Badge */}
+          {/* Authenticated User Email */}
           {user && (
-            <div className="flex items-center gap-2 border border-[#D8CFC0] bg-[#F5F0E6] px-2.5 py-1 rounded-[2px]">
+            <div className="flex items-center border border-[#D8CFC0] bg-[#F5F0E6] px-2.5 py-1 rounded-[2px]">
               <span className="text-[12px] text-[#1E1B18]">{user.email}</span>
-              <span className="font-mono text-[10px] uppercase tracking-[0.08em] text-[#9A6B26] border border-[#D8CFC0] bg-[#FAF7F0] px-1.5 py-0.5 rounded-[2px]">
-                {user.role}
-              </span>
             </div>
           )}
 
@@ -312,7 +306,7 @@ export function WorkspaceClient() {
         <aside className="w-full md:w-64 shrink-0 border-b md:border-b-0 md:border-r border-[#D8CFC0] bg-[#FAF7F0] flex flex-col justify-between">
           <nav aria-label="Workspace Sections" className="p-3 space-y-1">
             <div className="px-2.5 pb-2 pt-1 font-mono text-[10px] uppercase tracking-[0.12em] text-[#5C5449]">
-              Reference Sections
+              Sections
             </div>
             {NAV_ITEMS.map((item) => {
               const isActive = activeNav === item.id;
@@ -338,10 +332,10 @@ export function WorkspaceClient() {
             })}
           </nav>
 
-          {/* Compact Archival Metadata Footer in Rail */}
+          {/* Compact Active Profile Summary in Rail */}
           <div className="border-t border-[#D8CFC0] p-4 space-y-2 text-[12px]">
             <div className="font-mono text-[10px] uppercase tracking-[0.1em] text-[#9A6B26]">
-              Session Ledger
+              Active Profile
             </div>
             {activeProfile ? (
               <div className="space-y-1">

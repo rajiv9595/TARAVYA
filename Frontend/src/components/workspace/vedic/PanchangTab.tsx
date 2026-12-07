@@ -89,10 +89,10 @@ export function PanchangTab({
     <div className="border border-[#D8CFC0] bg-[#FAF7F0] rounded-[3px] overflow-hidden">
       <div className="border-b border-[#D8CFC0] bg-[#F5F0E6] px-4 py-2.5 flex items-center justify-between gap-2">
         <h3 className="font-serif text-[15px] font-semibold text-[#1E1B18]">
-          Sunrise-Anchored Vedic Panchang Ledger
+          Sunrise-Anchored Vedic Panchang
         </h3>
         <span className="font-mono text-[11px] text-[#9A6B26]">
-          Swiss Ephemeris Rise/Set Engine
+          Solar Rise &amp; Set
         </span>
       </div>
 

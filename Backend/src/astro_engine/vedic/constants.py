@@ -353,6 +353,27 @@ def whole_sign_house(planet_sign: Rashi, lagna_sign: Rashi) -> int:
     return ((int(planet_sign) - int(lagna_sign)) % 12) + 1
 
 
+def graha_drishti_offsets(body: PlanetBody) -> tuple[int, ...]:
+    """Return classical Parashari Graha Drishti house offsets (1-based) for ``body``."""
+    if body == PlanetBody.MARS:
+        return (4, 7, 8)
+    if body == PlanetBody.JUPITER:
+        return (5, 7, 9)
+    if body == PlanetBody.SATURN:
+        return (3, 7, 10)
+    return (7,)
+
+
+def planet_aspects_rashi(
+    aspecter: PlanetBody,
+    aspecter_rashi: Rashi,
+    target_rashi: Rashi,
+) -> bool:
+    """Return True if ``aspecter`` in ``aspecter_rashi`` casts full Graha Drishti onto ``target_rashi``."""
+    dist = whole_sign_house(target_rashi, aspecter_rashi)
+    return dist in graha_drishti_offsets(aspecter)
+
+
 def circular_distance_deg(lon_a: float, lon_b: float) -> float:
     """Return shortest unsigned circular angular separation in degrees ``[0, 180]``."""
     a = normalize_degrees(lon_a)

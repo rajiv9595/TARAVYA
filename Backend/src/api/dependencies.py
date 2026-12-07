@@ -3,14 +3,17 @@
 from __future__ import annotations
 
 import asyncio
+import threading
 from collections.abc import AsyncIterator
 from typing import Annotated, cast
 
+import httpx
 from arq.connections import ArqRedis
 from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
+from timezonefinder import TimezoneFinder
 
 from src.astro_engine.core.ephemeris import EphemerisEngine
 from src.core.config import Settings
@@ -22,8 +25,10 @@ from src.services.auth_service import AuthService, decode_access_token
 from src.services.chart_service import ChartService
 from src.services.idempotency_service import IdempotencyService
 from src.services.job_service import JobService
+from src.services.location_service import GeoapifyLocationService
 from src.services.profile_service import ProfileService
 from src.services.storage import ArtifactStorage
+from src.services.transit_service import TransitService
 
 _bearer_scheme = HTTPBearer(auto_error=False)
 
@@ -143,6 +148,57 @@ def get_auth_service(
 ) -> AuthService:
     """Build request-scoped ``AuthService``."""
     return AuthService(session=session, settings=settings)
+
+
+def _resolve_optional_redis(request: Request) -> Redis | None:
+    override = request.app.dependency_overrides.get(get_redis_client)
+    if override is not None:
+        return cast("Redis | None", override())
+    return cast("Redis | None", getattr(request.app.state, "redis", None))
+
+
+def get_location_service(
+    request: Request,
+    settings: Annotated[Settings, Depends(get_app_settings)],
+) -> GeoapifyLocationService:
+    """Build request-scoped ``GeoapifyLocationService`` reusing lifespan singletons."""
+    http_client = cast(
+        "httpx.AsyncClient | None",
+        getattr(request.app.state, "geoapify_http_client", None),
+    )
+    timezone_finder = cast(
+        "TimezoneFinder | None",
+        getattr(request.app.state, "timezone_finder", None),
+    )
+    timezone_lock = cast(
+        "threading.Lock | None",
+        getattr(request.app.state, "timezone_finder_lock", None),
+    )
+    redis_client = _resolve_optional_redis(request)
+    return GeoapifyLocationService(
+        settings=settings,
+        http_client=http_client,
+        redis_client=redis_client,
+        timezone_finder=timezone_finder,
+        timezone_lock=timezone_lock,
+    )
+
+
+def get_transit_service(
+    request: Request,
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    ephemeris: Annotated[EphemerisEngine, Depends(get_ephemeris_engine)],
+    settings: Annotated[Settings, Depends(get_app_settings)],
+    compute_semaphore: Annotated[asyncio.Semaphore, Depends(get_compute_semaphore)],
+) -> TransitService:
+    """Build request-scoped ``TransitService`` reusing optional fail-open Redis."""
+    return TransitService(
+        session=session,
+        redis=_resolve_optional_redis(request),
+        ephemeris=ephemeris,
+        settings=settings,
+        compute_semaphore=compute_semaphore,
+    )
 
 
 async def get_current_user(

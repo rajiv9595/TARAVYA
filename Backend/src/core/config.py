@@ -63,6 +63,10 @@ class Settings(BaseSettings):
     meta_circuit_failure_threshold: int = Field(default=5, ge=1, le=100)
     meta_circuit_recovery_timeout_seconds: float = Field(default=30.0, gt=0.1, le=600.0)
 
+    geoapify_api_key: str | None = Field(default=None)
+    geoapify_timeout_seconds: float = Field(default=4.0, gt=0.2, le=30.0)
+    geoapify_cache_ttl_seconds: int = Field(default=604800, ge=60, le=2592000)
+
     jwt_secret_key: str | None = Field(default=None)
     jwt_algorithm: Literal["HS256"] = "HS256"
     jwt_access_token_expire_minutes: int = Field(default=15, ge=1, le=1440)

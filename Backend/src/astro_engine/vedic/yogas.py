@@ -11,6 +11,7 @@ from src.astro_engine.vedic.constants import (
     EXALTATION_SIGNS,
     SIGN_LORDS,
     Rashi,
+    planet_aspects_rashi,
     whole_sign_house,
 )
 from src.astro_engine.vedic.dignities import PlanetDignity
@@ -43,19 +44,7 @@ def _house_lord(house_num: int, lagna_rashi: Rashi) -> PlanetBody:
     return SIGN_LORDS[sign]
 
 
-def _planet_aspects_rashi(
-    aspecter: PlanetBody,
-    aspecter_rashi: Rashi,
-    target_rashi: Rashi,
-) -> bool:
-    dist = whole_sign_house(target_rashi, aspecter_rashi)
-    if dist == 7:
-        return True
-    if aspecter == PlanetBody.MARS and dist in (4, 8):
-        return True
-    if aspecter == PlanetBody.JUPITER and dist in (5, 9):
-        return True
-    return aspecter == PlanetBody.SATURN and dist in (3, 10)
+_planet_aspects_rashi = planet_aspects_rashi
 
 
 def evaluate_parashari_yogas(

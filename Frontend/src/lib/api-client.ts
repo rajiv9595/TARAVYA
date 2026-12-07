@@ -20,6 +20,10 @@ import type {
   WesternChartEnvelope,
   WesternChartRequestPayload,
 } from "@/types/multi-system";
+import type {
+  LocationAutocompleteRequestPayload,
+  LocationAutocompleteResponsePayload,
+} from "@/types/locations";
 import type { VedicChartEnvelope, VedicChartRequestPayload } from "@/types/vedic";
 
 export function getPublicApiBaseUrl(): string {
@@ -30,6 +34,19 @@ export function getPublicApiBaseUrl(): string {
 export interface ApiFetchAuthContext {
   getAccessToken: () => string | null;
   refreshAccessToken: () => Promise<string | null>;
+}
+
+function rethrowIfAborted(err: unknown, signal?: AbortSignal | null): void {
+  if (
+    signal?.aborted ||
+    (err instanceof DOMException && err.name === "AbortError") ||
+    (typeof err === "object" &&
+      err !== null &&
+      "name" in err &&
+      (err as { name?: unknown }).name === "AbortError")
+  ) {
+    throw err;
+  }
 }
 
 async function fetchWithAuthRetry(
@@ -63,11 +80,12 @@ async function fetchWithAuthRetry(
   let response: Response;
   try {
     response = await execute(token);
-  } catch {
+  } catch (err) {
+    rethrowIfAborted(err, init.signal);
     throw new TaravyaApiError({
       status: 0,
       code: "NETWORK_ERROR",
-      message: "Unable to reach the TARAVYA API server. Verify FastAPI is running on :8080.",
+      message: "Unable to connect right now. Please try again in a moment.",
     });
   }
 
@@ -76,11 +94,12 @@ async function fetchWithAuthRetry(
     if (refreshedToken) {
       try {
         response = await execute(refreshedToken);
-      } catch {
+      } catch (err) {
+        rethrowIfAborted(err, init.signal);
         throw new TaravyaApiError({
           status: 0,
           code: "NETWORK_ERROR",
-          message: "Network failure while retrying authenticated request.",
+          message: "Connection interrupted. Please try again.",
         });
       }
     }
@@ -285,4 +304,21 @@ export async function downloadKundliPdf(
     filename,
     sha256Hex: response.headers.get("X-Artifact-SHA256"),
   };
+}
+
+export async function autocompleteLocations(
+  auth: ApiFetchAuthContext,
+  payload: LocationAutocompleteRequestPayload,
+  signal?: AbortSignal,
+): Promise<LocationAutocompleteResponsePayload> {
+  const { data } = await apiFetch<LocationAutocompleteResponsePayload>(
+    "/api/v1/locations/autocomplete",
+    auth,
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+      signal,
+    },
+  );
+  return data;
 }

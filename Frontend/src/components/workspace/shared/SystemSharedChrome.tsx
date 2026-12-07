@@ -63,8 +63,6 @@ interface SystemLedgerHeaderProps {
 export function SystemLedgerHeader({
   eyebrow,
   profile,
-  engineVersion,
-  cacheBadgeLabel,
   accentReadout,
   isFetching,
   onRefresh,
@@ -80,14 +78,6 @@ export function SystemLedgerHeader({
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#9A6B26]">
               {eyebrow}
-            </span>
-            {engineVersion && (
-              <span className="font-mono text-[10px] text-[#5C5449] border border-[#D8CFC0] bg-[#F5F0E6] px-1.5 py-0.5 rounded-[2px] tabular-nums">
-                Engine v{engineVersion}
-              </span>
-            )}
-            <span className="font-mono text-[10px] text-[#5C5449] border border-[#D8CFC0] bg-[#F5F0E6] px-1.5 py-0.5 rounded-[2px]">
-              {cacheBadgeLabel}
             </span>
             {accentReadout && (
               <span className="font-mono text-[10px] text-[#7C241D] border border-[#7C241D]/30 bg-[#F5F0E6] px-1.5 py-0.5 rounded-[2px] tabular-nums">
@@ -148,21 +138,16 @@ export function SystemErrorBanner({ error, onRetry }: SystemErrorBannerProps) {
     >
       <div className="space-y-0.5">
         <div className="font-mono text-[11px] uppercase tracking-[0.08em] text-[#7C241D]">
-          Backend Error · {error.code}
+          Unable to Load Calculation
         </div>
         <p className="text-[13px] text-[#1E1B18]">{error.message}</p>
-        {error.correlationId && (
-          <p className="font-mono text-[11px] text-[#5C5449]">
-            correlation_id: {error.correlationId}
-          </p>
-        )}
       </div>
       <button
         type="button"
         onClick={onRetry}
         className="border border-[#7C241D] bg-[#7C241D] px-3 py-1.5 text-[12px] font-medium text-[#FAF7F0] rounded-[2px] hover:bg-[#661D17] cursor-pointer"
       >
-        Retry Calculation
+        Retry
       </button>
     </div>
   );

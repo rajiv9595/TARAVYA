@@ -1,5 +1,9 @@
 "use client";
 
+import { LocationAutocompleteInput } from "@/components/workspace/shared/LocationAutocompleteInput";
+import { mapSuggestionToFormFields } from "@/lib/location-helpers";
+import type { LocationSuggestion } from "@/types/locations";
+
 import { type FormEvent, useRef, useState } from "react";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { createBirthProfile } from "@/lib/api-client";
@@ -47,10 +51,7 @@ export function BirthProfileFormModal({ onClose, onCreated }: BirthProfileFormMo
   const [values, setValues] = useState<FormValues>(INITIAL_VALUES);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [errorCode, setErrorCode] = useState<string | null>(null);
-  const [correlationId, setCorrelationId] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
-  const [activeIdemKey, setActiveIdemKey] = useState<string | null>(null);
 
   const idemKeyRef = useRef<string | null>(null);
   const payloadSigRef = useRef<string>("");
@@ -59,21 +60,37 @@ export function BirthProfileFormModal({ onClose, onCreated }: BirthProfileFormMo
     setValues((prev) => ({ ...prev, [key]: val }));
     setFieldErrors((prev) => ({ ...prev, [key]: "" }));
     setErrorMsg(null);
-    setErrorCode(null);
     // Invalidate Idempotency-Key whenever payload is edited after an error.
     idemKeyRef.current = null;
-    setActiveIdemKey(null);
+  };
+
+  const applyResolvedLocation = (resolved: LocationSuggestion) => {
+    const mapped = mapSuggestionToFormFields(resolved);
+    setValues((prev) => ({
+      ...prev,
+      place_name: mapped.place_name,
+      latitude: mapped.latitude,
+      longitude: mapped.longitude,
+      iana_timezone: mapped.iana_timezone,
+    }));
+    setFieldErrors((prev) => ({
+      ...prev,
+      place_name: "",
+      latitude: "",
+      longitude: "",
+      iana_timezone: "",
+    }));
+    setErrorMsg(null);
+    idemKeyRef.current = null;
   };
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setErrorMsg(null);
-    setErrorCode(null);
-    setCorrelationId(null);
 
     const nextFieldErrors: Record<string, string> = {};
     if (!values.name.trim()) {
-      nextFieldErrors.name = "Native name is required.";
+      nextFieldErrors.name = "Full name is required.";
     }
     if (!values.birth_date) {
       nextFieldErrors.birth_date = "Birth date is required (YYYY-MM-DD).";
@@ -117,7 +134,6 @@ export function BirthProfileFormModal({ onClose, onCreated }: BirthProfileFormMo
       payloadSigRef.current = sig;
     }
     const idempotencyKey = idemKeyRef.current;
-    setActiveIdemKey(idempotencyKey);
 
     setSubmitting(true);
     try {
@@ -127,13 +143,11 @@ export function BirthProfileFormModal({ onClose, onCreated }: BirthProfileFormMo
     } catch (err) {
       if (err instanceof TaravyaApiError) {
         setErrorMsg(err.message);
-        setErrorCode(err.code);
-        setCorrelationId(err.correlationId);
         if (Object.keys(err.fieldErrors).length > 0) {
           setFieldErrors(err.fieldErrors);
         }
       } else {
-        setErrorMsg("Unable to save birth profile. Verify connection to API server.");
+        setErrorMsg("Unable to save birth profile right now. Please try again.");
       }
     } finally {
       setSubmitting(false);
@@ -152,13 +166,13 @@ export function BirthProfileFormModal({ onClose, onCreated }: BirthProfileFormMo
         <div className="border-b border-[#D8CFC0] px-6 py-5 flex items-start justify-between gap-4 bg-[#FAF7F0]">
           <div>
             <p className="font-mono text-[11px] uppercase tracking-[0.12em] text-[#9A6B26]">
-              Immutable Ephemeris Input
+              Birth Record
             </p>
             <h2 id="create-profile-title" className="mt-1 font-serif text-[20px] font-semibold text-[#1E1B18]">
               New Birth Profile
             </h2>
             <p className="mt-1 text-[12px] text-[#5C5449]">
-              Birth coordinates and local timestamps become write-once ledger entries.
+              Enter accurate birth date, local time, and birthplace.
             </p>
           </div>
           <button
@@ -177,19 +191,7 @@ export function BirthProfileFormModal({ onClose, onCreated }: BirthProfileFormMo
               role="alert"
               className="border border-[#7C241D] bg-[#F5F0E6] px-3.5 py-3 rounded-[2px] text-[13px]"
             >
-              <div className="flex items-start justify-between gap-2">
-                <span className="font-medium text-[#7C241D]">{errorMsg}</span>
-                {errorCode && (
-                  <span className="shrink-0 font-mono text-[11px] text-[#7C241D] border border-[#D8CFC0] bg-[#FAF7F0] px-1.5 py-0.5 rounded-[2px]">
-                    {errorCode}
-                  </span>
-                )}
-              </div>
-              {correlationId && (
-                <p className="mt-1.5 font-mono text-[11px] text-[#5C5449] tabular-nums">
-                  Correlation ID: {correlationId}
-                </p>
-              )}
+              <span className="font-medium text-[#7C241D]">{errorMsg}</span>
             </div>
           )}
 
@@ -198,7 +200,7 @@ export function BirthProfileFormModal({ onClose, onCreated }: BirthProfileFormMo
               htmlFor="bp-name"
               className="block text-[11px] font-semibold uppercase tracking-[0.06em] text-[#5C5449]"
             >
-              Native / Profile Name *
+              Full Name *
             </label>
             <input
               id="bp-name"
@@ -208,7 +210,7 @@ export function BirthProfileFormModal({ onClose, onCreated }: BirthProfileFormMo
               maxLength={160}
               value={values.name}
               onChange={(e) => updateField("name", e.target.value)}
-              placeholder="e.g. Rajiv Test"
+              placeholder="Enter full name"
               className="mt-1 w-full border border-[#D8CFC0] bg-[#F5F0E6] px-3 py-2 text-[14px] text-[#1E1B18] placeholder:text-[#5C5449]/60 rounded-[2px] focus:border-[#7C241D] focus:outline-none"
             />
             {fieldErrors.name && (
@@ -252,11 +254,11 @@ export function BirthProfileFormModal({ onClose, onCreated }: BirthProfileFormMo
                 required
                 value={values.birth_time}
                 onChange={(e) => updateField("birth_time", e.target.value)}
-                placeholder="00:02:00"
+                placeholder="HH:MM:SS"
                 className="mt-1 w-full border border-[#D8CFC0] bg-[#F5F0E6] px-3 py-2 font-mono tabular-nums text-[14px] text-[#1E1B18] placeholder:text-[#5C5449]/60 rounded-[2px] focus:border-[#7C241D] focus:outline-none"
               />
               <p className="mt-1 text-[11px] text-[#5C5449]">
-                Naive 24h wall-clock time (no timezone offset).
+                24-hour local clock time (e.g. 14:30:00).
               </p>
               {fieldErrors.birth_time && (
                 <p className="mt-1 text-[12px] text-[#7C241D]">{fieldErrors.birth_time}</p>
@@ -264,13 +266,25 @@ export function BirthProfileFormModal({ onClose, onCreated }: BirthProfileFormMo
             </div>
           </div>
 
+          <LocationAutocompleteInput
+            id="bp-place"
+            name="place_name"
+            label="Place of Birth"
+            placeholder="Search city, town, or village"
+            maxLength={255}
+            value={values.place_name}
+            onValueChange={(val) => updateField("place_name", val)}
+            onResolved={applyResolvedLocation}
+            errorText={fieldErrors.place_name}
+          />
+
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label
                 htmlFor="bp-lat"
                 className="block text-[11px] font-semibold uppercase tracking-[0.06em] text-[#5C5449]"
               >
-                Latitude (deg N/S) *
+                Latitude *
               </label>
               <input
                 id="bp-lat"
@@ -280,7 +294,7 @@ export function BirthProfileFormModal({ onClose, onCreated }: BirthProfileFormMo
                 required
                 value={values.latitude}
                 onChange={(e) => updateField("latitude", e.target.value)}
-                placeholder="16.9341"
+                placeholder="Decimal degrees (-90 to 90)"
                 className="mt-1 w-full border border-[#D8CFC0] bg-[#F5F0E6] px-3 py-2 font-mono tabular-nums text-[14px] text-[#1E1B18] placeholder:text-[#5C5449]/60 rounded-[2px] focus:border-[#7C241D] focus:outline-none"
               />
               {fieldErrors.latitude && (
@@ -293,7 +307,7 @@ export function BirthProfileFormModal({ onClose, onCreated }: BirthProfileFormMo
                 htmlFor="bp-lon"
                 className="block text-[11px] font-semibold uppercase tracking-[0.06em] text-[#5C5449]"
               >
-                Longitude (deg E/W) *
+                Longitude *
               </label>
               <input
                 id="bp-lon"
@@ -303,7 +317,7 @@ export function BirthProfileFormModal({ onClose, onCreated }: BirthProfileFormMo
                 required
                 value={values.longitude}
                 onChange={(e) => updateField("longitude", e.target.value)}
-                placeholder="81.9552"
+                placeholder="Decimal degrees (-180 to 180)"
                 className="mt-1 w-full border border-[#D8CFC0] bg-[#F5F0E6] px-3 py-2 font-mono tabular-nums text-[14px] text-[#1E1B18] placeholder:text-[#5C5449]/60 rounded-[2px] focus:border-[#7C241D] focus:outline-none"
               />
               {fieldErrors.longitude && (
@@ -318,14 +332,14 @@ export function BirthProfileFormModal({ onClose, onCreated }: BirthProfileFormMo
                 htmlFor="bp-tz"
                 className="block text-[11px] font-semibold uppercase tracking-[0.06em] text-[#5C5449]"
               >
-                IANA Timezone
+                Timezone
               </label>
               <button
                 type="button"
                 onClick={() => updateField("iana_timezone", "")}
                 className="font-mono text-[11px] text-[#7C241D] underline underline-offset-2 cursor-pointer"
               >
-                Auto-resolve from coordinates
+                Auto-detect from coordinates
               </button>
             </div>
             <input
@@ -335,7 +349,7 @@ export function BirthProfileFormModal({ onClose, onCreated }: BirthProfileFormMo
               maxLength={64}
               value={values.iana_timezone}
               onChange={(e) => updateField("iana_timezone", e.target.value)}
-              placeholder="Asia/Kolkata (leave blank to auto-resolve)"
+              placeholder="Timezone (leave blank to auto-detect)"
               className="mt-1 w-full border border-[#D8CFC0] bg-[#F5F0E6] px-3 py-2 font-mono text-[13px] text-[#1E1B18] placeholder:text-[#5C5449]/60 rounded-[2px] focus:border-[#7C241D] focus:outline-none"
             />
             <div className="mt-2 flex flex-wrap gap-1.5">
@@ -376,38 +390,16 @@ export function BirthProfileFormModal({ onClose, onCreated }: BirthProfileFormMo
                 }
                 className="mt-1 w-full border border-[#D8CFC0] bg-[#F5F0E6] px-3 py-2 text-[13px] text-[#1E1B18] rounded-[2px] focus:border-[#7C241D] focus:outline-none"
               >
-                <option value="raise">raise — Reject DST fold cleanly (422)</option>
-                <option value="earlier">earlier — First standard occurrence</option>
-                <option value="later">later — Second standard occurrence</option>
+                <option value="raise">Strict — Verify ambiguous DST time</option>
+                <option value="earlier">Earlier — First occurrence</option>
+                <option value="later">Later — Second occurrence</option>
               </select>
             </div>
 
-            <div>
-              <label
-                htmlFor="bp-place"
-                className="block text-[11px] font-semibold uppercase tracking-[0.06em] text-[#5C5449]"
-              >
-                Place Name (Optional)
-              </label>
-              <input
-                id="bp-place"
-                name="place_name"
-                type="text"
-                maxLength={255}
-                value={values.place_name}
-                onChange={(e) => updateField("place_name", e.target.value)}
-                placeholder="Anaparthy, Andhra Pradesh, India"
-                className="mt-1 w-full border border-[#D8CFC0] bg-[#F5F0E6] px-3 py-2 text-[14px] text-[#1E1B18] placeholder:text-[#5C5449]/60 rounded-[2px] focus:border-[#7C241D] focus:outline-none"
-              />
-            </div>
+
           </div>
 
           <div className="border-t border-[#D8CFC0] pt-4 space-y-3">
-            {activeIdemKey && (
-              <p className="font-mono text-[11px] text-[#5C5449] tabular-nums">
-                Idempotency-Key: {activeIdemKey}
-              </p>
-            )}
             <div className="flex items-center justify-end gap-3">
               <button
                 type="button"
@@ -421,7 +413,7 @@ export function BirthProfileFormModal({ onClose, onCreated }: BirthProfileFormMo
                 disabled={submitting}
                 className="border border-[#7C241D] bg-[#7C241D] px-5 py-2 text-[13px] font-medium text-[#FAF7F0] rounded-[2px] hover:bg-[#661D17] disabled:opacity-60 cursor-pointer disabled:cursor-not-allowed"
               >
-                {submitting ? "Validating & Saving..." : "Save Immutable Profile"}
+                {submitting ? "Saving..." : "Save Profile"}
               </button>
             </div>
           </div>

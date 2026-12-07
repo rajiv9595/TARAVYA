@@ -64,6 +64,38 @@ def determine_aspect_phase(
     return AspectPhase.APPLYING if err_next < err_now else AspectPhase.SEPARATING
 
 
+def _append_pair_aspects(
+    pt_a: AspectPoint,
+    pt_b: AspectPoint,
+    active_types: tuple[WesternAspectType, ...],
+    aspect_orbs: dict[WesternAspectType, float],
+    out: list[WesternAspect],
+) -> None:
+    sep = circular_separation_deg(pt_a.longitude, pt_b.longitude)
+    for aspect_type in active_types:
+        exact_angle = aspect_type.exact_angle_deg
+        orb = abs(sep - exact_angle)
+        if orb <= aspect_orbs[aspect_type]:
+            phase = determine_aspect_phase(
+                pt_a.longitude,
+                pt_a.speed_longitude,
+                pt_b.longitude,
+                pt_b.speed_longitude,
+                exact_angle,
+            )
+            out.append(
+                WesternAspect(
+                    body_a=pt_a.name,
+                    body_b=pt_b.name,
+                    aspect_type=aspect_type,
+                    exact_angle_deg=exact_angle,
+                    separation_deg=sep,
+                    orb_deg=orb,
+                    phase=phase,
+                )
+            )
+
+
 def calculate_western_aspects(
     points: tuple[AspectPoint, ...],
     *,
@@ -80,27 +112,25 @@ def calculate_western_aspects(
     detected: list[WesternAspect] = []
     for idx, pt_a in enumerate(points):
         for pt_b in points[idx + 1 :]:
-            sep = circular_separation_deg(pt_a.longitude, pt_b.longitude)
-            for aspect_type in active_types:
-                exact_angle = aspect_type.exact_angle_deg
-                orb = abs(sep - exact_angle)
-                if orb <= aspect_orbs[aspect_type]:
-                    phase = determine_aspect_phase(
-                        pt_a.longitude,
-                        pt_a.speed_longitude,
-                        pt_b.longitude,
-                        pt_b.speed_longitude,
-                        exact_angle,
-                    )
-                    detected.append(
-                        WesternAspect(
-                            body_a=pt_a.name,
-                            body_b=pt_b.name,
-                            aspect_type=aspect_type,
-                            exact_angle_deg=exact_angle,
-                            separation_deg=sep,
-                            orb_deg=orb,
-                            phase=phase,
-                        )
-                    )
+            _append_pair_aspects(pt_a, pt_b, active_types, aspect_orbs, detected)
+    return tuple(detected)
+
+
+def calculate_cross_western_aspects(
+    sources: tuple[AspectPoint, ...],
+    targets: tuple[AspectPoint, ...],
+    *,
+    aspect_orbs: dict[WesternAspectType, float],
+    include_minor_aspects: bool,
+) -> tuple[WesternAspect, ...]:
+    """Compute active aspects between ``sources`` (e.g. transiting) and ``targets`` (e.g. natal)."""
+    active_types = tuple(
+        aspect_type
+        for aspect_type in WesternAspectType
+        if (aspect_type in aspect_orbs) and (include_minor_aspects or aspect_type.is_major)
+    )
+    detected: list[WesternAspect] = []
+    for pt_src in sources:
+        for pt_tgt in targets:
+            _append_pair_aspects(pt_src, pt_tgt, active_types, aspect_orbs, detected)
     return tuple(detected)

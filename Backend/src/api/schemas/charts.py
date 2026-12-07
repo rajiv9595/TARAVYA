@@ -210,6 +210,7 @@ class PanchangRequest(BaseModel):
     ayanamsa: Ayanamsa = Ayanamsa.LAHIRI
     node_type: NodeType = NodeType.MEAN
     sunrise_convention: SunriseConvention = SunriseConvention.HINDU_GEOMETRIC
+    include_almanac: bool = True
 
     @field_validator("local_time")
     @classmethod

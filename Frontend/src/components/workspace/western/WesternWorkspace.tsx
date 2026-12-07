@@ -311,8 +311,8 @@ export function WesternWorkspace({
 
       {isWaitingFirstPayload && (
         <SystemLoadingPanel
-          label="Computing Western Tropical Wheel..."
-          detail="Calculating Tropical planetary longitudes, Placidus/selected cusps, and Ptolemaic aspect orbs via POST /api/v1/charts/western."
+          label="Calculating Western Tropical Chart..."
+          detail="Computing Tropical planetary positions, house cusps, and Ptolemaic aspect orbs."
         />
       )}
 

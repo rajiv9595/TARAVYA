@@ -9,6 +9,7 @@ import pytest
 from src.astro_engine.core.ephemeris import EphemerisEngine
 from src.astro_engine.core.exceptions import HouseCalculationError
 from src.astro_engine.core.types import Ayanamsa, GeoLocation, NodeType, PlanetBody
+from src.astro_engine.core.versioning import ENGINE_VERSION
 from src.astro_engine.kp.chart import compute_kp_chart
 from src.astro_engine.kp.config import KPConfig, KPNodeAgentRule
 from src.astro_engine.kp.cusps import KPCuspInfo, KPPlanetPlacement
@@ -96,7 +97,7 @@ def test_kp_ayanamsa_variants_and_sunrise_ruling_planets(
         engine=ephemeris_engine,
     )
 
-    assert ctx_old.engine_version == "1.2.0"
+    assert ctx_old.engine_version == ENGINE_VERSION
     assert ctx_old.ayanamsa_deg != ctx_new.ayanamsa_deg
     assert ctx_old.config_fingerprint != ctx_new.config_fingerprint
     assert ctx_old.ruling_planets.vara == Vara.SOMAVARA

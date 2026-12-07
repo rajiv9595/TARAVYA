@@ -8,6 +8,7 @@ import pytest
 from src.astro_engine.core.ephemeris import EphemerisEngine
 from src.astro_engine.core.exceptions import HouseCalculationError
 from src.astro_engine.core.types import GeoLocation, HouseSystem, NodeType, PlanetBody
+from src.astro_engine.core.versioning import ENGINE_VERSION
 from src.astro_engine.western.aspects import (
     AspectPhase,
     AspectPoint,
@@ -82,7 +83,7 @@ def test_western_chart_toggles_and_high_latitude_placidus_failure(
         engine=ephemeris_engine,
     )
 
-    assert ctx.engine_version == "1.2.0"
+    assert ctx.engine_version == ENGINE_VERSION
     assert PlanetBody.CHIRON in ctx.planets
     assert PlanetBody.RAHU in ctx.planets
     assert sum(ctx.element_counts.values()) == 10

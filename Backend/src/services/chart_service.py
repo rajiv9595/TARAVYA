@@ -271,6 +271,7 @@ class ChartService:
         ayanamsa: Ayanamsa,
         node_type: NodeType,
         sunrise_convention: Any,
+        include_almanac: bool = True,
         owner_user_id: UUID | None = None,
     ) -> ChartComputationEnvelope:
         """Compute or retrieve sunrise-anchored Panchang tied to a BirthProfile."""
@@ -279,7 +280,10 @@ class ChartService:
         profile = await self._require_profile(profile_id, owner_user_id=owner_user_id)
         rule_fp = canonical_rule_fingerprint(
             "panchang_api",
-            {"sunrise_convention": sunrise_convention.value},
+            {
+                "sunrise_convention": sunrise_convention.value,
+                "almanac": include_almanac,
+            },
         )
 
         def _run() -> dict[str, Any]:
@@ -299,6 +303,7 @@ class ChartService:
                 node_type=node_type,
                 sunrise_convention=sunrise_convention,
                 engine=self._ephemeris,
+                include_almanac=include_almanac,
             )
             return serialize_astro_payload(panchang)
 
@@ -324,6 +329,7 @@ class ChartService:
         ayanamsa: Ayanamsa,
         node_type: NodeType,
         sunrise_convention: Any,
+        include_almanac: bool = True,
     ) -> ChartComputationEnvelope:
         """Compute sunrise-anchored Panchang for an arbitrary date/location using Redis L1."""
         if not ayanamsa.is_sidereal:
@@ -350,6 +356,7 @@ class ChartService:
                 "aya": ayanamsa.value,
                 "node": node_type.value,
                 "sunrise": sunrise_convention.value,
+                "almanac": include_almanac,
             },
         )
         cache_key = f"taravya:panchang:v1:{ENGINE_VERSION}:{rule_fp}"
@@ -370,6 +377,7 @@ class ChartService:
                 node_type=node_type,
                 sunrise_convention=sunrise_convention,
                 engine=self._ephemeris,
+                include_almanac=include_almanac,
             )
             return serialize_astro_payload(res)
 

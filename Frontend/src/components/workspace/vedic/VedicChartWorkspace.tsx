@@ -265,14 +265,14 @@ export function VedicChartWorkspace({
     return (
       <section className="border border-[#D8CFC0] bg-[#FAF7F0] rounded-[3px] p-6 space-y-4">
         <p className="font-mono text-[11px] uppercase tracking-[0.12em] text-[#9A6B26]">
-          Vedic Parashari Ledger · No Active Native
+          Parashari Astrology · No Active Profile
         </p>
         <h1 className="font-serif text-[22px] font-semibold text-[#1E1B18]">
-          Select or Record a Birth Profile First
+          Select or Add a Birth Profile First
         </h1>
         <p className="text-[13px] text-[#5C5449] max-w-xl leading-relaxed">
-          All Parashari Kundli calculations, Shodashvarga divisions, Bindu matrices, and
-          Vimshottari Dasha timelines bind strictly to an immutable native birth record.
+          Kundli charts, divisional vargas, Ashtakavarga tables, and Vimshottari Dashas require a
+          saved birth profile.
         </p>
         <div className="flex flex-wrap gap-3 pt-1">
           <button
@@ -309,12 +309,6 @@ export function VedicChartWorkspace({
   const isStaleDuringFetch =
     isFetching || (chartState !== null && chartState.key !== currentConfigKey && !errorBanner);
 
-  const cacheBadgeLabel = chartState
-    ? chartState.clientCached
-      ? "client_cache"
-      : (chartState.headerCacheStatus ?? "computed")
-    : "pending";
-
   const selectedVargaData = payload?.vargas[selectedVarga];
   const compareVargaData = payload?.vargas[compareDivision];
   const lagnaMeta = selectedVargaData ? getRashiMeta(selectedVargaData.lagna.rashi) : null;
@@ -327,15 +321,7 @@ export function VedicChartWorkspace({
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#9A6B26]">
-                Parashari Ephemeris Ledger
-              </span>
-              {payload && (
-                <span className="font-mono text-[10px] text-[#5C5449] border border-[#D8CFC0] bg-[#F5F0E6] px-1.5 py-0.5 rounded-[2px] tabular-nums">
-                  Engine v{payload.engine_version}
-                </span>
-              )}
-              <span className="font-mono text-[10px] text-[#5C5449] border border-[#D8CFC0] bg-[#F5F0E6] px-1.5 py-0.5 rounded-[2px]">
-                {cacheBadgeLabel}
+                Parashari Vedic Chart
               </span>
               {payload && (
                 <span className="font-mono text-[10px] text-[#7C241D] border border-[#7C241D]/30 bg-[#F5F0E6] px-1.5 py-0.5 rounded-[2px] tabular-nums">
@@ -588,21 +574,16 @@ export function VedicChartWorkspace({
         >
           <div className="space-y-0.5">
             <div className="font-mono text-[11px] uppercase tracking-[0.08em] text-[#7C241D]">
-              Backend Error · {errorBanner.code}
+              Unable to Load Chart
             </div>
             <p className="text-[13px] text-[#1E1B18]">{errorBanner.message}</p>
-            {errorBanner.correlationId && (
-              <p className="font-mono text-[11px] text-[#5C5449]">
-                correlation_id: {errorBanner.correlationId}
-              </p>
-            )}
           </div>
           <button
             type="button"
             onClick={handleRefresh}
             className="border border-[#7C241D] bg-[#7C241D] px-3 py-1.5 text-[12px] font-medium text-[#FAF7F0] rounded-[2px] hover:bg-[#661D17] cursor-pointer"
           >
-            Retry Calculation
+            Retry
           </button>
         </div>
       )}
@@ -611,11 +592,11 @@ export function VedicChartWorkspace({
       {isWaitingFirstPayload && (
         <div className="border border-[#D8CFC0] bg-[#FAF7F0] rounded-[3px] p-8 text-center space-y-2">
           <div className="font-mono text-[12px] uppercase tracking-[0.1em] text-[#9A6B26]">
-            Computing Swiss Ephemeris Ledger...
+            Calculating Vedic Chart...
           </div>
           <p className="text-[13px] text-[#5C5449]">
-            Resolving Sidereal longitudes, 16 Shodashvarga divisions, Bindu matrices, and
-            Vimshottari Dashas via POST /api/v1/charts/vedic.
+            Computing planetary longitudes, divisional charts, Ashtakavarga, and Vimshottari
+            Dashas.
           </p>
         </div>
       )}
@@ -819,7 +800,7 @@ export function VedicChartWorkspace({
 
               {isStaleDuringFetch && (
                 <span className="font-mono text-[10px] uppercase tracking-[0.08em] text-[#9A6B26] pb-1">
-                  Updating Ephemeris...
+                  Updating Chart...
                 </span>
               )}
             </div>

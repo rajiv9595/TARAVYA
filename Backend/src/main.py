@@ -4,14 +4,17 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import threading
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
+import httpx
 from arq import create_pool
 from arq.connections import ArqRedis
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from redis.exceptions import RedisError
+from timezonefinder import TimezoneFinder
 
 from src.api.exception_handlers import register_exception_handlers
 from src.api.middleware import CorrelationIdMiddleware
@@ -46,6 +49,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         redis = create_redis_client(runtime_settings)
         compute_semaphore = asyncio.Semaphore(runtime_settings.astro_compute_max_concurrency)
         artifact_storage = LocalArtifactStorage(runtime_settings.artifacts_dir)
+        geoapify_http_client = httpx.AsyncClient(
+            timeout=httpx.Timeout(runtime_settings.geoapify_timeout_seconds),
+            follow_redirects=False,
+        )
+        timezone_finder = await asyncio.to_thread(TimezoneFinder, in_memory=True)
+        timezone_finder_lock = threading.Lock()
 
         arq_pool: ArqRedis | None = None
         try:
@@ -61,10 +70,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.compute_semaphore = compute_semaphore
         app.state.artifact_storage = artifact_storage
         app.state.arq_pool = arq_pool
+        app.state.geoapify_http_client = geoapify_http_client
+        app.state.timezone_finder = timezone_finder
+        app.state.timezone_finder_lock = timezone_finder_lock
 
         try:
             yield
         finally:
+            await geoapify_http_client.aclose()
             if arq_pool is not None:
                 await arq_pool.aclose()
             await close_redis_client(redis)

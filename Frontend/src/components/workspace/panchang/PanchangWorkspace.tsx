@@ -1,5 +1,8 @@
 "use client";
 
+import { LocationAutocompleteInput } from "@/components/workspace/shared/LocationAutocompleteInput";
+import { mapSuggestionToFormFields } from "@/lib/location-helpers";
+
 import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "@/components/providers/AuthProvider";
 import {
@@ -104,6 +107,14 @@ export function PanchangWorkspace({
   );
   const [ianaTimezone, setIanaTimezone] = useState<string>(
     activeProfile?.iana_timezone ?? "Asia/Kolkata",
+  );
+  const [searchPlaceText, setSearchPlaceText] = useState<string>(
+    activeProfile?.place_name ?? "",
+  );
+  const [resolvedPlaceHint, setResolvedPlaceHint] = useState<string | null>(
+    activeProfile?.place_name
+      ? `${activeProfile.place_name} · ${activeProfile.iana_timezone}`
+      : null,
   );
   const [dstPolicy, setDstPolicy] = useState<DstAmbiguityPolicy>("raise");
   const [ayanamsa, setAyanamsa] = useState<AyanamsaOption>("lahiri");
@@ -346,6 +357,12 @@ export function PanchangWorkspace({
     setLatitudeText(String(activeProfile.latitude));
     setLongitudeText(String(activeProfile.longitude));
     setIanaTimezone(activeProfile.iana_timezone);
+    setSearchPlaceText(activeProfile.place_name ?? "");
+    setResolvedPlaceHint(
+      activeProfile.place_name
+        ? `${activeProfile.place_name} · ${activeProfile.iana_timezone}`
+        : null,
+    );
     setValidationError(null);
     void executePanchang({
       mode: "adhoc",
@@ -387,11 +404,6 @@ export function PanchangWorkspace({
   };
 
   const payload = resultState?.envelope.payload ?? null;
-  const cacheBadgeLabel = resultState
-    ? resultState.clientCached
-      ? "client_cache"
-      : (resultState.headerCacheStatus ?? "computed")
-    : "pending";
   const tzDisplay = resultState?.displayTimezone ?? "UTC";
   const sunriseDateKey = payload
     ? getCalendarDateKeyInTimezone(payload.sunrise_utc, tzDisplay)
@@ -411,23 +423,15 @@ export function PanchangWorkspace({
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#9A6B26]">
-                Standalone Panchang Almanac · Swiss Ephemeris
-              </span>
-              {resultState && (
-                <span className="font-mono text-[10px] text-[#5C5449] border border-[#D8CFC0] bg-[#F5F0E6] px-1.5 py-0.5 rounded-[2px] tabular-nums">
-                  Engine v{resultState.envelope.engine_version}
-                </span>
-              )}
-              <span className="font-mono text-[10px] text-[#5C5449] border border-[#D8CFC0] bg-[#F5F0E6] px-1.5 py-0.5 rounded-[2px]">
-                {cacheBadgeLabel}
+                Daily Panchang
               </span>
             </div>
             <h1 className="mt-1 font-serif text-[21px] font-semibold text-[#1E1B18]">
               Sunrise-Anchored Classical Panchang
             </h1>
             <p className="text-[12px] text-[#5C5449]">
-              Query an immutable Birth Profile moment OR arbitrary geographic coordinates &amp;
-              timestamp (strictly mutually exclusive per backend schema).
+              View sunrise timings, Tithi, Vara, Nakshatra, Nitya Yoga, and Karana for a saved
+              profile or any custom date and location.
             </p>
           </div>
 
@@ -440,7 +444,7 @@ export function PanchangWorkspace({
                   disabled={isFetching}
                   className="border border-[#D8CFC0] bg-[#F5F0E6] px-2.5 py-1.5 text-[11px] font-medium text-[#1E1B18] rounded-[2px] hover:border-[#7C241D] cursor-pointer"
                 >
-                  Use Active Native&apos;s Birth Moment
+                  Use Active Profile&apos;s Birth Time
                 </button>
                 <button
                   type="button"
@@ -448,7 +452,7 @@ export function PanchangWorkspace({
                   disabled={isFetching}
                   className="border border-[#9A6B26] bg-[#F5F0E6] px-2.5 py-1.5 text-[11px] font-medium text-[#1E1B18] rounded-[2px] hover:border-[#7C241D] cursor-pointer"
                 >
-                  Today (Now) at Native&apos;s Location
+                  Today at Profile&apos;s Location
                 </button>
               </>
             )}
@@ -468,7 +472,7 @@ export function PanchangWorkspace({
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end">
             <div className="flex flex-col gap-1">
               <span className="font-mono text-[10px] uppercase tracking-[0.08em] text-[#5C5449]">
-                Coordinate Anchor Mode
+                Location Source
               </span>
               <div
                 role="group"
@@ -496,7 +500,7 @@ export function PanchangWorkspace({
                       : "bg-[#F5F0E6] text-[#5C5449]"
                   }`}
                 >
-                  Custom Coords
+                  Custom Location
                 </button>
               </div>
             </div>
@@ -581,6 +585,45 @@ export function PanchangWorkspace({
             </div>
           ) : (
             <div className="border-t border-[#D8CFC0] pt-3 space-y-3">
+              <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-start">
+                <div className="md:col-span-8">
+                  <LocationAutocompleteInput
+                    id="panchang-location-search"
+                    compact
+                    label="Place Search"
+                    placeholder="Search city, town, or village"
+                    value={searchPlaceText}
+                    onValueChange={(val) => {
+                      setSearchPlaceText(val);
+                      if (!val.trim()) {
+                        setResolvedPlaceHint(null);
+                      }
+                    }}
+                    onResolved={(resolved) => {
+                      const mapped = mapSuggestionToFormFields(resolved);
+                      setSearchPlaceText(mapped.place_name);
+                      setResolvedPlaceHint(
+                        `${mapped.place_name} · ${mapped.iana_timezone}`,
+                      );
+                      setLatitudeText(mapped.latitude);
+                      setLongitudeText(mapped.longitude);
+                      setIanaTimezone(mapped.iana_timezone);
+                      setValidationError(null);
+                    }}
+                  />
+                </div>
+                <div className="md:col-span-4 rounded-[2px] border border-[#D8CFC0] bg-[#F5F0E6] px-2.5 py-2 text-[11px]">
+                  <span className="block font-mono text-[10px] uppercase tracking-[0.06em] text-[#5C5449]">
+                    Selected Location
+                  </span>
+                  <span className="mt-0.5 block font-mono text-[#1E1B18] truncate">
+                    {resolvedPlaceHint ??
+                      (ianaTimezone.trim()
+                        ? `${latitudeText || "—"}, ${longitudeText || "—"} · ${ianaTimezone.trim()}`
+                        : "Manual coordinates")}
+                  </span>
+                </div>
+              </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
                 <label className="flex flex-col gap-1">
                   <span className="font-mono text-[10px] uppercase text-[#5C5449]">
@@ -716,8 +759,8 @@ export function PanchangWorkspace({
 
       {resultState === null && !errorBanner && (
         <SystemLoadingPanel
-          label="Computing Sunrise Panchang..."
-          detail="Resolving solar disc sunrise/sunset anchors, Tithi, Vara, Nakshatra, Nitya Yoga, and Karana via POST /api/v1/panchang."
+          label="Calculating Panchang..."
+          detail="Computing sunrise, sunset, Tithi, Vara, Nakshatra, Nitya Yoga, and Karana."
         />
       )}
 

@@ -7,6 +7,7 @@ from datetime import date, time
 import pytest
 from src.astro_engine.core.ephemeris import EphemerisEngine
 from src.astro_engine.core.types import Ayanamsa, GeoLocation, HouseSystem, NodeType, PlanetBody
+from src.astro_engine.core.versioning import ENGINE_VERSION
 from src.astro_engine.vedic.ashtakavarga import (
     apply_ekadhipatya_shodhana,
     apply_trikona_shodhana,
@@ -107,7 +108,7 @@ def test_shadbala_modes_and_vedic_chart_context_end_to_end(
         engine=ephemeris_engine,
     )
 
-    assert ctx1.engine_version == "1.2.0"
+    assert ctx1.engine_version == ENGINE_VERSION
     assert ctx1.config_fingerprint != ctx2.config_fingerprint
     assert ctx1.ashtakavarga.sav_total == 337
     assert len(ctx1.vargas) == 16

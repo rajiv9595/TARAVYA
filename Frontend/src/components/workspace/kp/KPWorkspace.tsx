@@ -252,8 +252,8 @@ export function KPWorkspace({
 
       {isWaitingFirstPayload && (
         <SystemLoadingPanel
-          label="Computing KP Sub-Lord Ledger..."
-          detail="Resolving Placidus house cusps, 249 divisions, ABCD significators, and Ruling Planets via POST /api/v1/charts/kp."
+          label="Calculating KP Chart..."
+          detail="Computing Placidus house cusps, sub-lords, significators, and Ruling Planets."
         />
       )}
 
@@ -438,7 +438,7 @@ export function KPWorkspace({
               </div>
               {isUpdatingExisting && (
                 <span className="font-mono text-[10px] uppercase tracking-[0.08em] text-[#9A6B26] pb-1">
-                  Updating KP Ledger...
+                  Updating KP Chart...
                 </span>
               )}
             </div>

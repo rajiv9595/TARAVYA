@@ -350,7 +350,7 @@ class EphemerisEngine:
             distance_au=float(xx[2]),
         )
 
-    def calculate_rise_trans_ut(
+    def _compute_rise_trans_raw(
         self,
         start_jd_ut: float,
         body: PlanetBody,
@@ -358,10 +358,9 @@ class EphemerisEngine:
         *,
         event: RiseSetEvent,
         sunrise_convention: SunriseConvention,
-        atpress_hpa: float = 1013.25,
-        attemp_c: float = 15.0,
-    ) -> float:
-        """Compute next rising or setting Julian Day (UT) after ``start_jd_ut``."""
+        atpress_hpa: float,
+        attemp_c: float,
+    ) -> tuple[int, float | None]:
         self.validate_jd_range(start_jd_ut)
         if body in (PlanetBody.RAHU, PlanetBody.KETU):
             raise InvalidAstroConfigError(f"Rise/set transit not applicable for {body.value}")
@@ -402,10 +401,7 @@ class EphemerisEngine:
                 ) from exc
 
         if res == -2:
-            raise CircumpolarSunError(
-                f"{body.value.title()} is circumpolar (never {event.value}s) at "
-                f"lat={location.latitude}, lon={location.longitude}, JD={start_jd_ut:.4f}"
-            )
+            return res, None
         if res < 0:
             raise EphemerisCalculationError(
                 f"Swiss Ephemeris rise_trans returned error status {res}"
@@ -413,4 +409,60 @@ class EphemerisEngine:
 
         event_jd = float(tret[0])
         self.validate_jd_range(event_jd)
+        return res, event_jd
+
+    def calculate_rise_trans_ut(
+        self,
+        start_jd_ut: float,
+        body: PlanetBody,
+        location: GeoLocation,
+        *,
+        event: RiseSetEvent,
+        sunrise_convention: SunriseConvention,
+        atpress_hpa: float = 1013.25,
+        attemp_c: float = 15.0,
+    ) -> float:
+        """Compute next rising or setting Julian Day (UT) after ``start_jd_ut``."""
+        res, event_jd = self._compute_rise_trans_raw(
+            start_jd_ut,
+            body,
+            location,
+            event=event,
+            sunrise_convention=sunrise_convention,
+            atpress_hpa=atpress_hpa,
+            attemp_c=attemp_c,
+        )
+        if res == -2 or event_jd is None:
+            raise CircumpolarSunError(
+                f"{body.value.title()} is circumpolar (never {event.value}s) at "
+                f"lat={location.latitude}, lon={location.longitude}, JD={start_jd_ut:.4f}"
+            )
+        return event_jd
+
+    def calculate_optional_rise_trans_ut(
+        self,
+        start_jd_ut: float,
+        end_jd_ut: float,
+        body: PlanetBody,
+        location: GeoLocation,
+        *,
+        event: RiseSetEvent,
+        sunrise_convention: SunriseConvention = SunriseConvention.APPARENT_UPPER_LIMB,
+        atpress_hpa: float = 1013.25,
+        attemp_c: float = 15.0,
+    ) -> float | None:
+        """Compute first rise/set inside ``[start_jd_ut, end_jd_ut)``, or ``None`` if absent."""
+        if end_jd_ut <= start_jd_ut:
+            return None
+        _res, event_jd = self._compute_rise_trans_raw(
+            start_jd_ut,
+            body,
+            location,
+            event=event,
+            sunrise_convention=sunrise_convention,
+            atpress_hpa=atpress_hpa,
+            attemp_c=attemp_c,
+        )
+        if event_jd is None or event_jd >= end_jd_ut:
+            return None
         return event_jd

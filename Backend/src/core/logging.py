@@ -124,3 +124,7 @@ def configure_logging(*, level: str = "INFO", json_format: bool = True) -> None:
 
     root_logger.handlers.clear()
     root_logger.addHandler(handler)
+
+    # Suppress request-URL INFO logging from HTTP clients so query secrets (e.g. apiKey) never appear in logs.
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+    logging.getLogger("httpcore").setLevel(logging.WARNING)

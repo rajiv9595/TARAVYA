@@ -20,6 +20,7 @@ from src.astro_engine.core.types import (
     SunriseConvention,
     normalize_degrees,
 )
+from src.astro_engine.vedic.almanac import PanchangAlmanac, compute_panchang_almanac
 from src.astro_engine.vedic.constants import (
     NakshatraMeta,
     nakshatra_and_pada_from_longitude,
@@ -202,6 +203,7 @@ class PanchangResult:
     nakshatra_elapsed_percent: float
     yoga: YogaInfo
     karana: KaranaInfo
+    almanac: PanchangAlmanac | None = None
 
 
 def compute_tithi(sun_lon: float, moon_lon: float) -> TithiInfo:
@@ -308,6 +310,7 @@ def calculate_panchang(
     node_type: NodeType,
     sunrise_convention: SunriseConvention,
     engine: EphemerisEngine,
+    include_almanac: bool = False,
 ) -> PanchangResult:
     """Compute exact sunrise-anchored Panchang at ``jd_ut`` and ``location``."""
     if not ayanamsa.is_sidereal:
@@ -351,6 +354,29 @@ def calculate_panchang(
     hora_lord = _CHALDEAN_HORA_ORDER[(start_idx + hora_idx) % 7]
 
     nak, pada, nak_elapsed = nakshatra_and_pada_from_longitude(moon_pos.longitude)
+    # Sunday=0 .. Saturday=6 matches classical Panchang tables.
+    sun_weekday_idx = (local_sunrise_date.weekday() + 1) % 7
+
+    almanac = (
+        compute_panchang_almanac(
+            jd_ut,
+            location,
+            sunrise_jd=sunrise_jd,
+            sunset_jd=sunset_jd,
+            next_sunrise_jd=next_sunrise_jd,
+            iana_timezone=iana_timezone,
+            sun_weekday_idx=sun_weekday_idx,
+            vara_lord=vara_lord,
+            ayanamsa=ayanamsa,
+            node_type=node_type,
+            sunrise_convention=sunrise_convention,
+            engine=engine,
+            tithi_names=TITHI_NAMES,
+            yoga_names=YOGA_NAMES,
+        )
+        if include_almanac
+        else None
+    )
 
     return PanchangResult(
         sunrise_jd_ut=sunrise_jd,
@@ -369,4 +395,5 @@ def calculate_panchang(
         nakshatra_elapsed_percent=nak_elapsed * 100.0,
         yoga=compute_yoga(sun_pos.longitude, moon_pos.longitude),
         karana=compute_karana(sun_pos.longitude, moon_pos.longitude),
+        almanac=almanac,
     )

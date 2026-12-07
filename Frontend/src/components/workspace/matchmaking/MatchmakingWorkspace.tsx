@@ -320,11 +320,6 @@ export function MatchmakingWorkspace({
   };
 
   const payload = matchState?.envelope.payload ?? null;
-  const cacheBadgeLabel = matchState
-    ? matchState.clientCached
-      ? "client_cache"
-      : (matchState.headerCacheStatus ?? "computed")
-    : "pending";
   const sameNativeSelected =
     requestConfig.bride_profile_id === requestConfig.groom_profile_id;
 
@@ -351,23 +346,15 @@ export function MatchmakingWorkspace({
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#9A6B26]">
-                Ashtakoota Guna Milan · 36-Point Ledger
-              </span>
-              {matchState && (
-                <span className="font-mono text-[10px] text-[#5C5449] border border-[#D8CFC0] bg-[#F5F0E6] px-1.5 py-0.5 rounded-[2px] tabular-nums">
-                  Engine v{matchState.envelope.engine_version}
-                </span>
-              )}
-              <span className="font-mono text-[10px] text-[#5C5449] border border-[#D8CFC0] bg-[#F5F0E6] px-1.5 py-0.5 rounded-[2px]">
-                {cacheBadgeLabel}
+                Ashtakoota Matchmaking · 36 Points
               </span>
             </div>
             <h1 className="mt-1 font-serif text-[21px] font-semibold text-[#1E1B18]">
-              Bilateral Horoscope Compatibility &amp; Manglik Evaluation
+              Horoscope Compatibility &amp; Manglik Check
             </h1>
             <p className="text-[12px] text-[#5C5449]">
-              Compare any two owned Birth Profiles across the 8 Parashari Kootas and three-fold
-              Manglik Dosha evaluation.
+              Compare any two saved birth profiles across the 8 Ashtakoota points and Manglik
+              evaluation.
             </p>
           </div>
 
@@ -554,8 +541,8 @@ export function MatchmakingWorkspace({
 
       {matchState === null && !errorBanner && (
         <SystemLoadingPanel
-          label="Computing Ashtakoota & Manglik Ledger..."
-          detail="Evaluating 36-point Moon-Nakshatra compatibility and Manglik Dosha cancellations via POST /api/v1/matchmaking."
+          label="Calculating Compatibility..."
+          detail="Evaluating 36-point Ashtakoota scores and Manglik cancellations."
         />
       )}
 

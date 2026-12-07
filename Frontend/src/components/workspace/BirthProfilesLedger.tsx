@@ -39,13 +39,13 @@ export function BirthProfilesLedger({
       <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[#D8CFC0] pb-4">
         <div>
           <p className="font-mono text-[11px] uppercase tracking-[0.12em] text-[#9A6B26]">
-            Archival Ledger · Section I
+            Saved Profiles
           </p>
           <h1 className="mt-1 font-serif text-[24px] font-semibold text-[#1E1B18]">
-            Birth Profiles Registry
+            Birth Profiles
           </h1>
           <p className="mt-1 text-[13px] text-[#5C5449]">
-            Immutable native birth events anchored to WGS84 coordinates and historical IANA tzdata.
+            Birth dates, times, and places used across your charts and matchmaking reports.
           </p>
         </div>
 
@@ -67,7 +67,7 @@ export function BirthProfilesLedger({
           <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#D8CFC0] pb-3">
             <div>
               <span className="font-mono text-[11px] uppercase tracking-[0.1em] text-[#7C241D] border border-[#7C241D]/40 bg-[#F5F0E6] px-2 py-0.5 rounded-[2px]">
-                Active Native
+                Active Profile
               </span>
               <h2 className="mt-2 font-serif text-[19px] font-semibold text-[#1E1B18]">
                 {activeProfile.name}
@@ -75,10 +75,6 @@ export function BirthProfilesLedger({
               {activeProfile.place_name && (
                 <p className="mt-0.5 text-[13px] text-[#5C5449]">{activeProfile.place_name}</p>
               )}
-            </div>
-            <div className="text-right font-mono text-[11px] text-[#5C5449] tabular-nums space-y-0.5">
-              <div>UUID: {activeProfile.id}</div>
-              <div>DST Policy: {activeProfile.dst_ambiguity_policy.toUpperCase()}</div>
             </div>
           </div>
 
@@ -140,20 +136,19 @@ export function BirthProfilesLedger({
                 <th className="px-4 py-3">Local Time</th>
                 <th className="px-4 py-3">Timezone</th>
                 <th className="px-4 py-3">Coordinates</th>
-                <th className="px-4 py-3">DST</th>
-                <th className="px-4 py-3 text-right">Ledger Status</th>
+                <th className="px-4 py-3 text-right">Status</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#D8CFC0] text-[13px]">
               {loading && profiles.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="px-4 py-10 text-center text-[#5C5449]">
-                    Loading immutable birth records...
+                  <td colSpan={6} className="px-4 py-10 text-center text-[#5C5449]">
+                    Loading birth profiles...
                   </td>
                 </tr>
               ) : profiles.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="px-4 py-10 text-center text-[#5C5449]">
+                  <td colSpan={6} className="px-4 py-10 text-center text-[#5C5449]">
                     No birth profiles recorded for this account yet. Select{" "}
                     <button
                       type="button"
@@ -180,9 +175,9 @@ export function BirthProfilesLedger({
                     >
                       <td className="px-4 py-3">
                         <div className="font-serif font-medium text-[#1E1B18]">{prof.name}</div>
-                        <div className="text-[12px] text-[#5C5449]">
-                          {prof.place_name || "Unspecified place"}
-                        </div>
+                        {prof.place_name && (
+                          <div className="text-[12px] text-[#5C5449]">{prof.place_name}</div>
+                        )}
                       </td>
                       <td className="px-4 py-3 font-mono tabular-nums text-[#1E1B18]">
                         {prof.birth_date}
@@ -195,9 +190,6 @@ export function BirthProfilesLedger({
                       </td>
                       <td className="px-4 py-3 font-mono tabular-nums text-[12px] text-[#1E1B18]">
                         {prof.latitude.toFixed(4)}, {prof.longitude.toFixed(4)}
-                      </td>
-                      <td className="px-4 py-3 font-mono text-[11px] uppercase text-[#5C5449]">
-                        {prof.dst_ambiguity_policy}
                       </td>
                       <td className="px-4 py-3 text-right">
                         {isSelected ? (
@@ -221,7 +213,7 @@ export function BirthProfilesLedger({
         {/* Pagination Footer */}
         <div className="border-t border-[#D8CFC0] bg-[#F5F0E6] px-4 py-3 flex items-center justify-between text-[12px] text-[#5C5449]">
           <span className="font-mono tabular-nums">
-            Showing {startRow}–{endRow} of {total} immutable record{total === 1 ? "" : "s"}
+            Showing {startRow}–{endRow} of {total} profile{total === 1 ? "" : "s"}
           </span>
           <div className="flex items-center gap-2">
             <button

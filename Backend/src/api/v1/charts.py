@@ -178,6 +178,7 @@ async def compute_panchang_endpoint(
             ayanamsa=payload.ayanamsa,
             node_type=payload.node_type,
             sunrise_convention=payload.sunrise_convention,
+            include_almanac=payload.include_almanac,
             owner_user_id=current_user.id,
         )
     else:
@@ -198,6 +199,7 @@ async def compute_panchang_endpoint(
             ayanamsa=payload.ayanamsa,
             node_type=payload.node_type,
             sunrise_convention=payload.sunrise_convention,
+            include_almanac=payload.include_almanac,
         )
     return _to_response(envelope, response)
 

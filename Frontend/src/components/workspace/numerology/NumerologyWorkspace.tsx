@@ -265,8 +265,8 @@ export function NumerologyWorkspace({
 
       {isWaitingFirstPayload && (
         <SystemLoadingPanel
-          label="Computing Numerology Ledger..."
-          detail="Resolving Chaldean/Pythagorean name compounds, Life Path, and Personal Year/Month/Day cycles via POST /api/v1/charts/numerology."
+          label="Calculating Numerology Profile..."
+          detail="Computing Chaldean and Pythagorean name numbers, Life Path, and Personal Year/Month/Day cycles."
         />
       )}
 

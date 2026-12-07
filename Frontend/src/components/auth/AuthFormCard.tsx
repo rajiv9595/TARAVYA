@@ -27,8 +27,6 @@ export function AuthFormCard({ mode }: AuthFormCardProps) {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [errorCode, setErrorCode] = useState<string | null>(null);
-  const [correlationId, setCorrelationId] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
   const nextPath = sanitizeNextPath(searchParams.get("next"));
@@ -65,8 +63,6 @@ export function AuthFormCard({ mode }: AuthFormCardProps) {
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setErrorMsg(null);
-    setErrorCode(null);
-    setCorrelationId(null);
 
     if (!validateClient()) {
       return;
@@ -83,8 +79,6 @@ export function AuthFormCard({ mode }: AuthFormCardProps) {
     } catch (err) {
       if (err instanceof TaravyaApiError) {
         setErrorMsg(err.message);
-        setErrorCode(err.code);
-        setCorrelationId(err.correlationId);
         if (Object.keys(err.fieldErrors).length > 0) {
           setFieldErrors(err.fieldErrors);
         }
@@ -108,17 +102,17 @@ export function AuthFormCard({ mode }: AuthFormCardProps) {
               TARAVYA
             </span>
             <span className="font-mono text-[11px] uppercase tracking-[0.12em] text-[#9A6B26] border border-[#D8CFC0] bg-[#F5F0E6] px-2 py-0.5 rounded-[2px]">
-              Ledger Access
+              Account Access
             </span>
           </div>
           <div className="mt-3 h-[2px] w-14 bg-[#7C241D]" />
           <h1 className="mt-4 font-serif text-[20px] font-medium text-[#1E1B18]">
-            {isRegister ? "Register Practitioner Account" : "Sign In to Reference Ledger"}
+            {isRegister ? "Create Account" : "Sign In to TARAVYA"}
           </h1>
           <p className="mt-1 text-[13px] leading-relaxed text-[#5C5449]">
             {isRegister
-              ? "Create an isolated account for immutable birth profiles and Swiss Ephemeris charts."
-              : "Authenticate to access your private birth profiles and astronomical calculations."}
+              ? "Create a personal account to save birth profiles and astrology charts."
+              : "Sign in to access your saved birth profiles and charts."}
           </p>
         </div>
 
@@ -129,17 +123,7 @@ export function AuthFormCard({ mode }: AuthFormCardProps) {
               role="alert"
               className="border border-[#7C241D] bg-[#F5F0E6] px-3.5 py-2.5 rounded-[2px] text-[13px]"
             >
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-medium text-[#7C241D]">{errorMsg}</span>
-                {errorCode && (
-                  <span className="font-mono text-[11px] text-[#5C5449]">{errorCode}</span>
-                )}
-              </div>
-              {correlationId && (
-                <p className="mt-1 font-mono text-[11px] text-[#5C5449] tabular-nums">
-                  Ref ID: {correlationId}
-                </p>
-              )}
+              <span className="font-medium text-[#7C241D]">{errorMsg}</span>
             </div>
           )}
 
@@ -161,7 +145,7 @@ export function AuthFormCard({ mode }: AuthFormCardProps) {
                 setEmail(e.target.value);
                 setFieldErrors((prev) => ({ ...prev, email: "" }));
               }}
-              placeholder="astrologer@taravya.org"
+              placeholder="you@example.com"
               className="mt-1.5 w-full border border-[#D8CFC0] bg-[#F5F0E6] px-3 py-2 text-[14px] text-[#1E1B18] placeholder:text-[#5C5449]/60 rounded-[2px] focus:border-[#7C241D] focus:outline-none"
             />
             {fieldErrors.email && (
@@ -238,7 +222,7 @@ export function AuthFormCard({ mode }: AuthFormCardProps) {
           </button>
 
           <div className="border-t border-[#D8CFC0] pt-4 flex items-center justify-between text-[13px] text-[#5C5449]">
-            <span>{isRegister ? "Already have an account?" : "Need a practitioner account?"}</span>
+            <span>{isRegister ? "Already have an account?" : "Need an account?"}</span>
             <Link
               href={
                 isRegister
@@ -254,7 +238,7 @@ export function AuthFormCard({ mode }: AuthFormCardProps) {
       </div>
 
       <footer className="mx-auto mt-8 max-w-[460px] text-center font-mono text-[11px] text-[#5C5449]">
-        TARAVYA · Swiss Ephemeris Engine v1.2.0 · Archival Session Security (HttpOnly Cookie + In-Memory JWT)
+        TARAVYA · Classical Jyotish &amp; Astrology
       </footer>
     </main>
   );

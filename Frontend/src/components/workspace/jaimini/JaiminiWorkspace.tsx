@@ -379,8 +379,8 @@ export function JaiminiWorkspace({
 
       {isWaitingFirstPayload && (
         <SystemLoadingPanel
-          label="Computing Jaimini Sutras Ledger..."
-          detail="Resolving Chara Karakas, Arudha Padas, Rashi Drishti, Argala, and Chara Dasha via POST /api/v1/charts/jaimini."
+          label="Calculating Jaimini Chart..."
+          detail="Computing Chara Karakas, Arudha Padas, Rashi Drishti, Argala, and Chara Dasha."
         />
       )}
 

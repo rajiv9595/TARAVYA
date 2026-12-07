@@ -66,11 +66,19 @@ function StatusBadge({ status }: { status: string }) {
         : status === "running"
           ? "border-[#9A6B26] bg-[#FAF7F0] text-[#9A6B26] font-semibold"
           : "border-[#D8CFC0] bg-[#F5F0E6] text-[#5C5449]";
+  const label =
+    status === "completed"
+      ? "Ready"
+      : status === "running"
+        ? "Generating"
+        : status === "failed" || status === "dead_lettered"
+          ? "Failed"
+          : "Queued";
   return (
     <span
       className={`inline-block border px-2 py-0.5 rounded-[2px] font-mono text-[10px] uppercase tracking-[0.08em] ${styles}`}
     >
-      {status}
+      {label}
     </span>
   );
 }
@@ -346,8 +354,8 @@ export function KundliPdfWorkspace({
   if (!activeProfile) {
     return (
       <NoActiveProfileCard
-        systemTitle="Asynchronous Kundli PDF Dossier"
-        description="PDF Kundli rendering dispatches a Parashari Swiss Ephemeris calculation job to the ARQ background worker tied to an immutable Birth Profile."
+        systemTitle="Kundli PDF Report"
+        description="Generate and download a formatted Parashari Kundli PDF report for any saved birth profile."
         onOpenNewProfileDrawer={onOpenNewProfileDrawer}
         onSelectProfilesTab={onSelectProfilesTab}
       />
@@ -356,20 +364,17 @@ export function KundliPdfWorkspace({
 
   return (
     <div className="space-y-5">
-      {/* Configuration & Enqueue Panel */}
+      {/* Configuration & Generate Panel */}
       <header className="border border-[#D8CFC0] bg-[#FAF7F0] rounded-[3px] p-4 space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#D8CFC0] pb-3">
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#9A6B26]">
-                ARQ Background Worker · PDF Export
-              </span>
-              <span className="font-mono text-[10px] text-[#5C5449] border border-[#D8CFC0] bg-[#F5F0E6] px-1.5 py-0.5 rounded-[2px]">
-                POST /api/v1/reports/kundli (202)
+                Printable PDF Report
               </span>
             </div>
             <h1 className="mt-1 font-serif text-[21px] font-semibold text-[#1E1B18]">
-              Kundli PDF Dossier · {activeProfile.name}
+              Kundli PDF Report · {activeProfile.name}
             </h1>
             <p className="font-mono text-[11px] text-[#5C5449] tabular-nums">
               {activeProfile.birth_date} · {activeProfile.birth_time} ·{" "}
@@ -389,7 +394,7 @@ export function KundliPdfWorkspace({
                   : "border-[#D8CFC0] bg-[#F5F0E6] text-[#5C5449] hover:border-[#7C241D]"
               }`}
             >
-              {rulesExpanded ? "Hide Advanced Rules" : "Advanced Rules"}
+              {rulesExpanded ? "Hide Advanced Options" : "Advanced Options"}
             </button>
             <button
               type="button"
@@ -403,7 +408,7 @@ export function KundliPdfWorkspace({
               }
               className="border border-[#7C241D] bg-[#7C241D] px-4 py-1.5 text-[12px] font-medium text-[#FAF7F0] rounded-[2px] hover:bg-[#661D17] disabled:opacity-50 cursor-pointer"
             >
-              {submitting ? "Dispatching Job..." : "Generate Kundli PDF"}
+              {submitting ? "Starting Report..." : "Generate Kundli PDF"}
             </button>
           </div>
         </div>
@@ -560,10 +565,6 @@ export function KundliPdfWorkspace({
           </div>
         )}
 
-        <div className="font-mono text-[10px] text-[#5C5449] flex flex-wrap items-center justify-between gap-2 pt-1">
-          <span>Active Request Idempotency-Key: {idempotencyKey}</span>
-          <span>Bearer-authenticated stream download (zero token query params)</span>
-        </div>
       </header>
 
       {errorBanner && (
@@ -596,11 +597,10 @@ export function KundliPdfWorkspace({
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#D8CFC0] pb-2.5">
           <div>
             <h2 className="font-serif text-[18px] font-semibold text-[#1E1B18]">
-              Report Jobs Ledger
+              Generated Reports
             </h2>
             <p className="text-[12px] text-[#5C5449]">
-              Automatically polls queued/running jobs every 2.0s (bounded to{" "}
-              {MAX_JOB_POLL_ATTEMPTS} polls) and restores active session jobs across reloads.
+              Your recent PDF reports update automatically until ready to download.
             </p>
           </div>
           {jobs.length > 0 && (
@@ -609,29 +609,26 @@ export function KundliPdfWorkspace({
               onClick={() => setJobs([])}
               className="border border-[#D8CFC0] bg-[#F5F0E6] px-2.5 py-1 text-[11px] font-mono text-[#5C5449] rounded-[2px] hover:border-[#7C241D] hover:text-[#7C241D] cursor-pointer"
             >
-              Clear Session Ledger
+              Clear List
             </button>
           )}
         </div>
 
         {jobs.length === 0 ? (
           <div className="py-8 text-center text-[13px] text-[#5C5449]">
-            No PDF export jobs dispatched in this session yet. Click{" "}
-            <strong className="text-[#1E1B18]">Generate Kundli PDF</strong> above to enqueue
-            an ARQ render task.
+            No PDF reports generated in this session yet. Click{" "}
+            <strong className="text-[#1E1B18]">Generate Kundli PDF</strong> above to create one.
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse text-[12px]">
               <thead>
                 <tr className="border-b border-[#D8CFC0] font-mono text-[10px] uppercase tracking-[0.06em] text-[#5C5449]">
-                  <th className="py-2 pr-3">Job ID &amp; Corr.</th>
-                  <th className="py-2 px-3">Native &amp; Rules</th>
+                  <th className="py-2 pr-3">Profile &amp; Options</th>
                   <th className="py-2 px-3">Status</th>
-                  <th className="py-2 px-3">Attempts</th>
-                  <th className="py-2 px-3">Artifact</th>
-                  <th className="py-2 px-3">Timestamps</th>
-                  <th className="py-2 pl-3 text-right">Actions</th>
+                  <th className="py-2 px-3">File Size</th>
+                  <th className="py-2 px-3">Created</th>
+                  <th className="py-2 pl-3 text-right">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#D8CFC0]/70 tabular-nums">
@@ -642,33 +639,10 @@ export function KundliPdfWorkspace({
                   const canRetry =
                     job.status === "failed" || job.status === "dead_lettered";
                   const sizeLabel = formatByteSize(job.resultMetadata?.size_bytes);
-                  const shaSnippet =
-                    typeof job.resultMetadata?.sha256_hex === "string"
-                      ? job.resultMetadata.sha256_hex.slice(0, 12)
-                      : null;
 
                   return (
                     <tr key={job.jobId} className="hover:bg-[#F5F0E6]/60 align-top">
-                      <td className="py-2.5 pr-3 font-mono text-[11px]">
-                        <div title={job.jobId} className="font-semibold text-[#1E1B18]">
-                          {job.jobId.slice(0, 8)}…{job.jobId.slice(-4)}
-                        </div>
-                        {job.correlationId && (
-                          <div
-                            title={`correlation_id: ${job.correlationId}`}
-                            className="text-[10px] text-[#5C5449]"
-                          >
-                            cid: {job.correlationId.slice(0, 10)}
-                          </div>
-                        )}
-                        {job.replayed && (
-                          <span className="inline-block mt-0.5 text-[9px] uppercase text-[#9A6B26] border border-[#9A6B26]/50 px-1 rounded-[2px]">
-                            Idemp. Replay
-                          </span>
-                        )}
-                      </td>
-
-                      <td className="py-2.5 px-3">
+                      <td className="py-2.5 pr-3">
                         <div className="font-serif font-medium text-[#1E1B18]">
                           {job.profileName}
                         </div>
@@ -682,7 +656,7 @@ export function KundliPdfWorkspace({
                         )}
                         {pollPausedByCap && (
                           <div className="mt-1 font-mono text-[10px] text-[#9A6B26]">
-                            Auto-poll cap reached ({MAX_JOB_POLL_ATTEMPTS}); check manually.
+                            Still processing; click Refresh Status to check.
                           </div>
                         )}
                       </td>
@@ -691,28 +665,19 @@ export function KundliPdfWorkspace({
                         <StatusBadge status={job.status} />
                       </td>
 
-                      <td className="py-2.5 px-3 font-mono text-[#1E1B18]">
-                        {job.attempts} / {job.maxAttempts}
-                      </td>
-
                       <td className="py-2.5 px-3 font-mono text-[11px] text-[#5C5449]">
                         {job.status === "completed" ? (
-                          <div>
-                            <div className="text-[#1E1B18]">{sizeLabel}</div>
-                            {shaSnippet && (
-                              <div className="text-[10px]">sha: {shaSnippet}…</div>
-                            )}
-                          </div>
+                          <div className="text-[#1E1B18]">{sizeLabel}</div>
                         ) : (
                           <span>—</span>
                         )}
                       </td>
 
                       <td className="py-2.5 px-3 font-mono text-[10px] text-[#5C5449] space-y-0.5">
-                        <div>Enq: {formatUtcShort(job.createdAt)}</div>
+                        <div>{formatUtcShort(job.createdAt)}</div>
                         {job.completedAt && (
                           <div className="text-[#1E1B18]">
-                            Done: {formatUtcShort(job.completedAt)}
+                            Ready: {formatUtcShort(job.completedAt)}
                           </div>
                         )}
                       </td>
@@ -738,7 +703,7 @@ export function KundliPdfWorkspace({
                             onClick={() => void handleManualCheckStatus(job)}
                             className="border border-[#D8CFC0] bg-[#F5F0E6] px-2.5 py-1 text-[11px] font-medium text-[#1E1B18] rounded-[2px] hover:border-[#7C241D] disabled:opacity-50 cursor-pointer"
                           >
-                            {checkingJobId === job.jobId ? "Checking..." : "Check Status"}
+                            {checkingJobId === job.jobId ? "Checking..." : "Refresh Status"}
                           </button>
                         )}
 
