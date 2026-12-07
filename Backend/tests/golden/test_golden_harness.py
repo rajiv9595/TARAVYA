@@ -11,6 +11,7 @@ from src.astro_engine.core.ephemeris import EphemerisEngine
 from tests.golden.harness import (
     angular_distance_arcsec,
     assert_within_arcsec,
+    evaluate_golden_fixture,
     load_golden_fixtures,
     verify_golden_fixture,
 )
@@ -138,3 +139,62 @@ def test_golden_schema_supports_kp_jaimini_western_numerology_blocks() -> None:
     )
     assert fixture.config.kp_rules is not None
     assert fixture.expected.jaimini is not None
+
+
+@pytest.mark.golden
+def test_template_fixture_is_schema_valid_and_skipped_safely(
+    ephemeris_engine: EphemerisEngine,
+) -> None:
+    """Templates allow empty planets_deg and are explicitly skipped by evaluation harness."""
+    template_fixture = GoldenChartFixture.model_validate(
+        {
+            "schema_version": "1.0",
+            "status": "template",
+            "fixture_id": "blank_jhora_template",
+            "description": "Empty template awaiting JHora reference values",
+            "source_reference": "Jagannatha Hora template (unverified)",
+            "birth": {
+                "local_date": "1990-01-01",
+                "local_time": "12:00:00",
+                "latitude": 28.6139,
+                "longitude": 77.2090,
+                "iana_timezone": "Asia/Kolkata",
+            },
+            "config": {
+                "ayanamsa": "lahiri",
+                "house_system": "whole_sign",
+                "node_type": "mean",
+            },
+            "expected": {
+                "planets_deg": {},
+            },
+        }
+    )
+    report = evaluate_golden_fixture(template_fixture, ephemeris_engine)
+    assert report.skipped is True
+    assert report.total_checks == 0
+
+    with pytest.raises(ValueError, match="Verified golden fixtures must supply"):
+        GoldenChartFixture.model_validate(
+            {
+                "schema_version": "1.0",
+                "status": "verified",
+                "fixture_id": "empty_verified_rejected",
+                "description": "Verified fixture missing planets_deg must fail",
+                "source_reference": "Jagannatha Hora",
+                "birth": {
+                    "local_date": "1990-01-01",
+                    "local_time": "12:00:00",
+                    "latitude": 28.6139,
+                    "longitude": 77.2090,
+                },
+                "config": {
+                    "ayanamsa": "lahiri",
+                    "house_system": "whole_sign",
+                    "node_type": "mean",
+                },
+                "expected": {
+                    "planets_deg": {},
+                },
+            }
+        )

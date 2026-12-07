@@ -239,7 +239,7 @@ class GoldenExpectedOutputs(BaseModel):
     ascendant_deg: float | None = Field(default=None, ge=0.0, lt=360.0)
     midheaven_deg: float | None = Field(default=None, ge=0.0, lt=360.0)
     house_cusps_deg: tuple[float, ...] | None = None
-    planets_deg: dict[PlanetBody, float] = Field(min_length=1)
+    planets_deg: dict[PlanetBody, float] = Field(default_factory=dict)
     retrograde_planets: list[PlanetBody] | None = None
     vedic: GoldenVedicExpected | None = None
     kp: GoldenKPExpected | None = None
@@ -267,6 +267,7 @@ class GoldenChartFixture(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     schema_version: Literal["1.0"]
+    status: Literal["verified", "template"] = "verified"
     fixture_id: str = Field(min_length=1, pattern=r"^[a-z0-9][a-z0-9_-]*$")
     description: str = Field(min_length=5)
     source_reference: str = Field(min_length=3)
@@ -274,3 +275,11 @@ class GoldenChartFixture(BaseModel):
     config: GoldenCalculationConfig
     tolerances: GoldenToleranceConfig = Field(default_factory=GoldenToleranceConfig)
     expected: GoldenExpectedOutputs
+
+    @model_validator(mode="after")
+    def _validate_verified_has_planets(self) -> GoldenChartFixture:
+        if self.status == "verified" and not self.expected.planets_deg:
+            raise ValueError(
+                "Verified golden fixtures must supply at least one planet in expected.planets_deg"
+            )
+        return self
