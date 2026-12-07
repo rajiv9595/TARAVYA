@@ -89,8 +89,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "X-Request-ID",
         ],
         expose_headers=[
+            "Content-Disposition",
             "ETag",
             "Retry-After",
+            "X-Artifact-SHA256",
             "X-Cache-Status",
             "X-Idempotency-Replayed",
             "X-RateLimit-Limit",

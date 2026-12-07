@@ -3,11 +3,17 @@ import { describe, it } from "node:test";
 import type { VargaChartPayload, VedicPlanetStatePayload, VimshottariPeriodPayload } from "../../types/vedic.ts";
 import {
   findActiveDashaPath,
+  formatCivilMomentWithWeekday,
   formatDms,
+  formatUtcWithWeekdayInTimezone,
+  formatVaraDisplay,
+  getCalendarDateKeyInTimezone,
+  getCurrentDateTimeInTimezone,
   getDashaNodeKey,
   getRashiMeta,
   groupPlanetsByNorthHouse,
   groupPlanetsBySouthSign,
+  julianDayUtToIsoUtc,
   rashiForNorthHouse,
   verifySavTotal,
 } from "../vedic-helpers.ts";
@@ -117,5 +123,31 @@ describe("vedic-helpers", () => {
       getDashaNodeKey(tree[1]),
       getDashaNodeKey(tree[1].sub_periods[0]),
     ]);
+  });
+
+  it("formats Panchang dates, weekdays, JD UT sunrise timestamps, and target timezone clocks accurately", () => {
+    assert.equal(formatVaraDisplay("somavara"), "Somavara (Monday)");
+    assert.equal(formatVaraDisplay("ravivara"), "Ravivara (Sunday)");
+
+    // 2026-12-07T00:52:31.114Z is 2026-12-07 06:22:31 IST (Monday)
+    const sunriseIso = julianDayUtToIsoUtc(2461381.536471233);
+    assert.equal(getCalendarDateKeyInTimezone(sunriseIso, "Asia/Kolkata"), "2026-12-07");
+    assert.match(
+      formatUtcWithWeekdayInTimezone(sunriseIso, "Asia/Kolkata"),
+      /Mon.*07\/12\/2026.*06:22:3/,
+    );
+
+    // 2026-12-06T20:00:00Z is 2026-12-07 01:30:00 Asia/Kolkata (after UTC midnight? Before UTC midnight!)
+    const istNow = getCurrentDateTimeInTimezone(
+      "Asia/Kolkata",
+      Date.parse("2026-12-06T20:00:00Z"),
+    );
+    assert.equal(istNow.localDate, "2026-12-07");
+    assert.equal(istNow.localTime, "01:30:00");
+
+    assert.equal(
+      formatCivilMomentWithWeekday("2026-12-07", "21:31:00"),
+      "Mon, 07/12/2026, 21:31:00",
+    );
   });
 });

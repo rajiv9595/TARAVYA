@@ -3,8 +3,10 @@
 import {
   formatDms,
   formatLabelToken,
-  formatUtcIsoInTimezone,
+  formatUtcWithWeekdayInTimezone,
+  formatVaraDisplay,
   getRashiMeta,
+  julianDayUtToIsoUtc,
   PLANET_DISPLAY,
 } from "@/lib/vedic-helpers";
 import type { PanchangPayload } from "@/types/vedic";
@@ -35,7 +37,7 @@ export function PanchangTab({
     },
     {
       label: "Vara (Weekday)",
-      value: `${formatLabelToken(panchang.vara)} (Lord: ${PLANET_DISPLAY[panchang.vara_lord]?.name ?? panchang.vara_lord})`,
+      value: `${formatVaraDisplay(panchang.vara)} (Lord: ${PLANET_DISPLAY[panchang.vara_lord]?.name ?? panchang.vara_lord})`,
       sub: panchang.is_daytime ? "Diurnal (Between Sunrise & Sunset)" : "Nocturnal (After Sunset)",
     },
     {
@@ -55,19 +57,19 @@ export function PanchangTab({
     },
     {
       label: "Local Sunrise",
-      value: formatUtcIsoInTimezone(panchang.sunrise_utc, ianaTimezone),
-      sub: `${ianaTimezone} · UTC ${panchang.sunrise_utc}`,
+      value: formatUtcWithWeekdayInTimezone(panchang.sunrise_utc, ianaTimezone),
+      sub: `${ianaTimezone} · Next Sunrise: ${formatUtcWithWeekdayInTimezone(julianDayUtToIsoUtc(panchang.next_sunrise_jd_ut), ianaTimezone)}`,
       mono: true,
     },
     {
       label: "Local Sunset",
-      value: formatUtcIsoInTimezone(panchang.sunset_utc, ianaTimezone),
+      value: formatUtcWithWeekdayInTimezone(panchang.sunset_utc, ianaTimezone),
       sub: `${ianaTimezone} · UTC ${panchang.sunset_utc}`,
       mono: true,
     },
     {
       label: "Planetary Hora",
-      value: `Hora #${panchang.hora_index + 1} · Lord: ${PLANET_DISPLAY[panchang.hora_lord]?.name ?? panchang.hora_lord}`,
+      value: `Hora #${panchang.hora_index} · Lord: ${PLANET_DISPLAY[panchang.hora_lord]?.name ?? panchang.hora_lord}`,
       sub: "Anchored cleanly to sunrise-to-sunrise Vedic day",
     },
     {

@@ -1,5 +1,15 @@
 import { parseTaravyaError, safeParseJson, TaravyaApiError } from "@/lib/api-errors";
+import { parseContentDispositionFilename } from "@/lib/milestone4-helpers";
 import type { PaginatedProfilesResponse, ProfileCreateRequest, ProfileResponse } from "@/types/taravya";
+import type {
+  JobAcceptedResponsePayload,
+  JobStatusResponsePayload,
+  KundliReportRequestPayload,
+  MatchmakingEnvelope,
+  MatchmakingRequestPayload,
+  PanchangRequestPayload,
+  StandalonePanchangEnvelope,
+} from "@/types/milestone4";
 import type {
   JaiminiChartEnvelope,
   JaiminiChartRequestPayload,
@@ -22,11 +32,11 @@ export interface ApiFetchAuthContext {
   refreshAccessToken: () => Promise<string | null>;
 }
 
-export async function apiFetch<T>(
+async function fetchWithAuthRetry(
   path: string,
   auth: ApiFetchAuthContext,
   init: RequestInit = {},
-): Promise<{ data: T; headers: Headers }> {
+): Promise<Response> {
   const baseUrl = getPublicApiBaseUrl();
   const url = `${baseUrl}${path}`;
 
@@ -76,6 +86,15 @@ export async function apiFetch<T>(
     }
   }
 
+  return response;
+}
+
+export async function apiFetch<T>(
+  path: string,
+  auth: ApiFetchAuthContext,
+  init: RequestInit = {},
+): Promise<{ data: T; headers: Headers }> {
+  const response = await fetchWithAuthRetry(path, auth, init);
   const body = await safeParseJson(response);
   if (!response.ok) {
     throw parseTaravyaError(response.status, body, response.headers);
@@ -184,4 +203,86 @@ export function fetchNumerologyChart(
     auth,
     payload,
   );
+}
+
+export function fetchMatchmaking(
+  auth: ApiFetchAuthContext,
+  payload: MatchmakingRequestPayload,
+): Promise<{ chart: MatchmakingEnvelope; headerCacheStatus: string | null }> {
+  return postChartEnvelope<MatchmakingRequestPayload, MatchmakingEnvelope>(
+    "/api/v1/matchmaking",
+    auth,
+    payload,
+  );
+}
+
+export function fetchStandalonePanchang(
+  auth: ApiFetchAuthContext,
+  payload: PanchangRequestPayload,
+): Promise<{ chart: StandalonePanchangEnvelope; headerCacheStatus: string | null }> {
+  return postChartEnvelope<PanchangRequestPayload, StandalonePanchangEnvelope>(
+    "/api/v1/panchang",
+    auth,
+    payload,
+  );
+}
+
+export async function enqueueKundliReport(
+  auth: ApiFetchAuthContext,
+  payload: KundliReportRequestPayload,
+  idempotencyKey: string,
+): Promise<{ accepted: JobAcceptedResponsePayload; replayed: boolean }> {
+  const { data, headers } = await apiFetch<JobAcceptedResponsePayload>(
+    "/api/v1/reports/kundli",
+    auth,
+    {
+      method: "POST",
+      headers: {
+        "Idempotency-Key": idempotencyKey,
+      },
+      body: JSON.stringify(payload),
+    },
+  );
+  return {
+    accepted: data,
+    replayed: headers.get("X-Idempotency-Replayed") === "true",
+  };
+}
+
+export async function fetchJobStatus(
+  auth: ApiFetchAuthContext,
+  jobId: string,
+): Promise<JobStatusResponsePayload> {
+  const { data } = await apiFetch<JobStatusResponsePayload>(
+    `/api/v1/jobs/${encodeURIComponent(jobId)}`,
+    auth,
+    { method: "GET" },
+  );
+  return data;
+}
+
+export async function downloadKundliPdf(
+  auth: ApiFetchAuthContext,
+  jobId: string,
+  fallbackFilename: string,
+): Promise<{ blob: Blob; filename: string; sha256Hex: string | null }> {
+  const response = await fetchWithAuthRetry(
+    `/api/v1/reports/${encodeURIComponent(jobId)}/download`,
+    auth,
+    { method: "GET" },
+  );
+  if (!response.ok) {
+    const errBody = await safeParseJson(response);
+    throw parseTaravyaError(response.status, errBody, response.headers);
+  }
+  const blob = await response.blob();
+  const filename = parseContentDispositionFilename(
+    response.headers.get("Content-Disposition"),
+    fallbackFilename,
+  );
+  return {
+    blob,
+    filename,
+    sha256Hex: response.headers.get("X-Artifact-SHA256"),
+  };
 }

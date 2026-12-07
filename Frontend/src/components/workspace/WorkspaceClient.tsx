@@ -7,7 +7,10 @@ import { BirthProfileFormModal } from "@/components/workspace/BirthProfileFormMo
 import { BirthProfilesLedger } from "@/components/workspace/BirthProfilesLedger";
 import { JaiminiWorkspace } from "@/components/workspace/jaimini/JaiminiWorkspace";
 import { KPWorkspace } from "@/components/workspace/kp/KPWorkspace";
+import { MatchmakingWorkspace } from "@/components/workspace/matchmaking/MatchmakingWorkspace";
 import { NumerologyWorkspace } from "@/components/workspace/numerology/NumerologyWorkspace";
+import { PanchangWorkspace } from "@/components/workspace/panchang/PanchangWorkspace";
+import { KundliPdfWorkspace } from "@/components/workspace/reports/KundliPdfWorkspace";
 import { VedicChartWorkspace } from "@/components/workspace/vedic/VedicChartWorkspace";
 import { WesternWorkspace } from "@/components/workspace/western/WesternWorkspace";
 import { fetchProfilesPage } from "@/lib/api-client";
@@ -22,6 +25,7 @@ type NavSectionId =
   | "western"
   | "numerology"
   | "matchmaking"
+  | "panchang"
   | "kundli_pdf";
 
 interface NavItem {
@@ -37,32 +41,10 @@ const NAV_ITEMS: readonly NavItem[] = [
   { id: "jaimini", label: "Jaimini Sutras" },
   { id: "western", label: "Western Tropical" },
   { id: "numerology", label: "Numerology" },
-  { id: "matchmaking", label: "Matchmaking & Panchang", badge: "M4" },
-  { id: "kundli_pdf", label: "PDF Kundli", badge: "M4" },
+  { id: "matchmaking", label: "Matchmaking" },
+  { id: "panchang", label: "Panchang" },
+  { id: "kundli_pdf", label: "PDF Kundli" },
 ];
-
-const UPCOMING_DETAILS: Record<
-  Exclude<
-    NavSectionId,
-    "profiles" | "vedic" | "kp" | "jaimini" | "western" | "numerology"
-  >,
-  { title: string; milestone: string; endpoint: string; description: string }
-> = {
-  matchmaking: {
-    title: "Ashtakoota Guna Milan & Sunrise Panchang",
-    milestone: "Frontend Milestone 4",
-    endpoint: "POST /api/v1/matchmaking · /panchang",
-    description:
-      "36-point bilateral compatibility with Nadi/Bhakoot cancellation rules, Manglik evaluation, and sunrise-anchored Panchang.",
-  },
-  kundli_pdf: {
-    title: "Asynchronous Kundli PDF Dossier & Job Queue",
-    milestone: "Frontend Milestone 4",
-    endpoint: "POST /api/v1/reports/kundli · GET /api/v1/jobs/{id}",
-    description:
-      "Enqueue background ARQ PDF report generation with real-time job status polling and direct PDF artifact download.",
-  },
-};
 
 const PAGE_LIMIT = 20;
 
@@ -88,6 +70,7 @@ export function WorkspaceClient() {
     urlSection === "western" ||
     urlSection === "numerology" ||
     urlSection === "matchmaking" ||
+    urlSection === "panchang" ||
     urlSection === "kundli_pdf"
       ? urlSection
       : "profiles";
@@ -441,32 +424,27 @@ export function WorkspaceClient() {
               onSelectProfilesTab={() => setSection("profiles")}
               onOpenNewProfileDrawer={() => setDrawerOpen(true)}
             />
+          ) : activeNav === "matchmaking" ? (
+            <MatchmakingWorkspace
+              key={`${activeProfile?.id ?? "no-profile"}:${profiles.length}`}
+              profiles={profiles}
+              activeProfile={activeProfile}
+              onSelectProfilesTab={() => setSection("profiles")}
+              onOpenNewProfileDrawer={() => setDrawerOpen(true)}
+            />
+          ) : activeNav === "panchang" ? (
+            <PanchangWorkspace
+              key={activeProfile?.id ?? "adhoc-panchang"}
+              profiles={profiles}
+              activeProfile={activeProfile}
+            />
           ) : (
-            <section className="border border-[#D8CFC0] bg-[#FAF7F0] rounded-[3px] p-6 space-y-4">
-              <div className="flex items-center justify-between gap-3 border-b border-[#D8CFC0] pb-3">
-                <span className="font-mono text-[11px] uppercase tracking-[0.12em] text-[#9A6B26]">
-                  {UPCOMING_DETAILS[activeNav].milestone}
-                </span>
-                <span className="font-mono text-[11px] text-[#5C5449] border border-[#D8CFC0] bg-[#F5F0E6] px-2 py-0.5 rounded-[2px]">
-                  {UPCOMING_DETAILS[activeNav].endpoint}
-                </span>
-              </div>
-              <h1 className="font-serif text-[22px] font-semibold text-[#1E1B18]">
-                {UPCOMING_DETAILS[activeNav].title}
-              </h1>
-              <p className="text-[14px] leading-relaxed text-[#5C5449]">
-                {UPCOMING_DETAILS[activeNav].description}
-              </p>
-              <div className="pt-2">
-                <button
-                  type="button"
-                  onClick={() => setSection("profiles")}
-                  className="border border-[#7C241D] bg-[#7C241D] px-4 py-2 text-[13px] font-medium text-[#FAF7F0] rounded-[2px] hover:bg-[#661D17] cursor-pointer"
-                >
-                  Return to Birth Profiles Registry
-                </button>
-              </div>
-            </section>
+            <KundliPdfWorkspace
+              key={activeProfile?.id ?? "no-profile"}
+              activeProfile={activeProfile}
+              onSelectProfilesTab={() => setSection("profiles")}
+              onOpenNewProfileDrawer={() => setDrawerOpen(true)}
+            />
           )}
         </main>
       </div>

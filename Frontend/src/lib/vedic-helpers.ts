@@ -199,6 +199,30 @@ export function formatDms(rawDegrees: number): string {
   return `${deg}°${pad2(min)}'${pad2(sec)}"`;
 }
 
+export const VARA_ENGLISH_MAP: Record<string, string> = {
+  ravivara: "Sunday",
+  somavara: "Monday",
+  mangalavara: "Tuesday",
+  budhavara: "Wednesday",
+  guruvara: "Thursday",
+  shukravara: "Friday",
+  shanivara: "Saturday",
+};
+
+export function formatVaraDisplay(vara: string): string {
+  const token = formatLabelToken(vara);
+  const eng = VARA_ENGLISH_MAP[vara.trim().toLowerCase()];
+  return eng ? `${token} (${eng})` : token;
+}
+
+export function julianDayUtToIsoUtc(jdUt: number): string {
+  if (!Number.isFinite(jdUt)) {
+    return "";
+  }
+  const unixMs = (jdUt - 2440587.5) * 86400000;
+  return new Date(unixMs).toISOString();
+}
+
 export function formatUtcIsoInTimezone(isoUtc: string, ianaTimezone: string): string {
   const parsed = new Date(isoUtc);
   if (Number.isNaN(parsed.getTime())) {
@@ -213,11 +237,114 @@ export function formatUtcIsoInTimezone(isoUtc: string, ianaTimezone: string): st
       hour: "2-digit",
       minute: "2-digit",
       second: "2-digit",
-      hour12: false,
+      hourCycle: "h23",
     }).format(parsed);
   } catch {
     return isoUtc;
   }
+}
+
+export function formatUtcWithWeekdayInTimezone(isoUtc: string, ianaTimezone: string): string {
+  const parsed = new Date(isoUtc);
+  if (Number.isNaN(parsed.getTime())) {
+    return isoUtc;
+  }
+  try {
+    return new Intl.DateTimeFormat("en-GB", {
+      timeZone: ianaTimezone,
+      weekday: "short",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hourCycle: "h23",
+    }).format(parsed);
+  } catch {
+    return isoUtc;
+  }
+}
+
+export function getCalendarDateKeyInTimezone(isoUtc: string, ianaTimezone: string): string {
+  const parsed = new Date(isoUtc);
+  if (Number.isNaN(parsed.getTime())) {
+    return "";
+  }
+  try {
+    const parts = new Intl.DateTimeFormat("en-CA", {
+      timeZone: ianaTimezone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).formatToParts(parsed);
+    const y = parts.find((p) => p.type === "year")?.value ?? "";
+    const m = parts.find((p) => p.type === "month")?.value ?? "";
+    const d = parts.find((p) => p.type === "day")?.value ?? "";
+    return y && m && d ? `${y}-${m}-${d}` : "";
+  } catch {
+    return parsed.toISOString().slice(0, 10);
+  }
+}
+
+export function getCurrentDateTimeInTimezone(
+  ianaTimezone: string,
+  nowMs: number = Date.now(),
+): { localDate: string; localTime: string } {
+  const dateObj = new Date(nowMs);
+  try {
+    const parts = new Intl.DateTimeFormat("en-CA", {
+      timeZone: ianaTimezone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hourCycle: "h23",
+    }).formatToParts(dateObj);
+    const get = (t: Intl.DateTimeFormatPartTypes) =>
+      parts.find((p) => p.type === t)?.value ?? "";
+    const y = get("year");
+    const m = get("month");
+    const d = get("day");
+    const hh = get("hour");
+    const mm = get("minute");
+    const ss = get("second");
+    if (y && m && d && hh && mm && ss) {
+      return {
+        localDate: `${y}-${m}-${d}`,
+        localTime: `${hh}:${mm}:${ss}`,
+      };
+    }
+  } catch {
+    // Fallback to UTC below
+  }
+  const iso = dateObj.toISOString();
+  return {
+    localDate: iso.slice(0, 10),
+    localTime: iso.slice(11, 19),
+  };
+}
+
+export function formatCivilMomentWithWeekday(localDate: string, localTime: string): string {
+  const parts = localDate.split("-");
+  if (parts.length !== 3) {
+    return `${localDate} ${localTime}`;
+  }
+  const y = Number.parseInt(parts[0], 10);
+  const m = Number.parseInt(parts[1], 10);
+  const d = Number.parseInt(parts[2], 10);
+  if (!Number.isFinite(y) || !Number.isFinite(m) || !Number.isFinite(d)) {
+    return `${localDate} ${localTime}`;
+  }
+  const utcAnchor = new Date(Date.UTC(y, m - 1, d, 12, 0, 0));
+  const weekday = new Intl.DateTimeFormat("en-GB", {
+    weekday: "short",
+    timeZone: "UTC",
+  }).format(utcAnchor);
+  const pad2 = (n: number) => String(n).padStart(2, "0");
+  return `${weekday}, ${pad2(d)}/${pad2(m)}/${y}, ${localTime}`;
 }
 
 export function formatShortDateUtc(isoUtc: string): string {

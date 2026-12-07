@@ -434,3 +434,10 @@ async def test_cors_preflight_allowed_origins_and_error_headers() -> None:
         )
         assert unauth.status_code == 401
         assert unauth.headers.get("access-control-allow-origin") == "http://127.0.0.1:3000"
+        exposed = {
+            h.strip().lower()
+            for h in (unauth.headers.get("access-control-expose-headers") or "").split(",")
+            if h.strip()
+        }
+        assert "content-disposition" in exposed
+        assert "x-artifact-sha256" in exposed
