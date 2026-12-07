@@ -1,5 +1,15 @@
 import { parseTaravyaError, safeParseJson, TaravyaApiError } from "@/lib/api-errors";
 import type { PaginatedProfilesResponse, ProfileCreateRequest, ProfileResponse } from "@/types/taravya";
+import type {
+  JaiminiChartEnvelope,
+  JaiminiChartRequestPayload,
+  KPChartEnvelope,
+  KPChartRequestPayload,
+  NumerologyChartEnvelope,
+  NumerologyChartRequestPayload,
+  WesternChartEnvelope,
+  WesternChartRequestPayload,
+} from "@/types/multi-system";
 import type { VedicChartEnvelope, VedicChartRequestPayload } from "@/types/vedic";
 
 export function getPublicApiBaseUrl(): string {
@@ -106,11 +116,12 @@ export async function createBirthProfile(
   };
 }
 
-export async function fetchVedicChart(
+async function postChartEnvelope<TRequest, TEnvelope>(
+  path: string,
   auth: ApiFetchAuthContext,
-  payload: VedicChartRequestPayload,
-): Promise<{ chart: VedicChartEnvelope; headerCacheStatus: string | null }> {
-  const { data, headers } = await apiFetch<VedicChartEnvelope>("/api/v1/charts/vedic", auth, {
+  payload: TRequest,
+): Promise<{ chart: TEnvelope; headerCacheStatus: string | null }> {
+  const { data, headers } = await apiFetch<TEnvelope>(path, auth, {
     method: "POST",
     body: JSON.stringify(payload),
   });
@@ -118,4 +129,59 @@ export async function fetchVedicChart(
     chart: data,
     headerCacheStatus: headers.get("X-Cache-Status"),
   };
+}
+
+export function fetchVedicChart(
+  auth: ApiFetchAuthContext,
+  payload: VedicChartRequestPayload,
+): Promise<{ chart: VedicChartEnvelope; headerCacheStatus: string | null }> {
+  return postChartEnvelope<VedicChartRequestPayload, VedicChartEnvelope>(
+    "/api/v1/charts/vedic",
+    auth,
+    payload,
+  );
+}
+
+export function fetchKPChart(
+  auth: ApiFetchAuthContext,
+  payload: KPChartRequestPayload,
+): Promise<{ chart: KPChartEnvelope; headerCacheStatus: string | null }> {
+  return postChartEnvelope<KPChartRequestPayload, KPChartEnvelope>(
+    "/api/v1/charts/kp",
+    auth,
+    payload,
+  );
+}
+
+export function fetchJaiminiChart(
+  auth: ApiFetchAuthContext,
+  payload: JaiminiChartRequestPayload,
+): Promise<{ chart: JaiminiChartEnvelope; headerCacheStatus: string | null }> {
+  return postChartEnvelope<JaiminiChartRequestPayload, JaiminiChartEnvelope>(
+    "/api/v1/charts/jaimini",
+    auth,
+    payload,
+  );
+}
+
+export function fetchWesternChart(
+  auth: ApiFetchAuthContext,
+  payload: WesternChartRequestPayload,
+): Promise<{ chart: WesternChartEnvelope; headerCacheStatus: string | null }> {
+  return postChartEnvelope<WesternChartRequestPayload, WesternChartEnvelope>(
+    "/api/v1/charts/western",
+    auth,
+    payload,
+  );
+}
+
+export function fetchNumerologyChart(
+  auth: ApiFetchAuthContext,
+  payload: NumerologyChartRequestPayload,
+): Promise<{ chart: NumerologyChartEnvelope; headerCacheStatus: string | null }> {
+  return postChartEnvelope<NumerologyChartRequestPayload, NumerologyChartEnvelope>(
+    "/api/v1/charts/numerology",
+    auth,
+    payload,
+  );
 }

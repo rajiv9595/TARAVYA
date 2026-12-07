@@ -19,6 +19,9 @@ interface NorthIndianChartSvgProps {
   basePlanets: Record<VedicPlanetKey, VedicPlanetStatePayload>;
   title?: string;
   compact?: boolean;
+  houseSignOverrides?: Record<number, number>;
+  legendText?: string;
+  footerRightText?: string;
 }
 
 interface HouseGeometry {
@@ -63,6 +66,9 @@ export function NorthIndianChartSvg({
   basePlanets,
   title,
   compact = false,
+  houseSignOverrides,
+  legendText = "(R) Retrograde · ^ Combust · * Vargottama",
+  footerRightText,
 }: NorthIndianChartSvgProps) {
   const lagnaRashi = varga.lagna.rashi;
   const lagnaMeta = getRashiMeta(lagnaRashi);
@@ -124,7 +130,8 @@ export function NorthIndianChartSvg({
         </text>
 
         {NORTH_HOUSE_GEOMETRY.map((geom) => {
-          const signNum = rashiForNorthHouse(lagnaRashi, geom.house);
+          const signNum =
+            houseSignOverrides?.[geom.house] ?? rashiForNorthHouse(lagnaRashi, geom.house);
           const signMeta = getRashiMeta(signNum);
           const occupants = byHouse[geom.house] ?? [];
           const rows = chunkBadges(occupants, geom.maxPerRow);
@@ -183,8 +190,8 @@ export function NorthIndianChartSvg({
       </svg>
 
       <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#5C5449] font-mono">
-        <span>(R) Retrograde · ^ Combust · * Vargottama</span>
-        <span>H1: Rashi {lagnaRashi} ({lagnaMeta.short})</span>
+        <span>{legendText}</span>
+        <span>{footerRightText ?? `H1: Rashi ${lagnaRashi} (${lagnaMeta.short})`}</span>
       </div>
     </figure>
   );

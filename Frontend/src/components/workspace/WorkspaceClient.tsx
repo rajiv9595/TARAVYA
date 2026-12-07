@@ -5,12 +5,24 @@ import { useCallback, useEffect, useState } from "react";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { BirthProfileFormModal } from "@/components/workspace/BirthProfileFormModal";
 import { BirthProfilesLedger } from "@/components/workspace/BirthProfilesLedger";
+import { JaiminiWorkspace } from "@/components/workspace/jaimini/JaiminiWorkspace";
+import { KPWorkspace } from "@/components/workspace/kp/KPWorkspace";
+import { NumerologyWorkspace } from "@/components/workspace/numerology/NumerologyWorkspace";
 import { VedicChartWorkspace } from "@/components/workspace/vedic/VedicChartWorkspace";
+import { WesternWorkspace } from "@/components/workspace/western/WesternWorkspace";
 import { fetchProfilesPage } from "@/lib/api-client";
 import { TaravyaApiError } from "@/lib/api-errors";
 import type { ProfileResponse } from "@/types/taravya";
 
-type NavSectionId = "profiles" | "vedic" | "kp_jaimini" | "matchmaking" | "kundli_pdf";
+type NavSectionId =
+  | "profiles"
+  | "vedic"
+  | "kp"
+  | "jaimini"
+  | "western"
+  | "numerology"
+  | "matchmaking"
+  | "kundli_pdf";
 
 interface NavItem {
   id: NavSectionId;
@@ -21,32 +33,31 @@ interface NavItem {
 const NAV_ITEMS: readonly NavItem[] = [
   { id: "profiles", label: "Birth Profiles" },
   { id: "vedic", label: "Vedic Chart (D1–D60)" },
-  { id: "kp_jaimini", label: "KP & Jaimini", badge: "M2b" },
-  { id: "matchmaking", label: "Matchmaking & Panchang", badge: "M3" },
-  { id: "kundli_pdf", label: "PDF Kundli", badge: "M3" },
+  { id: "kp", label: "KP System (249)" },
+  { id: "jaimini", label: "Jaimini Sutras" },
+  { id: "western", label: "Western Tropical" },
+  { id: "numerology", label: "Numerology" },
+  { id: "matchmaking", label: "Matchmaking & Panchang", badge: "M4" },
+  { id: "kundli_pdf", label: "PDF Kundli", badge: "M4" },
 ];
 
 const UPCOMING_DETAILS: Record<
-  Exclude<NavSectionId, "profiles" | "vedic">,
+  Exclude<
+    NavSectionId,
+    "profiles" | "vedic" | "kp" | "jaimini" | "western" | "numerology"
+  >,
   { title: string; milestone: string; endpoint: string; description: string }
 > = {
-  kp_jaimini: {
-    title: "Krishnamurti Paddhati (KP) & Jaimini Sutras",
-    milestone: "Frontend Milestone 2",
-    endpoint: "POST /api/v1/charts/kp · /charts/jaimini",
-    description:
-      "249 sub-lord Cuspal & Planetary Significators with Ruling Planets, paired with Jaimini Chara Karakas, Arudha Padas, Argala, and Chara Dasha.",
-  },
   matchmaking: {
     title: "Ashtakoota Guna Milan & Sunrise Panchang",
-    milestone: "Frontend Milestone 3",
+    milestone: "Frontend Milestone 4",
     endpoint: "POST /api/v1/matchmaking · /panchang",
     description:
       "36-point bilateral compatibility with Nadi/Bhakoot cancellation rules, Manglik evaluation, and sunrise-anchored Panchang.",
   },
   kundli_pdf: {
     title: "Asynchronous Kundli PDF Dossier & Job Queue",
-    milestone: "Frontend Milestone 3",
+    milestone: "Frontend Milestone 4",
     endpoint: "POST /api/v1/reports/kundli · GET /api/v1/jobs/{id}",
     description:
       "Enqueue background ARQ PDF report generation with real-time job status polling and direct PDF artifact download.",
@@ -72,7 +83,10 @@ export function WorkspaceClient() {
   const urlSection = searchParams.get("section");
   const activeNav: NavSectionId =
     urlSection === "vedic" ||
-    urlSection === "kp_jaimini" ||
+    urlSection === "kp" ||
+    urlSection === "jaimini" ||
+    urlSection === "western" ||
+    urlSection === "numerology" ||
     urlSection === "matchmaking" ||
     urlSection === "kundli_pdf"
       ? urlSection
@@ -394,6 +408,34 @@ export function WorkspaceClient() {
             />
           ) : activeNav === "vedic" ? (
             <VedicChartWorkspace
+              key={activeProfile?.id ?? "no-profile"}
+              activeProfile={activeProfile}
+              onSelectProfilesTab={() => setSection("profiles")}
+              onOpenNewProfileDrawer={() => setDrawerOpen(true)}
+            />
+          ) : activeNav === "kp" ? (
+            <KPWorkspace
+              key={activeProfile?.id ?? "no-profile"}
+              activeProfile={activeProfile}
+              onSelectProfilesTab={() => setSection("profiles")}
+              onOpenNewProfileDrawer={() => setDrawerOpen(true)}
+            />
+          ) : activeNav === "jaimini" ? (
+            <JaiminiWorkspace
+              key={activeProfile?.id ?? "no-profile"}
+              activeProfile={activeProfile}
+              onSelectProfilesTab={() => setSection("profiles")}
+              onOpenNewProfileDrawer={() => setDrawerOpen(true)}
+            />
+          ) : activeNav === "western" ? (
+            <WesternWorkspace
+              key={activeProfile?.id ?? "no-profile"}
+              activeProfile={activeProfile}
+              onSelectProfilesTab={() => setSection("profiles")}
+              onOpenNewProfileDrawer={() => setDrawerOpen(true)}
+            />
+          ) : activeNav === "numerology" ? (
+            <NumerologyWorkspace
               key={activeProfile?.id ?? "no-profile"}
               activeProfile={activeProfile}
               onSelectProfilesTab={() => setSection("profiles")}
