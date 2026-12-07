@@ -37,6 +37,56 @@ class SecurityError(TaravyaError):
     """Raised on signature verification or cryptographic validation failures."""
 
 
+class AuthenticationError(SecurityError):
+    """Raised when Bearer JWT authentication or refresh token validation fails (HTTP 401)."""
+
+    def __init__(
+        self,
+        message: str = "Authentication credentials were invalid or missing.",
+        *,
+        code: str = "AUTHENTICATION_FAILED",
+        details: dict[str, Any] | None = None,
+        headers: dict[str, str] | None = None,
+    ) -> None:
+        super().__init__(message, code=code, details=details)
+        self.status_code = 401
+        self.headers = headers if headers is not None else {"WWW-Authenticate": "Bearer"}
+
+
+class AuthorizationError(SecurityError):
+    """Raised when an authenticated principal lacks permissions for an operation (HTTP 403)."""
+
+    def __init__(
+        self,
+        message: str = "You do not have permission to perform this action.",
+        *,
+        code: str = "FORBIDDEN",
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(message, code=code, details=details)
+        self.status_code = 403
+
+
+class RateLimitExceededError(TaravyaError):
+    """Raised when Redis sliding-window rate limits are exhausted (HTTP 429)."""
+
+    def __init__(
+        self,
+        message: str = "Too many requests; please retry after the rate-limit window resets.",
+        *,
+        code: str = "RATE_LIMIT_EXCEEDED",
+        retry_after_seconds: int = 1,
+        rate_limit_headers: dict[str, str] | None = None,
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(message, code=code, details=details)
+        self.status_code = 429
+        self.retry_after_seconds = max(1, int(retry_after_seconds))
+        headers = dict(rate_limit_headers or {})
+        headers["Retry-After"] = str(self.retry_after_seconds)
+        self.headers = headers
+
+
 class NotFoundError(TaravyaError):
     """Raised when a requested database entity does not exist."""
 

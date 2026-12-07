@@ -5,6 +5,7 @@ from src.workers.tasks import (
     generate_kundli_pdf_task,
     process_meta_webhook_task,
     purge_expired_idempotency_keys_cron,
+    purge_expired_refresh_tokens_cron,
 )
 from src.workers.worker import WorkerSettings, shutdown, startup
 
@@ -15,6 +16,7 @@ __all__ = [
     "generate_kundli_pdf_task",
     "process_meta_webhook_task",
     "purge_expired_idempotency_keys_cron",
+    "purge_expired_refresh_tokens_cron",
     "shutdown",
     "startup",
 ]

@@ -17,7 +17,7 @@ from src.core.security import compute_hmac_sha256_hex, verify_hmac_sha256
 
 @pytest.mark.unit
 def test_settings_rejects_sync_database_driver_and_bad_redis_scheme() -> None:
-    """Settings must enforce asyncpg and redis/rediss schemes."""
+    """Settings must enforce asyncpg, redis/rediss schemes, and non-dev JWT secrets."""
     with pytest.raises(ValidationError, match="asyncpg"):
         Settings(
             database_url="postgresql://user:pass@localhost:5434/taravya",
@@ -28,6 +28,22 @@ def test_settings_rejects_sync_database_driver_and_bad_redis_scheme() -> None:
         Settings(
             database_url="postgresql+asyncpg://user:pass@localhost:5434/taravya",
             redis_url="http://localhost:6379/0",
+        )
+
+    with pytest.raises(ValidationError, match="TARAVYA_JWT_SECRET_KEY"):
+        Settings(
+            env="production",
+            database_url="postgresql+asyncpg://user:pass@localhost:5434/taravya",
+            redis_url="redis://localhost:6379/0",
+            jwt_secret_key=None,
+        )
+
+    with pytest.raises(ValidationError, match="TARAVYA_JWT_SECRET_KEY"):
+        Settings(
+            env="staging",
+            database_url="postgresql+asyncpg://user:pass@localhost:5434/taravya",
+            redis_url="redis://localhost:6379/0",
+            jwt_secret_key="too-short",
         )
 
 

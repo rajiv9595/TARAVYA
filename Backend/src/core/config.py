@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from functools import lru_cache
 from pathlib import Path
-from typing import Literal
+from typing import Literal, Self
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -62,6 +62,19 @@ class Settings(BaseSettings):
     meta_circuit_failure_threshold: int = Field(default=5, ge=1, le=100)
     meta_circuit_recovery_timeout_seconds: float = Field(default=30.0, gt=0.1, le=600.0)
 
+    jwt_secret_key: str | None = Field(default=None)
+    jwt_algorithm: Literal["HS256"] = "HS256"
+    jwt_access_token_expire_minutes: int = Field(default=15, ge=1, le=1440)
+    jwt_refresh_token_expire_days: int = Field(default=14, ge=1, le=90)
+    refresh_token_cleanup_batch_size: int = Field(default=500, ge=10, le=10000)
+
+    rate_limit_enabled: bool = True
+    rate_limit_window_seconds: int = Field(default=60, ge=1, le=3600)
+    rate_limit_auth_requests: int = Field(default=10, ge=1, le=1000)
+    rate_limit_write_requests: int = Field(default=30, ge=1, le=10000)
+    rate_limit_read_requests: int = Field(default=120, ge=1, le=50000)
+    trust_proxy_headers: bool = False
+
     @field_validator("database_url")
     @classmethod
     def _validate_database_url(cls, value: str) -> str:
@@ -85,6 +98,17 @@ class Settings(BaseSettings):
         if not stripped.startswith(("https://", "http://")):
             raise ValueError("TARAVYA_META_GRAPH_API_BASE_URL must begin with http:// or https://")
         return stripped
+
+    @model_validator(mode="after")
+    def _validate_auth_secrets(self) -> Self:
+        if self.env != "development":
+            secret = (self.jwt_secret_key or "").strip()
+            if len(secret) < 32:
+                raise ValueError(
+                    "TARAVYA_JWT_SECRET_KEY must be set to at least 32 characters in "
+                    f"env={self.env!r}"
+                )
+        return self
 
 
 @lru_cache(maxsize=1)

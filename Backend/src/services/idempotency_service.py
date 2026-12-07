@@ -20,10 +20,15 @@ from src.core.exceptions import (
 from src.repositories.idempotency_repo import IdempotencyRepository
 
 
-def compute_request_hash(endpoint: str, payload: Mapping[str, Any]) -> str:
-    """Compute canonical SHA-256 hash over endpoint and JSON request payload."""
+def compute_request_hash(
+    endpoint: str,
+    payload: Mapping[str, Any],
+    *,
+    actor_scope: str = "anon",
+) -> str:
+    """Compute canonical SHA-256 hash over actor scope, endpoint, and JSON payload."""
     canonical = json.dumps(
-        {"endpoint": endpoint, "payload": payload},
+        {"actor_scope": actor_scope, "endpoint": endpoint, "payload": payload},
         sort_keys=True,
         separators=(",", ":"),
         default=str,
@@ -52,8 +57,9 @@ class IdempotencyService:
         endpoint: str,
         request_payload: Mapping[str, Any],
         action: Callable[[], Awaitable[tuple[int, dict[str, Any]]]],
+        actor_scope: str = "anon",
     ) -> tuple[int, dict[str, Any], bool]:
-        """Run ``action`` once for ``(idempotency_key, endpoint)`` or replay/reject duplicates."""
+        """Run ``action`` once for ``(idempotency_key, endpoint, actor_scope)``."""
         normalized_key = idempotency_key.strip()
         if not normalized_key or len(normalized_key) > 128:
             raise ValidationDomainError(
@@ -61,12 +67,18 @@ class IdempotencyService:
                 code="INVALID_IDEMPOTENCY_KEY",
             )
 
-        req_hash = compute_request_hash(endpoint, request_payload)
+        normalized_scope = (actor_scope or "anon").strip()[:64] or "anon"
+        req_hash = compute_request_hash(
+            endpoint,
+            request_payload,
+            actor_scope=normalized_scope,
+        )
         expires_at = datetime.now(UTC) + timedelta(seconds=self._ttl_seconds)
 
         claimed = await self._try_claim_or_wait(
             idempotency_key=normalized_key,
             endpoint=endpoint,
+            actor_scope=normalized_scope,
             request_hash=req_hash,
             expires_at=expires_at,
         )
@@ -77,12 +89,17 @@ class IdempotencyService:
         try:
             status_code, body = await action()
         except Exception:
-            await self._mark_failed(idempotency_key=normalized_key, endpoint=endpoint)
+            await self._mark_failed(
+                idempotency_key=normalized_key,
+                endpoint=endpoint,
+                actor_scope=normalized_scope,
+            )
             raise
 
         await self._mark_completed(
             idempotency_key=normalized_key,
             endpoint=endpoint,
+            actor_scope=normalized_scope,
             status_code=status_code,
             response_body=body,
         )
@@ -93,6 +110,7 @@ class IdempotencyService:
         *,
         idempotency_key: str,
         endpoint: str,
+        actor_scope: str,
         request_hash: str,
         expires_at: datetime,
     ) -> tuple[int, dict[str, Any]] | None:
@@ -105,6 +123,7 @@ class IdempotencyService:
                 if await repo.try_claim(
                     idempotency_key=idempotency_key,
                     endpoint=endpoint,
+                    actor_scope=actor_scope,
                     request_hash=request_hash,
                     expires_at=expires_at,
                 ):
@@ -112,7 +131,11 @@ class IdempotencyService:
                     return None
                 await ledger_session.commit()
 
-                existing = await repo.get(idempotency_key, endpoint)
+                existing = await repo.get(
+                    idempotency_key,
+                    endpoint,
+                    actor_scope=actor_scope,
+                )
                 if existing is None:
                     continue
 
@@ -134,6 +157,7 @@ class IdempotencyService:
                     await repo.reclaim_failed_or_expired(
                         idempotency_key=idempotency_key,
                         endpoint=endpoint,
+                        actor_scope=actor_scope,
                         request_hash=request_hash,
                         expires_at=expires_at,
                     )
@@ -154,6 +178,7 @@ class IdempotencyService:
         *,
         idempotency_key: str,
         endpoint: str,
+        actor_scope: str,
         status_code: int,
         response_body: dict[str, Any],
     ) -> None:
@@ -162,13 +187,24 @@ class IdempotencyService:
             await repo.mark_completed(
                 idempotency_key=idempotency_key,
                 endpoint=endpoint,
+                actor_scope=actor_scope,
                 status_code=status_code,
                 response_body=response_body,
             )
             await ledger_session.commit()
 
-    async def _mark_failed(self, *, idempotency_key: str, endpoint: str) -> None:
+    async def _mark_failed(
+        self,
+        *,
+        idempotency_key: str,
+        endpoint: str,
+        actor_scope: str,
+    ) -> None:
         async with self._session_factory() as ledger_session:
             repo = IdempotencyRepository(ledger_session)
-            await repo.mark_failed(idempotency_key=idempotency_key, endpoint=endpoint)
+            await repo.mark_failed(
+                idempotency_key=idempotency_key,
+                endpoint=endpoint,
+                actor_scope=actor_scope,
+            )
             await ledger_session.commit()

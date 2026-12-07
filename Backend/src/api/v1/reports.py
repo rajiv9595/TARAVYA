@@ -9,7 +9,12 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Header, status
 from fastapi.responses import JSONResponse, StreamingResponse
 
-from src.api.dependencies import get_idempotency_service, get_job_service
+from src.api.dependencies import (
+    get_current_user,
+    get_idempotency_service,
+    get_job_service,
+)
+from src.api.rate_limit import enforce_read_rate_limit, enforce_write_rate_limit
 from src.api.schemas.reports import (
     JobAcceptedResponse,
     JobStatusResponse,
@@ -17,6 +22,7 @@ from src.api.schemas.reports import (
 )
 from src.core.logging import get_correlation_id
 from src.models.background_job import BackgroundJob
+from src.models.user import User
 from src.services.idempotency_service import IdempotencyService
 from src.services.job_service import JobService
 
@@ -66,20 +72,23 @@ def _iter_pdf_chunks(data: bytes) -> Iterator[bytes]:
     response_model=JobAcceptedResponse,
     status_code=status.HTTP_202_ACCEPTED,
     summary="Enqueue asynchronous Vedic Kundli PDF generation (supports Idempotency-Key)",
+    dependencies=[Depends(enforce_write_rate_limit)],
 )
 async def enqueue_kundli_report(
     payload: KundliReportRequest,
+    current_user: Annotated[User, Depends(get_current_user)],
     job_service: Annotated[JobService, Depends(get_job_service)],
     idempotency_service: Annotated[IdempotencyService, Depends(get_idempotency_service)],
     idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
 ) -> JSONResponse:
-    """Validate BirthProfile and enqueue an ARQ task for Vedic Kundli PDF rendering."""
+    """Validate BirthProfile ownership and enqueue an ARQ task for Kundli PDF rendering."""
 
     async def _enqueue_action() -> tuple[int, dict[str, Any]]:
         normalized_key = idempotency_key.strip() if idempotency_key is not None else None
         job = await job_service.enqueue_kundli_report(
             profile_id=payload.profile_id,
             vedic_request_payload=payload.model_dump(mode="json", exclude={"profile_id"}),
+            user_id=current_user.id,
             correlation_id=get_correlation_id(),
             idempotency_key=normalized_key,
         )
@@ -90,6 +99,7 @@ async def enqueue_kundli_report(
         status_code, body, replayed = await idempotency_service.execute_idempotent(
             idempotency_key=idempotency_key,
             endpoint="POST:/api/v1/reports/kundli",
+            actor_scope=f"u:{current_user.id}",
             request_payload=payload.model_dump(mode="json"),
             action=_enqueue_action,
         )
@@ -105,13 +115,15 @@ async def enqueue_kundli_report(
     response_model=JobStatusResponse,
     status_code=status.HTTP_200_OK,
     summary="Poll background job status and artifact metadata",
+    dependencies=[Depends(enforce_read_rate_limit)],
 )
 async def get_job_status(
     job_id: UUID,
+    current_user: Annotated[User, Depends(get_current_user)],
     job_service: Annotated[JobService, Depends(get_job_service)],
 ) -> JobStatusResponse:
-    """Retrieve status, attempts, error diagnostics, or artifact metadata for ``job_id``."""
-    job = await job_service.get_job(job_id)
+    """Retrieve status, attempts, diagnostics, or artifact metadata for owned ``job_id``."""
+    job = await job_service.get_job(job_id, owner_user_id=current_user.id)
     return _to_job_status(job)
 
 
@@ -119,6 +131,7 @@ async def get_job_status(
     "/reports/{job_id}/download",
     status_code=status.HTTP_200_OK,
     summary="Stream generated Kundli PDF artifact",
+    dependencies=[Depends(enforce_read_rate_limit)],
     responses={
         200: {"content": {"application/pdf": {}}, "description": "Generated Kundli PDF document"},
         404: {"description": "Job or persisted PDF artifact not found"},
@@ -127,10 +140,11 @@ async def get_job_status(
 )
 async def download_kundli_report(
     job_id: UUID,
+    current_user: Annotated[User, Depends(get_current_user)],
     job_service: Annotated[JobService, Depends(get_job_service)],
 ) -> StreamingResponse:
-    """Stream finished Kundli PDF bytes if and only if the job completed."""
-    job, pdf_bytes = await job_service.read_report_pdf(job_id)
+    """Stream finished Kundli PDF bytes if and only if the owned job completed."""
+    job, pdf_bytes = await job_service.read_report_pdf(job_id, owner_user_id=current_user.id)
     headers: dict[str, str] = {
         "Content-Disposition": f'attachment; filename="taravya-kundli-{job.id}.pdf"',
         "Content-Length": str(len(pdf_bytes)),

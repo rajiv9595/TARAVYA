@@ -17,9 +17,21 @@ class UserRepository:
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
 
-    async def create(self, *, email: str, is_active: bool = True) -> User:
+    async def create(
+        self,
+        *,
+        email: str,
+        password_hash: str | None = None,
+        role: str = "user",
+        is_active: bool = True,
+    ) -> User:
         """Stage a new ``User`` record in the active session."""
-        user = User(email=email.strip().lower(), is_active=is_active)
+        user = User(
+            email=email.strip().lower(),
+            password_hash=password_hash,
+            role=role,
+            is_active=is_active,
+        )
         self._session.add(user)
         await self._session.flush()
         return user

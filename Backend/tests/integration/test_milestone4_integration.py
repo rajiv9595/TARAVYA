@@ -16,7 +16,7 @@ import pytest
 from alembic import command
 from alembic.config import Config
 from arq import Retry
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, text
 from src.core.config import Settings
 from src.core.database import create_async_db_engine, create_session_factory
 from src.core.redis import close_redis_client, create_redis_client
@@ -62,6 +62,7 @@ async def live_m4_client(
             "artifacts_dir": tmp_path / "artifacts",
             "meta_app_secret": "taravya-intg-meta-secret",
             "meta_verify_token": "taravya-intg-verify-token",
+            "rate_limit_enabled": False,
             "log_json": False,
         }
     )
@@ -74,7 +75,32 @@ async def live_m4_client(
             base_url="http://testserver",
         ) as client,
     ):
-        yield client, runtime_settings
+        reg = await client.post(
+            "/api/v1/auth/register",
+            json={
+                "email": f"m4-{uuid4().hex}@taravya.test",
+                "password": "TaravyaM4Password1!",
+            },
+        )
+        assert reg.status_code == 201
+        reg_body = reg.json()
+        user_id = UUID(reg_body["user"]["id"])
+        client.headers["Authorization"] = f"Bearer {reg_body['access_token']}"
+
+        try:
+            yield client, runtime_settings
+        finally:
+            engine = create_async_db_engine(runtime_settings)
+            session_factory = create_session_factory(engine)
+            try:
+                async with session_factory() as cleanup:
+                    await cleanup.execute(
+                        text("DELETE FROM users WHERE id = :uid"),
+                        {"uid": user_id},
+                    )
+                    await cleanup.commit()
+            finally:
+                await engine.dispose()
 
 
 @pytest.mark.integration

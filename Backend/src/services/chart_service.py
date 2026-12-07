@@ -105,9 +105,10 @@ class ChartService:
         profile_id: UUID,
         config: VedicConfig,
         vimshottari_max_level: int = 4,
+        owner_user_id: UUID | None = None,
     ) -> ChartComputationEnvelope:
         """Compute or retrieve a versioned Vedic Parashari chart."""
-        profile = await self._require_profile(profile_id)
+        profile = await self._require_profile(profile_id, owner_user_id=owner_user_id)
         rule_fp = canonical_rule_fingerprint(
             "vedic_api",
             {"cfg": config.fingerprint(), "vim_level": vimshottari_max_level},
@@ -138,9 +139,10 @@ class ChartService:
         *,
         profile_id: UUID,
         config: KPConfig,
+        owner_user_id: UUID | None = None,
     ) -> ChartComputationEnvelope:
         """Compute or retrieve a versioned Krishnamurti Paddhati (KP) chart."""
-        profile = await self._require_profile(profile_id)
+        profile = await self._require_profile(profile_id, owner_user_id=owner_user_id)
         return await self._compute_or_load_profile_snapshot(
             profile=profile,
             chart_type="kp",
@@ -167,9 +169,10 @@ class ChartService:
         profile_id: UUID,
         config: JaiminiConfig,
         include_antardasha: bool = True,
+        owner_user_id: UUID | None = None,
     ) -> ChartComputationEnvelope:
         """Compute or retrieve a versioned Jaimini Sutras chart."""
-        profile = await self._require_profile(profile_id)
+        profile = await self._require_profile(profile_id, owner_user_id=owner_user_id)
         rule_fp = canonical_rule_fingerprint(
             "jaimini_api",
             {"cfg": config.fingerprint(), "antardasha": include_antardasha},
@@ -200,9 +203,10 @@ class ChartService:
         *,
         profile_id: UUID,
         config: WesternConfig,
+        owner_user_id: UUID | None = None,
     ) -> ChartComputationEnvelope:
         """Compute or retrieve a versioned Western Tropical chart."""
-        profile = await self._require_profile(profile_id)
+        profile = await self._require_profile(profile_id, owner_user_id=owner_user_id)
         return await self._compute_or_load_profile_snapshot(
             profile=profile,
             chart_type="western",
@@ -230,9 +234,10 @@ class ChartService:
         config: NumerologyConfig,
         target_date: date,
         full_name: str | None = None,
+        owner_user_id: UUID | None = None,
     ) -> ChartComputationEnvelope:
         """Compute or retrieve a versioned Numerology profile for a BirthProfile."""
-        profile = await self._require_profile(profile_id)
+        profile = await self._require_profile(profile_id, owner_user_id=owner_user_id)
         effective_name = (full_name if full_name is not None else profile.name).strip()
         rule_fp = canonical_rule_fingerprint(
             "numerology_api",
@@ -266,11 +271,12 @@ class ChartService:
         ayanamsa: Ayanamsa,
         node_type: NodeType,
         sunrise_convention: Any,
+        owner_user_id: UUID | None = None,
     ) -> ChartComputationEnvelope:
         """Compute or retrieve sunrise-anchored Panchang tied to a BirthProfile."""
         if not ayanamsa.is_sidereal:
             raise InvalidAstroConfigError("Vedic Panchang requires a sidereal ayanamsa")
-        profile = await self._require_profile(profile_id)
+        profile = await self._require_profile(profile_id, owner_user_id=owner_user_id)
         rule_fp = canonical_rule_fingerprint(
             "panchang_api",
             {"sunrise_convention": sunrise_convention.value},
@@ -385,13 +391,14 @@ class ChartService:
         ayanamsa: Ayanamsa,
         node_type: NodeType,
         manglik_config: ManglikConfig,
+        owner_user_id: UUID | None = None,
     ) -> ChartComputationEnvelope:
         """Compute 36-point Ashtakoota + bilateral Manglik assessment for two profiles."""
         if not ayanamsa.is_sidereal:
             raise InvalidAstroConfigError("Vedic matchmaking requires a sidereal ayanamsa")
 
-        bride = await self._require_profile(bride_profile_id)
-        groom = await self._require_profile(groom_profile_id)
+        bride = await self._require_profile(bride_profile_id, owner_user_id=owner_user_id)
+        groom = await self._require_profile(groom_profile_id, owner_user_id=owner_user_id)
         reference_cfg = VedicConfig.parashari_reference(
             ayanamsa=ayanamsa,
             house_system=HouseSystem.WHOLE_SIGN,
@@ -464,8 +471,16 @@ class ChartService:
             compute_fn=_run,
         )
 
-    async def _require_profile(self, profile_id: UUID) -> BirthProfile:
-        profile = await self._profile_repo.get_by_id(profile_id)
+    async def _require_profile(
+        self,
+        profile_id: UUID,
+        *,
+        owner_user_id: UUID | None = None,
+    ) -> BirthProfile:
+        profile = await self._profile_repo.get_by_id(
+            profile_id,
+            owner_user_id=owner_user_id,
+        )
         if profile is None:
             raise NotFoundError(
                 f"Birth profile {profile_id} was not found",

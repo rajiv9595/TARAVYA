@@ -18,13 +18,20 @@ class IdempotencyRepository:
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
 
-    async def get(self, idempotency_key: str, endpoint: str) -> IdempotencyKey | None:
+    async def get(
+        self,
+        idempotency_key: str,
+        endpoint: str,
+        *,
+        actor_scope: str = "anon",
+    ) -> IdempotencyKey | None:
         """Read current idempotency row bypassing any stale session cache."""
         stmt = (
             select(IdempotencyKey)
             .where(
                 IdempotencyKey.idempotency_key == idempotency_key,
                 IdempotencyKey.endpoint == endpoint,
+                IdempotencyKey.actor_scope == actor_scope,
             )
             .execution_options(populate_existing=True)
         )
@@ -36,6 +43,7 @@ class IdempotencyRepository:
         *,
         idempotency_key: str,
         endpoint: str,
+        actor_scope: str = "anon",
         request_hash: str,
         expires_at: datetime,
     ) -> bool:
@@ -45,6 +53,7 @@ class IdempotencyRepository:
             delete(IdempotencyKey).where(
                 IdempotencyKey.idempotency_key == idempotency_key,
                 IdempotencyKey.endpoint == endpoint,
+                IdempotencyKey.actor_scope == actor_scope,
                 IdempotencyKey.expires_at <= now,
             )
         )
@@ -53,13 +62,14 @@ class IdempotencyRepository:
             .values(
                 idempotency_key=idempotency_key,
                 endpoint=endpoint,
+                actor_scope=actor_scope,
                 request_hash=request_hash,
                 status="in_progress",
                 response_status_code=None,
                 response_body=None,
                 expires_at=expires_at,
             )
-            .on_conflict_do_nothing(index_elements=["idempotency_key", "endpoint"])
+            .on_conflict_do_nothing(index_elements=["idempotency_key", "endpoint", "actor_scope"])
             .returning(IdempotencyKey.idempotency_key)
         )
         res = await self._session.execute(stmt)
@@ -70,6 +80,7 @@ class IdempotencyRepository:
         *,
         idempotency_key: str,
         endpoint: str,
+        actor_scope: str = "anon",
         request_hash: str,
         expires_at: datetime,
     ) -> bool:
@@ -80,6 +91,7 @@ class IdempotencyRepository:
             .where(
                 IdempotencyKey.idempotency_key == idempotency_key,
                 IdempotencyKey.endpoint == endpoint,
+                IdempotencyKey.actor_scope == actor_scope,
                 IdempotencyKey.request_hash == request_hash,
                 or_(IdempotencyKey.status == "failed", IdempotencyKey.expires_at <= now),
             )
@@ -99,6 +111,7 @@ class IdempotencyRepository:
         *,
         idempotency_key: str,
         endpoint: str,
+        actor_scope: str = "anon",
         status_code: int,
         response_body: dict[str, Any],
     ) -> None:
@@ -108,6 +121,7 @@ class IdempotencyRepository:
             .where(
                 IdempotencyKey.idempotency_key == idempotency_key,
                 IdempotencyKey.endpoint == endpoint,
+                IdempotencyKey.actor_scope == actor_scope,
             )
             .values(
                 status="completed",
@@ -116,13 +130,20 @@ class IdempotencyRepository:
             )
         )
 
-    async def mark_failed(self, *, idempotency_key: str, endpoint: str) -> None:
+    async def mark_failed(
+        self,
+        *,
+        idempotency_key: str,
+        endpoint: str,
+        actor_scope: str = "anon",
+    ) -> None:
         """Mark claim as ``failed`` so subsequent retries may reclaim it."""
         await self._session.execute(
             update(IdempotencyKey)
             .where(
                 IdempotencyKey.idempotency_key == idempotency_key,
                 IdempotencyKey.endpoint == endpoint,
+                IdempotencyKey.actor_scope == actor_scope,
             )
             .values(status="failed")
         )
@@ -131,7 +152,11 @@ class IdempotencyRepository:
         """Delete expired idempotency rows in a bounded batch to avoid lock contention."""
         now = datetime.now(UTC)
         expired_batch = (
-            select(IdempotencyKey.idempotency_key, IdempotencyKey.endpoint)
+            select(
+                IdempotencyKey.idempotency_key,
+                IdempotencyKey.endpoint,
+                IdempotencyKey.actor_scope,
+            )
             .where(IdempotencyKey.expires_at <= now)
             .order_by(IdempotencyKey.expires_at.asc())
             .limit(batch_size)
@@ -139,7 +164,11 @@ class IdempotencyRepository:
         res = await self._session.execute(
             delete(IdempotencyKey)
             .where(
-                tuple_(IdempotencyKey.idempotency_key, IdempotencyKey.endpoint).in_(expired_batch)
+                tuple_(
+                    IdempotencyKey.idempotency_key,
+                    IdempotencyKey.endpoint,
+                    IdempotencyKey.actor_scope,
+                ).in_(expired_batch)
             )
             .returning(IdempotencyKey.idempotency_key)
         )

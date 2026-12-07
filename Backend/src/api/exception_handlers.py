@@ -27,12 +27,15 @@ from src.astro_engine.core.exceptions import (
     TimezoneResolutionError,
 )
 from src.core.exceptions import (
+    AuthenticationError,
+    AuthorizationError,
     CacheConnectionError,
     ConflictError,
     DatabaseConnectionError,
     ExternalServiceError,
     IdempotencyInProgressError,
     NotFoundError,
+    RateLimitExceededError,
     TaravyaError,
     ValidationDomainError,
     WebhookAuthError,
@@ -156,6 +159,29 @@ async def handle_taravya_error(_request: Request, exc: Exception) -> JSONRespons
             code=exc.code,
             message=exc.message,
             details=exc.details,
+        )
+    if isinstance(exc, AuthenticationError):
+        return _error_response(
+            status_code=exc.status_code,
+            code=exc.code,
+            message=exc.message,
+            details=exc.details,
+            headers=exc.headers,
+        )
+    if isinstance(exc, AuthorizationError):
+        return _error_response(
+            status_code=exc.status_code,
+            code=exc.code,
+            message=exc.message,
+            details=exc.details,
+        )
+    if isinstance(exc, RateLimitExceededError):
+        return _error_response(
+            status_code=exc.status_code,
+            code=exc.code,
+            message=exc.message,
+            details=exc.details,
+            headers=exc.headers,
         )
     if isinstance(exc, WebhookAuthError):
         return _error_response(

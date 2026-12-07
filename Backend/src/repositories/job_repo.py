@@ -26,6 +26,7 @@ class JobRepository:
         *,
         job_id: UUID | None = None,
         job_type: str,
+        user_id: UUID | None = None,
         profile_id: UUID | None = None,
         correlation_id: str | None = None,
         idempotency_key: str | None = None,
@@ -36,6 +37,7 @@ class JobRepository:
             id=job_id or uuid4(),
             job_type=job_type,
             status="queued",
+            user_id=user_id,
             profile_id=profile_id,
             correlation_id=correlation_id,
             idempotency_key=idempotency_key,
@@ -50,10 +52,13 @@ class JobRepository:
         self,
         job_id: UUID,
         *,
+        owner_user_id: UUID | None = None,
         include_dead_letter: bool = False,
     ) -> BackgroundJob | None:
-        """Retrieve a ``BackgroundJob`` by UUID with explicit loading policy."""
+        """Retrieve a ``BackgroundJob`` by UUID with optional owner check and loading policy."""
         stmt = select(BackgroundJob).where(BackgroundJob.id == job_id)
+        if owner_user_id is not None:
+            stmt = stmt.where(BackgroundJob.user_id == owner_user_id)
         if include_dead_letter:
             stmt = stmt.options(selectinload(BackgroundJob.dead_letter_entry))
         else:
@@ -61,13 +66,19 @@ class JobRepository:
         res = await self._session.execute(stmt)
         return res.scalar_one_or_none()
 
-    async def get_by_idempotency_key(self, idempotency_key: str) -> BackgroundJob | None:
-        """Fetch an existing job associated with ``idempotency_key``."""
-        stmt = (
-            select(BackgroundJob)
-            .where(BackgroundJob.idempotency_key == idempotency_key)
-            .options(raiseload("*"))
-        )
+    async def get_by_idempotency_key(
+        self,
+        idempotency_key: str,
+        *,
+        user_id: UUID | None = None,
+    ) -> BackgroundJob | None:
+        """Fetch an existing job associated with ``(user_id, idempotency_key)``."""
+        stmt = select(BackgroundJob).where(BackgroundJob.idempotency_key == idempotency_key)
+        if user_id is not None:
+            stmt = stmt.where(BackgroundJob.user_id == user_id)
+        else:
+            stmt = stmt.where(BackgroundJob.user_id.is_(None))
+        stmt = stmt.options(raiseload("*"))
         res = await self._session.execute(stmt)
         return res.scalar_one_or_none()
 

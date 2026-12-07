@@ -74,6 +74,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         version=ENGINE_VERSION,
         lifespan=lifespan,
     )
+    app.state.settings = runtime_settings
     app.add_middleware(CorrelationIdMiddleware)
     register_exception_handlers(app)
     app.include_router(health_router)

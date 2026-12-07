@@ -10,6 +10,13 @@ from src.astro_engine.core.ephemeris import EphemerisEngine
 
 BACKEND_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_EPHE_DIR = Path(os.environ.get("TARAVYA_EPHE_DIR", str(BACKEND_ROOT / "ephe")))
+TEST_JWT_SECRET = "taravya-test-only-jwt-signing-secret-min-32bytes"
+
+
+@pytest.fixture(scope="session")
+def test_jwt_secret() -> str:
+    """Return an explicit non-production JWT HMAC secret for test runs."""
+    return TEST_JWT_SECRET
 
 
 @pytest.fixture(scope="session")

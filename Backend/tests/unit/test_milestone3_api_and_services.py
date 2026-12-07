@@ -15,6 +15,7 @@ from pydantic import ValidationError
 from redis.exceptions import RedisError
 from sqlalchemy.exc import OperationalError
 from src.api.dependencies import (
+    get_current_user,
     get_db_engine,
     get_ephemeris_engine,
     get_idempotency_service,
@@ -51,7 +52,10 @@ from src.core.exceptions import (
 )
 from src.main import create_app
 from src.models.birth_profile import BirthProfile
+from src.models.user import User
 from src.services.serializers import serialize_astro_payload
+
+from tests.conftest import TEST_JWT_SECRET
 
 
 def _dummy_settings(ephe_dir: Path) -> Settings:
@@ -59,6 +63,7 @@ def _dummy_settings(ephe_dir: Path) -> Settings:
         env="test",
         database_url="postgresql+asyncpg://taravya:pass@localhost:5434/taravya",
         redis_url="redis://localhost:6379/0",
+        jwt_secret_key=TEST_JWT_SECRET,
         ephe_dir=ephe_dir,
         log_json=False,
     )
@@ -226,9 +231,12 @@ async def test_api_dst_422_and_idempotency_replay_and_409_unit(ephe_dir: Path) -
             endpoint: str,
             request_payload: Mapping[str, Any],
             action: Any,
+            actor_scope: str = "anon",
         ) -> tuple[int, dict[str, Any], bool]:
             sig = json.dumps(
-                {"ep": endpoint, "p": dict(request_payload)}, sort_keys=True, default=str
+                {"ep": endpoint, "s": actor_scope, "p": dict(request_payload)},
+                sort_keys=True,
+                default=str,
             )
             if idempotency_key in self.store:
                 prev_sig, status_code, body = self.store[idempotency_key]
@@ -244,6 +252,14 @@ async def test_api_dst_422_and_idempotency_replay_and_409_unit(ephe_dir: Path) -
 
     fake_profile = _FakeProfileService()
     fake_idem = _FakeIdempotencyService()
+    fake_user = User(
+        id=uuid.uuid4(),
+        email="unit@taravya.test",
+        role="user",
+        is_active=True,
+        created_at=datetime.now(UTC),
+    )
+    app.dependency_overrides[get_current_user] = lambda: fake_user
     app.dependency_overrides[get_profile_service] = lambda: fake_profile
     app.dependency_overrides[get_idempotency_service] = lambda: fake_idem
 

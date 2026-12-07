@@ -93,11 +93,13 @@ class ProfileService:
         self,
         profile_id: UUID,
         *,
+        owner_user_id: UUID | None = None,
         include_snapshots: bool = False,
     ) -> BirthProfile:
-        """Retrieve a birth profile by UUID or raise ``NotFoundError``."""
+        """Retrieve a birth profile by UUID (optionally owner-scoped) or raise 404."""
         profile = await self._profile_repo.get_by_id(
             profile_id,
+            owner_user_id=owner_user_id,
             include_snapshots=include_snapshots,
         )
         if profile is None:

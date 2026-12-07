@@ -21,6 +21,7 @@ from src.core.logging import correlation_context
 from src.repositories.idempotency_repo import IdempotencyRepository
 from src.repositories.job_repo import JobRepository
 from src.repositories.profile_repo import BirthProfileRepository
+from src.repositories.refresh_token_repo import RefreshTokenRepository
 from src.repositories.webhook_repo import WebhookEventRepository
 from src.services.chart_service import ChartService
 from src.services.pdf_service import VedicKundliPdfGenerator
@@ -228,4 +229,25 @@ async def purge_expired_idempotency_keys_cron(ctx: dict[str, Any]) -> dict[str, 
                 break
 
         logger.info("Purged %d expired idempotency_keys row(s)", total_deleted)
+    return {"deleted_count": total_deleted}
+
+
+async def purge_expired_refresh_tokens_cron(ctx: dict[str, Any]) -> dict[str, int]:
+    """Scheduled ARQ cron task deleting expired ``refresh_tokens`` in bounded batches."""
+    session_factory = cast(async_sessionmaker[AsyncSession], ctx["session_factory"])
+    settings = cast(Settings, ctx["settings"])
+    batch_size = settings.refresh_token_cleanup_batch_size
+    total_deleted = 0
+
+    with correlation_context(f"cron-rtok-{uuid4().hex[:10]}"):
+        for _ in range(20):
+            async with session_factory() as session:
+                repo = RefreshTokenRepository(session)
+                deleted = await repo.purge_expired(batch_size=batch_size)
+                await session.commit()
+            total_deleted += deleted
+            if deleted < batch_size:
+                break
+
+        logger.info("Purged %d expired refresh_tokens row(s)", total_deleted)
     return {"deleted_count": total_deleted}

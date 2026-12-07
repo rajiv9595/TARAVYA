@@ -39,6 +39,10 @@ class CorrelationIdMiddleware(BaseHTTPMiddleware):
 
         with correlation_context(request_id) as cid:
             response = await call_next(request)
+            rl_headers = getattr(request.state, "rate_limit_headers", None)
+            if isinstance(rl_headers, dict):
+                for header_name, header_val in rl_headers.items():
+                    response.headers.setdefault(str(header_name), str(header_val))
             duration_ms = round((time.perf_counter() - start) * 1000.0, 2)
             response.headers["X-Request-ID"] = cid
             logger.info(

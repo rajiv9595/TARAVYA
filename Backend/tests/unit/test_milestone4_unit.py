@@ -39,6 +39,8 @@ from src.services.serializers import serialize_astro_payload
 from src.services.storage import LocalArtifactStorage
 from src.workers import tasks as worker_tasks
 
+from tests.conftest import TEST_JWT_SECRET
+
 
 @pytest.mark.unit
 def test_verify_meta_signature_states() -> None:
@@ -169,6 +171,7 @@ async def test_whatsapp_client_retries_backoff_and_circuit_breaker_short_circuit
         env="test",
         database_url="postgresql+asyncpg://taravya:pass@localhost:5434/taravya",
         redis_url="redis://localhost:6379/0",
+        jwt_secret_key=TEST_JWT_SECRET,
         meta_access_token="test-token",
         meta_phone_number_id="123456",
         meta_retry_max_attempts=3,
@@ -350,6 +353,7 @@ async def test_arq_dlq_routing_unit_retry_then_dead_letter(monkeypatch: pytest.M
         env="test",
         database_url="postgresql+asyncpg://taravya:pass@localhost:5434/taravya",
         redis_url="redis://localhost:6379/0",
+        jwt_secret_key=TEST_JWT_SECRET,
         arq_max_tries=3,
         arq_retry_base_seconds=2.0,
     )
@@ -409,6 +413,7 @@ async def test_meta_webhook_endpoints_unit_with_fake_dependencies(
         env="test",
         database_url="postgresql+asyncpg://taravya:pass@localhost:5434/taravya",
         redis_url="redis://localhost:6379/0",
+        jwt_secret_key=TEST_JWT_SECRET,
         meta_app_secret=app_secret,
         meta_verify_token=verify_token,
     )

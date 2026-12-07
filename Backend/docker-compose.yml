@@ -50,6 +50,7 @@ services:
       TARAVYA_REDIS_URL: redis://redis:6379/0
       TARAVYA_EPHE_DIR: /app/ephe
       TARAVYA_ARTIFACTS_DIR: /app/artifacts
+      TARAVYA_JWT_SECRET_KEY: ${TARAVYA_JWT_SECRET_KEY:-}
     volumes:
       - ./ephe:/app/ephe:ro
       - taravya_artifacts:/app/artifacts

@@ -23,6 +23,7 @@ from src.core.database import Base
 
 if TYPE_CHECKING:
     from src.models.birth_profile import BirthProfile
+    from src.models.refresh_token import RefreshToken
 
 
 class User(Base):
@@ -36,6 +37,13 @@ class User(Base):
         default=uuid.uuid4,
     )
     email: Mapped[str] = mapped_column(String(320), nullable=False)
+    password_hash: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    role: Mapped[str] = mapped_column(
+        String(24),
+        nullable=False,
+        default="user",
+        server_default=text("'user'"),
+    )
     is_active: Mapped[bool] = mapped_column(
         Boolean,
         nullable=False,
@@ -67,9 +75,17 @@ class User(Base):
         back_populates="user",
         lazy="raise",
     )
+    refresh_tokens: Mapped[list[RefreshToken]] = relationship(
+        "RefreshToken",
+        back_populates="user",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+        lazy="raise",
+    )
 
     __mapper_args__ = {"version_id_col": version}  # noqa: RUF012
     __table_args__ = (
         UniqueConstraint("email", name="uq_users_email"),
         CheckConstraint("version >= 1", name="version_positive"),
+        CheckConstraint("role IN ('user', 'admin')", name="role_valid"),
     )

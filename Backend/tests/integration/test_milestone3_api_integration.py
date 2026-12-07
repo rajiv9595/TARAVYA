@@ -41,10 +41,10 @@ async def live_api_client(
     integration_settings: Settings,
     ephe_dir: Path,
 ) -> AsyncIterator[tuple[httpx.AsyncClient, Settings]]:
-    """Provide an ASGI client bound to a real FastAPI lifespan (Postgres + Redis + .se1)."""
+    """Provide an authenticated ASGI client bound to a real FastAPI lifespan."""
     await asyncio.to_thread(_upgrade_to_head, integration_settings.database_url)
     runtime_settings = integration_settings.model_copy(
-        update={"ephe_dir": ephe_dir, "log_json": False}
+        update={"ephe_dir": ephe_dir, "log_json": False, "rate_limit_enabled": False}
     )
     app = create_app(runtime_settings)
 
@@ -55,7 +55,32 @@ async def live_api_client(
             base_url="http://testserver",
         ) as client,
     ):
-        yield client, runtime_settings
+        reg = await client.post(
+            "/api/v1/auth/register",
+            json={
+                "email": f"m3-{uuid4().hex}@taravya.test",
+                "password": "TaravyaM3Password1!",
+            },
+        )
+        assert reg.status_code == 201
+        reg_body = reg.json()
+        user_id = UUID(reg_body["user"]["id"])
+        client.headers["Authorization"] = f"Bearer {reg_body['access_token']}"
+
+        try:
+            yield client, runtime_settings
+        finally:
+            engine = create_async_db_engine(runtime_settings)
+            session_factory = create_session_factory(engine)
+            try:
+                async with session_factory() as cleanup:
+                    await cleanup.execute(
+                        text("DELETE FROM users WHERE id = :uid"),
+                        {"uid": user_id},
+                    )
+                    await cleanup.commit()
+            finally:
+                await engine.dispose()
 
 
 @pytest.mark.integration

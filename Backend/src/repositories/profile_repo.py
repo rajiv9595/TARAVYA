@@ -51,10 +51,13 @@ class BirthProfileRepository:
         self,
         profile_id: UUID,
         *,
+        owner_user_id: UUID | None = None,
         include_snapshots: bool = False,
     ) -> BirthProfile | None:
-        """Fetch a ``BirthProfile`` with explicit loading policy (never implicit lazy-load)."""
+        """Fetch a ``BirthProfile`` with explicit loading policy and optional owner scoping."""
         stmt = select(BirthProfile).where(BirthProfile.id == profile_id)
+        if owner_user_id is not None:
+            stmt = stmt.where(BirthProfile.user_id == owner_user_id)
         if include_snapshots:
             stmt = stmt.options(selectinload(BirthProfile.chart_snapshots))
         else:

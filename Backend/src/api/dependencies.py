@@ -8,17 +8,24 @@ from typing import Annotated, cast
 
 from arq.connections import ArqRedis
 from fastapi import Depends, Request
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from src.astro_engine.core.ephemeris import EphemerisEngine
 from src.core.config import Settings
+from src.core.exceptions import AuthenticationError, AuthorizationError
+from src.models.user import User
+from src.repositories.user_repo import UserRepository
 from src.repositories.webhook_repo import WebhookEventRepository
+from src.services.auth_service import AuthService, decode_access_token
 from src.services.chart_service import ChartService
 from src.services.idempotency_service import IdempotencyService
 from src.services.job_service import JobService
 from src.services.profile_service import ProfileService
 from src.services.storage import ArtifactStorage
+
+_bearer_scheme = HTTPBearer(auto_error=False)
 
 
 def get_app_settings(request: Request) -> Settings:
@@ -128,3 +135,54 @@ def get_webhook_repo(
 ) -> WebhookEventRepository:
     """Build request-scoped ``WebhookEventRepository``."""
     return WebhookEventRepository(session)
+
+
+def get_auth_service(
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    settings: Annotated[Settings, Depends(get_app_settings)],
+) -> AuthService:
+    """Build request-scoped ``AuthService``."""
+    return AuthService(session=session, settings=settings)
+
+
+async def get_current_user(
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer_scheme)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    settings: Annotated[Settings, Depends(get_app_settings)],
+) -> User:
+    """Validate Bearer JWT, verify user still exists and is active in PostgreSQL."""
+    if (
+        credentials is None
+        or credentials.scheme.lower() != "bearer"
+        or not credentials.credentials.strip()
+    ):
+        raise AuthenticationError(
+            "Missing Bearer authentication token.",
+            code="MISSING_ACCESS_TOKEN",
+        )
+
+    claims = decode_access_token(credentials.credentials.strip(), settings)
+    user = await UserRepository(session).get_by_id(claims.user_id)
+    if user is None:
+        raise AuthenticationError(
+            "Authenticated user account no longer exists.",
+            code="INVALID_ACCESS_TOKEN",
+        )
+    if not user.is_active:
+        raise AuthenticationError(
+            "User account is inactive.",
+            code="INACTIVE_USER",
+        )
+    return user
+
+
+def require_admin(
+    current_user: Annotated[User, Depends(get_current_user)],
+) -> User:
+    """Enforce ``admin`` role on privileged operational endpoints."""
+    if current_user.role != "admin":
+        raise AuthorizationError(
+            "Administrator privileges are required for this endpoint.",
+            code="ADMIN_REQUIRED",
+        )
+    return current_user

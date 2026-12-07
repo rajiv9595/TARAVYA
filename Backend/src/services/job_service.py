@@ -45,11 +45,12 @@ class JobService:
         *,
         profile_id: UUID,
         vedic_request_payload: dict[str, Any],
+        user_id: UUID | None = None,
         correlation_id: str | None = None,
         idempotency_key: str | None = None,
     ) -> BackgroundJob:
-        """Validate BirthProfile, persist queued job row, and enqueue to Redis ARQ."""
-        profile = await self._profile_repo.get_by_id(profile_id)
+        """Validate BirthProfile ownership, persist queued job row, and enqueue to ARQ."""
+        profile = await self._profile_repo.get_by_id(profile_id, owner_user_id=user_id)
         if profile is None:
             raise NotFoundError(
                 f"Birth profile {profile_id} was not found",
@@ -64,7 +65,10 @@ class JobService:
             )
 
         if idempotency_key is not None:
-            existing_job = await self._job_repo.get_by_idempotency_key(idempotency_key)
+            existing_job = await self._job_repo.get_by_idempotency_key(
+                idempotency_key,
+                user_id=user_id,
+            )
             if existing_job is not None:
                 if existing_job.status != "failed":
                     return existing_job
@@ -77,6 +81,7 @@ class JobService:
                 job = await self._job_repo.create(
                     job_id=uuid4(),
                     job_type="generate_kundli_pdf",
+                    user_id=user_id,
                     profile_id=profile_id,
                     correlation_id=correlation_id,
                     idempotency_key=idempotency_key,
@@ -87,6 +92,7 @@ class JobService:
             job = await self._job_repo.create(
                 job_id=uuid4(),
                 job_type="generate_kundli_pdf",
+                user_id=user_id,
                 profile_id=profile_id,
                 correlation_id=correlation_id,
                 idempotency_key=None,
@@ -114,9 +120,14 @@ class JobService:
 
         return job
 
-    async def get_job(self, job_id: UUID) -> BackgroundJob:
-        """Retrieve a BackgroundJob by ID or raise ``NotFoundError``."""
-        job = await self._job_repo.get_by_id(job_id)
+    async def get_job(
+        self,
+        job_id: UUID,
+        *,
+        owner_user_id: UUID | None = None,
+    ) -> BackgroundJob:
+        """Retrieve a BackgroundJob by ID (optionally owner-scoped) or raise 404."""
+        job = await self._job_repo.get_by_id(job_id, owner_user_id=owner_user_id)
         if job is None:
             raise NotFoundError(
                 f"Background job {job_id} was not found",
@@ -125,9 +136,14 @@ class JobService:
             )
         return job
 
-    async def read_report_pdf(self, job_id: UUID) -> tuple[BackgroundJob, bytes]:
-        """Load finished Kundli PDF bytes for ``job_id`` or raise 404/409."""
-        job = await self.get_job(job_id)
+    async def read_report_pdf(
+        self,
+        job_id: UUID,
+        *,
+        owner_user_id: UUID | None = None,
+    ) -> tuple[BackgroundJob, bytes]:
+        """Load finished Kundli PDF bytes for owner-scoped ``job_id`` or raise 404/409."""
+        job = await self.get_job(job_id, owner_user_id=owner_user_id)
         if job.status != "completed":
             raise JobNotReadyError(
                 f"Report job {job_id} is currently '{job.status}', not 'completed'.",

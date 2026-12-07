@@ -21,6 +21,7 @@ from src.workers.tasks import (
     generate_kundli_pdf_task,
     process_meta_webhook_task,
     purge_expired_idempotency_keys_cron,
+    purge_expired_refresh_tokens_cron,
 )
 
 
@@ -68,6 +69,7 @@ class WorkerSettings:
     ]
     cron_jobs: ClassVar[list[CronJob]] = [
         cron(purge_expired_idempotency_keys_cron, minute={0, 15, 30, 45}),
+        cron(purge_expired_refresh_tokens_cron, minute={5, 35}),
     ]
     on_startup: ClassVar[Any] = startup
     on_shutdown: ClassVar[Any] = shutdown

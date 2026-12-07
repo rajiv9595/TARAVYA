@@ -1,5 +1,13 @@
 """API schema package exports."""
 
+from src.api.schemas.auth import (
+    AuthLoginRequest,
+    AuthRegisterRequest,
+    AuthTokenResponse,
+    LogoutRequest,
+    RefreshTokenRequest,
+    UserResponse,
+)
 from src.api.schemas.charts import (
     ChartResponse,
     JaiminiChartRequest,
@@ -30,6 +38,9 @@ from src.api.schemas.reports import (
 from src.api.schemas.webhooks import MetaWebhookAckResponse
 
 __all__ = [
+    "AuthLoginRequest",
+    "AuthRegisterRequest",
+    "AuthTokenResponse",
     "ChartResponse",
     "DependencyHealth",
     "ErrorDetail",
@@ -41,6 +52,7 @@ __all__ = [
     "JobStatusResponse",
     "KPChartRequest",
     "KundliReportRequest",
+    "LogoutRequest",
     "MatchmakingRequest",
     "MetaWebhookAckResponse",
     "NumerologyChartRequest",
@@ -48,6 +60,8 @@ __all__ = [
     "PanchangRequest",
     "ProfileCreateRequest",
     "ProfileResponse",
+    "RefreshTokenRequest",
+    "UserResponse",
     "VedicChartRequest",
     "WesternChartRequest",
 ]

@@ -40,6 +40,11 @@ class BackgroundJob(Base):
     )
     job_type: Mapped[str] = mapped_column(String(64), nullable=False)
     status: Mapped[str] = mapped_column(String(24), nullable=False)
+    user_id: Mapped[uuid.UUID | None] = mapped_column(
+        PG_UUID(as_uuid=True),
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+    )
     profile_id: Mapped[uuid.UUID | None] = mapped_column(
         PG_UUID(as_uuid=True),
         ForeignKey("birth_profiles.id", ondelete="SET NULL"),
@@ -94,7 +99,13 @@ class BackgroundJob(Base):
             name="status_valid",
         ),
         CheckConstraint("attempts >= 0 AND max_attempts >= 1", name="attempts_valid"),
-        UniqueConstraint("idempotency_key", name="uq_background_jobs_idempotency_key"),
+        UniqueConstraint(
+            "user_id",
+            "idempotency_key",
+            name="uq_background_jobs_user_idempotency_key",
+            postgresql_nulls_not_distinct=True,
+        ),
+        Index("ix_background_jobs_user_id", "user_id"),
         Index("ix_background_jobs_profile_id", "profile_id"),
         Index("ix_background_jobs_status_created", "status", "created_at"),
     )
