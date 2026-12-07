@@ -22,6 +22,9 @@ interface NorthIndianChartSvgProps {
   houseSignOverrides?: Record<number, number>;
   legendText?: string;
   footerRightText?: string;
+  anchorBadge?: string;
+  anchorTitlePrefix?: string;
+  showAnchorDegree?: boolean;
 }
 
 interface HouseGeometry {
@@ -69,6 +72,9 @@ export function NorthIndianChartSvg({
   houseSignOverrides,
   legendText = "(R) Retrograde · ^ Combust · * Vargottama",
   footerRightText,
+  anchorBadge = "ASC",
+  anchorTitlePrefix = "Asc:",
+  showAnchorDegree = true,
 }: NorthIndianChartSvgProps) {
   const lagnaRashi = varga.lagna.rashi;
   const lagnaMeta = getRashiMeta(lagnaRashi);
@@ -82,12 +88,14 @@ export function NorthIndianChartSvg({
             {title ?? `${varga.division} · North Indian`}
           </span>
           <span className="ml-2 font-mono text-[11px] text-[#5C5449]">
-            Asc: {lagnaMeta.english} ({lagnaMeta.sanskrit})
+            {anchorTitlePrefix} {lagnaMeta.english} ({lagnaMeta.sanskrit})
           </span>
         </div>
-        <span className="font-mono text-[11px] text-[#9A6B26] tabular-nums">
-          {formatDms(varga.lagna.degree_in_sign)}
-        </span>
+        {showAnchorDegree && (
+          <span className="font-mono text-[11px] text-[#9A6B26] tabular-nums">
+            {formatDms(varga.lagna.degree_in_sign)}
+          </span>
+        )}
       </div>
 
       <svg
@@ -116,7 +124,7 @@ export function NorthIndianChartSvg({
           strokeWidth="1.2"
         />
 
-        {/* Subtle Ascendant crown in House 1 */}
+        {/* Subtle Anchor/Ascendant crown in House 1 */}
         <text
           x="200"
           y="28"
@@ -126,7 +134,7 @@ export function NorthIndianChartSvg({
           fontWeight="600"
           className="font-mono"
         >
-          ASC
+          {anchorBadge}
         </text>
 
         {NORTH_HOUSE_GEOMETRY.map((geom) => {

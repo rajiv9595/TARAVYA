@@ -162,6 +162,91 @@ export interface KaranaInfoPayload {
   elapsed_percent: number;
 }
 
+export interface TimeWindowPayload {
+  start_jd_ut: number;
+  end_jd_ut: number;
+  start_utc: string;
+  end_utc: string;
+}
+
+export interface AbhijitMuhurtaWindowPayload extends TimeWindowPayload {
+  is_avoided_on_wednesday: boolean;
+}
+
+export interface DurmuhurtaWindowPayload extends TimeWindowPayload {
+  period: "day" | "night";
+  muhurta_index: number;
+}
+
+export interface NakshatraMuhurtaWindowPayload extends TimeWindowPayload {
+  nakshatra_number: number;
+  nakshatra_name: string;
+  ghatika_start: number;
+  ghatika_end: number;
+}
+
+export interface PanchangLimbSpanPayload extends TimeWindowPayload {
+  index_number: number;
+  name: string;
+  subtitle: string | null;
+}
+
+export interface ChoghadiyaWindowPayload extends TimeWindowPayload {
+  index: number;
+  period: "day" | "night";
+  name: string;
+  quality: "auspicious" | "neutral" | "inauspicious";
+}
+
+export interface HoraWindowPayload extends TimeWindowPayload {
+  hora_index: number;
+  period: "day" | "night";
+  lord: VedicPlanetKey;
+}
+
+export interface LunarCalendarInfoPayload {
+  amanta_masa: string;
+  purnimanta_masa: string;
+  is_adhika_masa: boolean;
+  ayana: "Uttarayana" | "Dakshinayana";
+  ritu: string;
+  sun_rashi: number;
+  moon_rashi: number;
+  shaka_samvat: number;
+  vikram_samvat: number;
+  samvatsara: string;
+}
+
+export interface PanchangAlmanacPayload {
+  next_sunrise_utc: string;
+  moonrise_utc: string | null;
+  moonset_utc: string | null;
+  dinamana_seconds: number;
+  ratrimana_seconds: number;
+  tithi_window: PanchangLimbSpanPayload;
+  next_tithi_window: PanchangLimbSpanPayload | null;
+  nakshatra_window: PanchangLimbSpanPayload;
+  next_nakshatra_window: PanchangLimbSpanPayload | null;
+  yoga_window: PanchangLimbSpanPayload;
+  next_yoga_window: PanchangLimbSpanPayload | null;
+  karana_window: PanchangLimbSpanPayload;
+  next_karana_window: PanchangLimbSpanPayload | null;
+  rahu_kalam: TimeWindowPayload;
+  yamagandam: TimeWindowPayload;
+  gulika_kalam: TimeWindowPayload;
+  abhijit_muhurta: AbhijitMuhurtaWindowPayload;
+  durmuhurtam: DurmuhurtaWindowPayload[];
+  brahma_muhurta: TimeWindowPayload;
+  pradosh_kalam: TimeWindowPayload;
+  nishita_muhurta: TimeWindowPayload;
+  godhuli_muhurta: TimeWindowPayload;
+  varjyam: NakshatraMuhurtaWindowPayload[];
+  amrit_kalam: NakshatraMuhurtaWindowPayload[];
+  choghadiyas: ChoghadiyaWindowPayload[];
+  horas: HoraWindowPayload[];
+  lunar_calendar: LunarCalendarInfoPayload;
+}
+
 export interface PanchangPayload {
   sunrise_jd_ut: number;
   sunset_jd_ut: number;
@@ -179,6 +264,7 @@ export interface PanchangPayload {
   nakshatra_elapsed_percent: number;
   yoga: YogaInfoPayload;
   karana: KaranaInfoPayload;
+  almanac?: PanchangAlmanacPayload | null;
 }
 
 export interface VimshottariPeriodPayload {

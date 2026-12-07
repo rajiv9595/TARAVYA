@@ -19,6 +19,10 @@ interface SouthIndianChartSvgProps {
   ayanamsaLabel?: string;
   title?: string;
   compact?: boolean;
+  anchorBadge?: string;
+  anchorTitlePrefix?: string;
+  centerLabel?: string;
+  showAnchorDegree?: boolean;
 }
 
 interface SouthCellCoord {
@@ -57,6 +61,10 @@ export function SouthIndianChartSvg({
   ayanamsaLabel,
   title,
   compact = false,
+  anchorBadge = "Asc",
+  anchorTitlePrefix = "Asc:",
+  centerLabel,
+  showAnchorDegree = true,
 }: SouthIndianChartSvgProps) {
   const lagnaRashi = varga.lagna.rashi;
   const lagnaMeta = getRashiMeta(lagnaRashi);
@@ -72,12 +80,14 @@ export function SouthIndianChartSvg({
             {title ?? `${varga.division} · South Indian`}
           </span>
           <span className="ml-2 font-mono text-[11px] text-[#5C5449]">
-            Asc: {lagnaMeta.english} ({lagnaMeta.sanskrit})
+            {anchorTitlePrefix} {lagnaMeta.english} ({lagnaMeta.sanskrit})
           </span>
         </div>
-        <span className="font-mono text-[11px] text-[#9A6B26] tabular-nums">
-          {formatDms(varga.lagna.degree_in_sign)}
-        </span>
+        {showAnchorDegree && (
+          <span className="font-mono text-[11px] text-[#9A6B26] tabular-nums">
+            {formatDms(varga.lagna.degree_in_sign)}
+          </span>
+        )}
       </div>
 
       <svg
@@ -115,7 +125,7 @@ export function SouthIndianChartSvg({
           fontWeight="600"
           className="font-serif"
         >
-          {varga.division}
+          {centerLabel ?? varga.division}
         </text>
         <text
           x="200"
@@ -136,7 +146,7 @@ export function SouthIndianChartSvg({
           fontSize="11"
           className="font-mono tabular-nums"
         >
-          Asc {formatDms(varga.lagna.degree_in_sign)}
+          {showAnchorDegree ? `Asc ${formatDms(varga.lagna.degree_in_sign)}` : anchorTitlePrefix}
         </text>
         {ayanamsaLabel && (
           <text
@@ -201,7 +211,7 @@ export function SouthIndianChartSvg({
                     fontWeight="700"
                     className="font-mono"
                   >
-                    Asc
+                    {anchorBadge}
                   </text>
                 </>
               )}

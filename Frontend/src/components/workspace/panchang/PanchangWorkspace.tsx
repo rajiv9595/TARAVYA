@@ -1,5 +1,10 @@
 "use client";
 
+import {
+  PanchangChoghadiyaAndHorasTab,
+  PanchangCoreAndCalendarTab,
+  PanchangMuhurtasTab,
+} from "@/components/workspace/panchang/PanchangAlmanacSections";
 import { LocationAutocompleteInput } from "@/components/workspace/shared/LocationAutocompleteInput";
 import { mapSuggestionToFormFields } from "@/lib/location-helpers";
 
@@ -14,17 +19,15 @@ import { fetchStandalonePanchang } from "@/lib/api-client";
 import { TaravyaApiError } from "@/lib/api-errors";
 import { buildPanchangRequestPayload } from "@/lib/milestone4-helpers";
 import { buildSystemCacheKey } from "@/lib/multi-system-helpers";
+import { zonedWallClockToUtcMs } from "@/lib/transits-helpers";
 import {
-  PLANET_DISPLAY,
   SIDEREAL_AYANAMSA_OPTIONS,
   SUNRISE_CONVENTION_OPTIONS,
   formatCivilMomentWithWeekday,
-  formatLabelToken,
   formatUtcWithWeekdayInTimezone,
   formatVaraDisplay,
   getCalendarDateKeyInTimezone,
   getCurrentDateTimeInTimezone,
-  julianDayUtToIsoUtc,
 } from "@/lib/vedic-helpers";
 import type {
   PanchangInputMode,
@@ -41,6 +44,14 @@ interface PanchangWorkspaceProps {
   profiles: readonly ProfileResponse[];
   activeProfile: ProfileResponse | null;
 }
+
+type PanchangSubTabId = "core" | "muhurtas" | "choghadiya_horas";
+
+const PANCHANG_SUB_TABS: readonly { id: PanchangSubTabId; label: string }[] = [
+  { id: "core", label: "Core Limbs & Calendar" },
+  { id: "muhurtas", label: "Muhurtas & Kalams" },
+  { id: "choghadiya_horas", label: "Choghadiyas & Horas" },
+];
 
 interface CachedPanchangResult {
   key: string;
@@ -126,6 +137,7 @@ export function PanchangWorkspace({
   const [resultState, setResultState] = useState<CachedPanchangResult | null>(null);
   const [isFetching, setIsFetching] = useState<boolean>(false);
   const [errorBanner, setErrorBanner] = useState<SystemErrorBannerState | null>(null);
+  const [activeSubTab, setActiveSubTab] = useState<PanchangSubTabId>("core");
 
   const memoryCacheRef = useRef<
     Map<string, Omit<CachedPanchangResult, "clientCached">>
@@ -404,7 +416,16 @@ export function PanchangWorkspace({
   };
 
   const payload = resultState?.envelope.payload ?? null;
+  const almanac = payload?.almanac ?? null;
   const tzDisplay = resultState?.displayTimezone ?? "UTC";
+  const evaluatedUtcMs =
+    resultState && resultState.evaluatedDate && resultState.evaluatedTime
+      ? zonedWallClockToUtcMs(
+          resultState.evaluatedDate,
+          resultState.evaluatedTime,
+          tzDisplay,
+        )
+      : null;
   const sunriseDateKey = payload
     ? getCalendarDateKeyInTimezone(payload.sunrise_utc, tzDisplay)
     : "";
@@ -430,8 +451,8 @@ export function PanchangWorkspace({
               Sunrise-Anchored Classical Panchang
             </h1>
             <p className="text-[12px] text-[#5C5449]">
-              View sunrise timings, Tithi, Vara, Nakshatra, Nitya Yoga, and Karana for a saved
-              profile or any custom date and location.
+              Astronomical Almanac with sunrise/moonrise anchors, limb transition times, Kalams,
+              Muhurtas, 16 Choghadiyas, and 24 Planetary Horas.
             </p>
           </div>
 
@@ -816,246 +837,67 @@ export function PanchangWorkspace({
             )}
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-            {/* Five Limbs (Panchanga) Primary Ledger */}
-            <section
-              aria-label="Five Panchang Limbs"
-              className="border border-[#D8CFC0] bg-[#FAF7F0] rounded-[3px] p-5 space-y-4"
-            >
-              <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-[#D8CFC0] pb-2">
-                <h2 className="font-serif text-[18px] font-semibold text-[#1E1B18]">
-                  Panchanga — Five Vedic Limbs
-                </h2>
-                <span className="font-mono text-[11px] text-[#9A6B26] uppercase">
-                  {resultState.envelope.ayanamsa}
-                </span>
-              </div>
-
-              <div className="divide-y divide-[#D8CFC0]/70 text-[13px]">
-                {/* 1. Vara */}
-                <div className="py-3 flex flex-wrap items-baseline justify-between gap-2">
-                  <div>
-                    <div className="font-mono text-[10px] uppercase text-[#5C5449]">
-                      1 · Vara (Vedic Solar Weekday)
-                    </div>
-                    <div className="font-serif text-[16px] font-semibold text-[#1E1B18]">
-                      {formatVaraDisplay(payload.vara)}
-                    </div>
-                  </div>
-                  <div className="text-right font-mono text-[12px] text-[#5C5449]">
-                    Lord: <strong className="text-[#1E1B18]">{PLANET_DISPLAY[payload.vara_lord].name}</strong>
-                  </div>
-                </div>
-
-              {/* 2. Tithi */}
-              <div className="py-3 space-y-1.5">
-                <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <div>
-                    <div className="font-mono text-[10px] uppercase text-[#5C5449]">
-                      2 · Tithi (Lunar Day)
-                    </div>
-                    <div className="font-serif text-[16px] font-semibold text-[#1E1B18] capitalize">
-                      {formatLabelToken(payload.tithi.paksha)} · {payload.tithi.name}{" "}
-                      <span className="font-mono text-[12px] text-[#9A6B26]">
-                        (#{payload.tithi.number})
-                      </span>
-                    </div>
-                  </div>
-                  <div className="font-mono text-[11px] text-[#5C5449] tabular-nums">
-                    Elapsed {payload.tithi.elapsed_percent.toFixed(1)}% · Rem.{" "}
-                    {payload.tithi.remaining_percent.toFixed(1)}%
-                  </div>
-                </div>
-                <div className="h-1.5 w-full border border-[#D8CFC0] bg-[#F5F0E6] rounded-[2px] overflow-hidden">
-                  <div
-                    className="h-full bg-[#9A6B26]"
-                    style={{
-                      width: `${Math.min(100, Math.max(0, payload.tithi.elapsed_percent))}%`,
-                    }}
-                  />
-                </div>
-              </div>
-
-              {/* 3. Nakshatra */}
-              <div className="py-3 space-y-1.5">
-                <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <div>
-                    <div className="font-mono text-[10px] uppercase text-[#5C5449]">
-                      3 · Nakshatra (Lunar Mansion)
-                    </div>
-                    <div className="font-serif text-[16px] font-semibold text-[#1E1B18]">
-                      {payload.nakshatra.name} · Pada {payload.nakshatra_pada}{" "}
-                      <span className="font-mono text-[12px] text-[#5C5449]">
-                        (Lord: {PLANET_DISPLAY[payload.nakshatra.lord].name})
-                      </span>
-                    </div>
-                  </div>
-                  <div className="font-mono text-[11px] text-[#5C5449] tabular-nums">
-                    Elapsed {payload.nakshatra_elapsed_percent.toFixed(1)}%
-                  </div>
-                </div>
-                <div className="h-1.5 w-full border border-[#D8CFC0] bg-[#F5F0E6] rounded-[2px] overflow-hidden">
-                  <div
-                    className="h-full bg-[#7C241D]"
-                    style={{
-                      width: `${Math.min(100, Math.max(0, payload.nakshatra_elapsed_percent))}%`,
-                    }}
-                  />
-                </div>
-              </div>
-
-              {/* 4. Yoga */}
-              <div className="py-3 space-y-1.5">
-                <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <div>
-                    <div className="font-mono text-[10px] uppercase text-[#5C5449]">
-                      4 · Nitya Yoga
-                    </div>
-                    <div className="font-serif text-[16px] font-semibold text-[#1E1B18]">
-                      {payload.yoga.name}{" "}
-                      <span className="font-mono text-[12px] text-[#9A6B26]">
-                        (#{payload.yoga.number})
-                      </span>
-                    </div>
-                  </div>
-                  <div className="font-mono text-[11px] text-[#5C5449] tabular-nums">
-                    Elapsed {payload.yoga.elapsed_percent.toFixed(1)}% · Rem.{" "}
-                    {payload.yoga.remaining_percent.toFixed(1)}%
-                  </div>
-                </div>
-                <div className="h-1.5 w-full border border-[#D8CFC0] bg-[#F5F0E6] rounded-[2px] overflow-hidden">
-                  <div
-                    className="h-full bg-[#9A6B26]"
-                    style={{
-                      width: `${Math.min(100, Math.max(0, payload.yoga.elapsed_percent))}%`,
-                    }}
-                  />
-                </div>
-              </div>
-
-              {/* 5. Karana */}
-              <div className="pt-3 space-y-1.5">
-                <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <div>
-                    <div className="font-mono text-[10px] uppercase text-[#5C5449]">
-                      5 · Karana (Half-Tithi)
-                    </div>
-                    <div className="font-serif text-[16px] font-semibold text-[#1E1B18]">
-                      {payload.karana.name}{" "}
-                      <span className="font-mono text-[11px] text-[#5C5449]">
-                        ({payload.karana.is_fixed ? "Fixed" : "Movable"} · #
-                        {payload.karana.half_tithi_number})
-                      </span>
-                    </div>
-                  </div>
-                  <div className="font-mono text-[11px] text-[#5C5449] tabular-nums">
-                    Elapsed {payload.karana.elapsed_percent.toFixed(1)}%
-                  </div>
-                </div>
-                <div className="h-1.5 w-full border border-[#D8CFC0] bg-[#F5F0E6] rounded-[2px] overflow-hidden">
-                  <div
-                    className="h-full bg-[#9A6B26]"
-                    style={{
-                      width: `${Math.min(100, Math.max(0, payload.karana.elapsed_percent))}%`,
-                    }}
-                  />
-                </div>
-              </div>
-            </div>
-          </section>
-
-          {/* Solar Anchors, Hora & Nakshatra Attributes */}
-          <section
-            aria-label="Solar Anchors and Attributes"
-            className="border border-[#D8CFC0] bg-[#FAF7F0] rounded-[3px] p-5 space-y-4"
+          {/* 3-Tab Almanac Bar */}
+          <div
+            role="tablist"
+            aria-label="Panchang Almanac Sections"
+            className="flex flex-wrap gap-1 border-b border-[#D8CFC0]"
           >
-            <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-[#D8CFC0] pb-2">
-              <h2 className="font-serif text-[18px] font-semibold text-[#1E1B18]">
-                Solar Anchors, Hora &amp; Lunar Attributes
-              </h2>
-              <span className="font-mono text-[11px] text-[#5C5449]">{tzDisplay}</span>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-[12px]">
-              <div className="border border-[#D8CFC0] bg-[#F5F0E6] p-3 rounded-[2px]">
-                <div className="font-mono text-[10px] uppercase text-[#9A6B26]">
-                  Sunrise ({tzDisplay})
-                </div>
-                <div className="mt-1 font-mono text-[13px] font-semibold text-[#1E1B18] tabular-nums">
-                  {formatUtcWithWeekdayInTimezone(payload.sunrise_utc, tzDisplay)}
-                </div>
-                <div className="mt-0.5 font-mono text-[10px] text-[#5C5449] tabular-nums">
-                  JD {payload.sunrise_jd_ut.toFixed(5)}
-                </div>
-              </div>
-
-              <div className="border border-[#D8CFC0] bg-[#F5F0E6] p-3 rounded-[2px]">
-                <div className="font-mono text-[10px] uppercase text-[#9A6B26]">
-                  Sunset ({tzDisplay})
-                </div>
-                <div className="mt-1 font-mono text-[13px] font-semibold text-[#1E1B18] tabular-nums">
-                  {formatUtcWithWeekdayInTimezone(payload.sunset_utc, tzDisplay)}
-                </div>
-                <div className="mt-0.5 font-mono text-[10px] text-[#5C5449] tabular-nums">
-                  JD {payload.sunset_jd_ut.toFixed(5)}
-                </div>
-              </div>
-
-              <div className="border border-[#D8CFC0] bg-[#F5F0E6] p-3 rounded-[2px]">
-                <div className="font-mono text-[10px] uppercase text-[#5C5449]">
-                  Diurnal Cycle &amp; Hora
-                </div>
-                <div className="mt-1 font-serif text-[15px] font-semibold text-[#1E1B18]">
-                  Hora #{payload.hora_index} · {PLANET_DISPLAY[payload.hora_lord].name}
-                </div>
-                <div className="mt-0.5 font-mono text-[11px] text-[#7C241D]">
-                  {payload.is_daytime ? "Daytime (Dinamana)" : "Nighttime (Ratrimana)"}
-                </div>
-              </div>
-
-              <div className="border border-[#D8CFC0] bg-[#F5F0E6] p-3 rounded-[2px]">
-                <div className="font-mono text-[10px] uppercase text-[#5C5449]">
-                  Next Sunrise ({tzDisplay})
-                </div>
-                <div className="mt-1 font-mono text-[13px] font-semibold text-[#1E1B18] tabular-nums">
-                  {formatUtcWithWeekdayInTimezone(
-                    julianDayUtToIsoUtc(payload.next_sunrise_jd_ut),
-                    tzDisplay,
-                  )}
-                </div>
-                <div className="mt-0.5 font-mono text-[10px] text-[#5C5449] tabular-nums">
-                  JD {payload.next_sunrise_jd_ut.toFixed(5)}
-                </div>
-              </div>
-            </div>
-
-            <div className="border-t border-[#D8CFC0] pt-3 space-y-2">
-              <div className="font-mono text-[10px] uppercase tracking-[0.08em] text-[#5C5449]">
-                Natal / Epoch Nakshatra Qualities
-              </div>
-              <div className="grid grid-cols-3 gap-2 font-mono text-[12px]">
-                <div className="border border-[#D8CFC0] bg-[#FAF7F0] p-2.5 rounded-[2px]">
-                  <span className="block text-[10px] text-[#5C5449] uppercase">Gana</span>
-                  <span className="font-semibold text-[#1E1B18] capitalize">
-                    {payload.nakshatra.gana}
-                  </span>
-                </div>
-                <div className="border border-[#D8CFC0] bg-[#FAF7F0] p-2.5 rounded-[2px]">
-                  <span className="block text-[10px] text-[#5C5449] uppercase">Nadi</span>
-                  <span className="font-semibold text-[#1E1B18] capitalize">
-                    {payload.nakshatra.nadi}
-                  </span>
-                </div>
-                <div className="border border-[#D8CFC0] bg-[#FAF7F0] p-2.5 rounded-[2px]">
-                  <span className="block text-[10px] text-[#5C5449] uppercase">Yoni</span>
-                  <span className="font-semibold text-[#1E1B18]">
-                    {payload.nakshatra.yoni_animal} ({payload.nakshatra.yoni_gender})
-                  </span>
-                </div>
-              </div>
-            </div>
-          </section>
+            {PANCHANG_SUB_TABS.map((tab) => {
+              const selected = activeSubTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={selected}
+                  onClick={() => setActiveSubTab(tab.id)}
+                  className={`px-4 py-2 text-[13px] font-medium border border-b-0 rounded-t-[2px] cursor-pointer transition-colors ${
+                    selected
+                      ? "border-[#D8CFC0] bg-[#FAF7F0] text-[#7C241D] -mb-[1px] pb-[9px]"
+                      : "border-transparent text-[#5C5449] hover:text-[#1E1B18] hover:bg-[#FAF7F0]/60"
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
           </div>
+
+          {activeSubTab === "core" ? (
+            <PanchangCoreAndCalendarTab
+              payload={payload}
+              almanac={almanac}
+              tzDisplay={tzDisplay}
+              ayanamsa={resultState.envelope.ayanamsa}
+              evaluatedUtcMs={evaluatedUtcMs}
+            />
+          ) : activeSubTab === "muhurtas" ? (
+            almanac ? (
+              <PanchangMuhurtasTab
+                almanac={almanac}
+                tzDisplay={tzDisplay}
+                evaluatedUtcMs={evaluatedUtcMs}
+              />
+            ) : (
+              <SystemLoadingPanel
+                label="Almanac Details Unavailable"
+                detail="Re-run Compute Panchang to retrieve Muhurta and Kalam windows."
+              />
+            )
+          ) : almanac ? (
+            <PanchangChoghadiyaAndHorasTab
+              almanac={almanac}
+              activeHoraIndex={payload.hora_index}
+              tzDisplay={tzDisplay}
+              evaluatedUtcMs={evaluatedUtcMs}
+            />
+          ) : (
+            <SystemLoadingPanel
+              label="Almanac Details Unavailable"
+              detail="Re-run Compute Panchang to retrieve Choghadiyas and Planetary Horas."
+            />
+          )}
         </div>
       )}
     </div>

@@ -3,11 +3,14 @@ import type {
   AyanamsaOption,
   ChartResponseRaw,
   NodeTypeOption,
+  PanchangAlmanacPayload,
   PanchangPayload,
   SunriseConventionOption,
   VedicChartRequestPayload,
 } from "@/types/vedic";
 import type { DstAmbiguityPolicy } from "@/types/taravya";
+
+export type { PanchangAlmanacPayload };
 
 export type MatchmakingRequestPayload = Omit<
   components["schemas"]["MatchmakingRequest"],
@@ -62,6 +65,7 @@ export type PanchangRequestPayload = Omit<
   "ayanamsa"
 > & {
   ayanamsa: AyanamsaOption;
+  include_almanac?: boolean;
 };
 
 export type PanchangInputMode =
@@ -72,6 +76,7 @@ export type PanchangInputMode =
       ayanamsa: AyanamsaOption;
       nodeType: NodeTypeOption;
       sunriseConvention: SunriseConventionOption;
+      includeAlmanac?: boolean;
     }
   | {
       mode: "adhoc";
@@ -84,6 +89,7 @@ export type PanchangInputMode =
       ayanamsa: AyanamsaOption;
       nodeType: NodeTypeOption;
       sunriseConvention: SunriseConventionOption;
+      includeAlmanac?: boolean;
     };
 
 export interface StandalonePanchangEnvelope extends Omit<ChartResponseRaw, "payload"> {

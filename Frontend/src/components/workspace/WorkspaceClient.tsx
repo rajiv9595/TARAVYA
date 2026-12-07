@@ -11,6 +11,7 @@ import { MatchmakingWorkspace } from "@/components/workspace/matchmaking/Matchma
 import { NumerologyWorkspace } from "@/components/workspace/numerology/NumerologyWorkspace";
 import { PanchangWorkspace } from "@/components/workspace/panchang/PanchangWorkspace";
 import { KundliPdfWorkspace } from "@/components/workspace/reports/KundliPdfWorkspace";
+import { TransitsWorkspace } from "@/components/workspace/transits/TransitsWorkspace";
 import { VedicChartWorkspace } from "@/components/workspace/vedic/VedicChartWorkspace";
 import { WesternWorkspace } from "@/components/workspace/western/WesternWorkspace";
 import { fetchProfilesPage } from "@/lib/api-client";
@@ -26,6 +27,7 @@ type NavSectionId =
   | "numerology"
   | "matchmaking"
   | "panchang"
+  | "transits"
   | "kundli_pdf";
 
 interface NavItem {
@@ -43,6 +45,7 @@ const NAV_ITEMS: readonly NavItem[] = [
   { id: "numerology", label: "Numerology" },
   { id: "matchmaking", label: "Matchmaking" },
   { id: "panchang", label: "Panchang" },
+  { id: "transits", label: "Transits (Gochar)" },
   { id: "kundli_pdf", label: "PDF Kundli" },
 ];
 
@@ -71,6 +74,7 @@ export function WorkspaceClient() {
     urlSection === "numerology" ||
     urlSection === "matchmaking" ||
     urlSection === "panchang" ||
+    urlSection === "transits" ||
     urlSection === "kundli_pdf"
       ? urlSection
       : "profiles";
@@ -431,6 +435,13 @@ export function WorkspaceClient() {
               key={activeProfile?.id ?? "adhoc-panchang"}
               profiles={profiles}
               activeProfile={activeProfile}
+            />
+          ) : activeNav === "transits" ? (
+            <TransitsWorkspace
+              key={activeProfile?.id ?? "no-profile-transits"}
+              activeProfile={activeProfile}
+              onSelectProfilesTab={() => setSection("profiles")}
+              onOpenNewProfileDrawer={() => setDrawerOpen(true)}
             />
           ) : (
             <KundliPdfWorkspace

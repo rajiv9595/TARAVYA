@@ -24,6 +24,12 @@ import type {
   LocationAutocompleteRequestPayload,
   LocationAutocompleteResponsePayload,
 } from "@/types/locations";
+import type {
+  TransitEventsEnvelope,
+  TransitEventsRequestPayload,
+  TransitSnapshotEnvelope,
+  TransitSnapshotRequestPayload,
+} from "@/types/transits";
 import type { VedicChartEnvelope, VedicChartRequestPayload } from "@/types/vedic";
 
 export function getPublicApiBaseUrl(): string {
@@ -241,6 +247,28 @@ export function fetchStandalonePanchang(
 ): Promise<{ chart: StandalonePanchangEnvelope; headerCacheStatus: string | null }> {
   return postChartEnvelope<PanchangRequestPayload, StandalonePanchangEnvelope>(
     "/api/v1/panchang",
+    auth,
+    payload,
+  );
+}
+
+export function fetchTransitSnapshot(
+  auth: ApiFetchAuthContext,
+  payload: TransitSnapshotRequestPayload,
+): Promise<{ chart: TransitSnapshotEnvelope; headerCacheStatus: string | null }> {
+  return postChartEnvelope<TransitSnapshotRequestPayload, TransitSnapshotEnvelope>(
+    "/api/v1/transits/snapshot",
+    auth,
+    payload,
+  );
+}
+
+export function fetchTransitEvents(
+  auth: ApiFetchAuthContext,
+  payload: TransitEventsRequestPayload,
+): Promise<{ chart: TransitEventsEnvelope; headerCacheStatus: string | null }> {
+  return postChartEnvelope<TransitEventsRequestPayload, TransitEventsEnvelope>(
+    "/api/v1/transits/events",
     auth,
     payload,
   );

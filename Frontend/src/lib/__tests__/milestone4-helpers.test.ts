@@ -35,6 +35,7 @@ describe("milestone4-helpers", () => {
     assert.equal(profileReq.local_date, null);
     assert.equal(profileReq.latitude, null);
     assert.equal(profileReq.longitude, null);
+    assert.equal(profileReq.include_almanac, true);
 
     const adhocReq = buildPanchangRequestPayload({
       mode: "adhoc",
@@ -54,6 +55,7 @@ describe("milestone4-helpers", () => {
     assert.equal(adhocReq.latitude, 16.9341);
     assert.equal(adhocReq.longitude, 81.9552);
     assert.equal(adhocReq.iana_timezone, "Asia/Kolkata");
+    assert.equal(adhocReq.include_almanac, true);
   });
 
   it("extracts Content-Disposition filenames safely and falls back gracefully", () => {

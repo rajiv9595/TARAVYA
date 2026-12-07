@@ -72,6 +72,7 @@ export function buildDefaultMatchmakingRequest(
 export function buildPanchangRequestPayload(
   input: PanchangInputMode,
 ): PanchangRequestPayload {
+  const includeAlmanac = input.includeAlmanac ?? true;
   if (input.mode === "profile") {
     return {
       profile_id: input.profileId,
@@ -84,6 +85,7 @@ export function buildPanchangRequestPayload(
       ayanamsa: input.ayanamsa,
       node_type: input.nodeType,
       sunrise_convention: input.sunriseConvention,
+      include_almanac: includeAlmanac,
     };
   }
   const trimmedTz = input.ianaTimezone?.trim();
@@ -98,6 +100,7 @@ export function buildPanchangRequestPayload(
     ayanamsa: input.ayanamsa,
     node_type: input.nodeType,
     sunrise_convention: input.sunriseConvention,
+    include_almanac: includeAlmanac,
   };
 }
 
