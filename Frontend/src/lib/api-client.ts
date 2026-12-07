@@ -1,5 +1,6 @@
 import { parseTaravyaError, safeParseJson, TaravyaApiError } from "@/lib/api-errors";
 import type { PaginatedProfilesResponse, ProfileCreateRequest, ProfileResponse } from "@/types/taravya";
+import type { VedicChartEnvelope, VedicChartRequestPayload } from "@/types/vedic";
 
 export function getPublicApiBaseUrl(): string {
   const raw = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://127.0.0.1:8080";
@@ -102,5 +103,19 @@ export async function createBirthProfile(
   return {
     profile: data,
     replayed: headers.get("X-Idempotency-Replayed") === "true",
+  };
+}
+
+export async function fetchVedicChart(
+  auth: ApiFetchAuthContext,
+  payload: VedicChartRequestPayload,
+): Promise<{ chart: VedicChartEnvelope; headerCacheStatus: string | null }> {
+  const { data, headers } = await apiFetch<VedicChartEnvelope>("/api/v1/charts/vedic", auth, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+  return {
+    chart: data,
+    headerCacheStatus: headers.get("X-Cache-Status"),
   };
 }

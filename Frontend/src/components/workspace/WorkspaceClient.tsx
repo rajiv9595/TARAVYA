@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { BirthProfileFormModal } from "@/components/workspace/BirthProfileFormModal";
 import { BirthProfilesLedger } from "@/components/workspace/BirthProfilesLedger";
+import { VedicChartWorkspace } from "@/components/workspace/vedic/VedicChartWorkspace";
 import { fetchProfilesPage } from "@/lib/api-client";
 import { TaravyaApiError } from "@/lib/api-errors";
 import type { ProfileResponse } from "@/types/taravya";
@@ -19,23 +20,16 @@ interface NavItem {
 
 const NAV_ITEMS: readonly NavItem[] = [
   { id: "profiles", label: "Birth Profiles" },
-  { id: "vedic", label: "Vedic Chart (D1–D60)", badge: "M2" },
-  { id: "kp_jaimini", label: "KP & Jaimini", badge: "M2" },
+  { id: "vedic", label: "Vedic Chart (D1–D60)" },
+  { id: "kp_jaimini", label: "KP & Jaimini", badge: "M2b" },
   { id: "matchmaking", label: "Matchmaking & Panchang", badge: "M3" },
   { id: "kundli_pdf", label: "PDF Kundli", badge: "M3" },
 ];
 
 const UPCOMING_DETAILS: Record<
-  Exclude<NavSectionId, "profiles">,
+  Exclude<NavSectionId, "profiles" | "vedic">,
   { title: string; milestone: string; endpoint: string; description: string }
 > = {
-  vedic: {
-    title: "Vedic Parashari Chart (D1–D60), Ashtakavarga & Shadbala",
-    milestone: "Frontend Milestone 2",
-    endpoint: "POST /api/v1/charts/vedic",
-    description:
-      "Classical South & North Indian Kundli charts, 16 Shodashvarga divisions, Bindu Sav/BAV tables, and 4-level Vimshottari/Yogini Dashas backed by Swiss Ephemeris.",
-  },
   kp_jaimini: {
     title: "Krishnamurti Paddhati (KP) & Jaimini Sutras",
     milestone: "Frontend Milestone 2",
@@ -66,7 +60,6 @@ export function WorkspaceClient() {
   const searchParams = useSearchParams();
   const { status, user, apiAuth, logout } = useAuth();
 
-  const [activeNav, setActiveNav] = useState<NavSectionId>("profiles");
   const [profiles, setProfiles] = useState<ProfileResponse[]>([]);
   const [total, setTotal] = useState(0);
   const [offset, setOffset] = useState(0);
@@ -76,6 +69,14 @@ export function WorkspaceClient() {
   const [noticeBanner, setNoticeBanner] = useState<string | null>(null);
 
   const urlProfileId = searchParams.get("profileId");
+  const urlSection = searchParams.get("section");
+  const activeNav: NavSectionId =
+    urlSection === "vedic" ||
+    urlSection === "kp_jaimini" ||
+    urlSection === "matchmaking" ||
+    urlSection === "kundli_pdf"
+      ? urlSection
+      : "profiles";
   const [selectedProfileId, setSelectedProfileId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -178,6 +179,24 @@ export function WorkspaceClient() {
     [router, searchParams],
   );
 
+  const setSection = useCallback(
+    (nextSection: NavSectionId) => {
+      const nextParams = new URLSearchParams(searchParams.toString());
+      if (nextSection === "profiles") {
+        nextParams.delete("section");
+      } else {
+        nextParams.set("section", nextSection);
+      }
+      const pid = urlProfileId ?? selectedProfileId;
+      if (pid) {
+        nextParams.set("profileId", pid);
+      }
+      const qs = nextParams.toString();
+      router.replace(qs ? `/workspace?${qs}` : "/workspace");
+    },
+    [router, searchParams, selectedProfileId, urlProfileId],
+  );
+
   const handleProfileCreated = useCallback(
     (profile: ProfileResponse, replayed: boolean) => {
       setNoticeBanner(
@@ -263,7 +282,6 @@ export function WorkspaceClient() {
           <button
             type="button"
             onClick={() => {
-              setActiveNav("profiles");
               setDrawerOpen(true);
             }}
             className="border border-[#7C241D] bg-[#7C241D] px-3 py-1.5 text-[12px] font-medium text-[#FAF7F0] rounded-[2px] hover:bg-[#661D17] cursor-pointer"
@@ -305,7 +323,7 @@ export function WorkspaceClient() {
                 <button
                   key={item.id}
                   type="button"
-                  onClick={() => setActiveNav(item.id)}
+                  onClick={() => setSection(item.id)}
                   className={`w-full text-left px-3 py-2 text-[13px] rounded-[2px] flex items-center justify-between gap-2 cursor-pointer transition-colors ${
                     isActive
                       ? "bg-[#F5F0E6] border border-[#D8CFC0] border-l-4 border-l-[#7C241D] font-semibold text-[#1E1B18]"
@@ -347,7 +365,7 @@ export function WorkspaceClient() {
         </aside>
 
         {/* Primary Workspace Pane */}
-        <main className="flex-1 min-w-0 p-6 md:p-8 max-w-6xl">
+        <main className="flex-1 min-w-0 p-6 md:p-8 max-w-7xl">
           {noticeBanner && (
             <div className="mb-5 border border-[#9A6B26] bg-[#FAF7F0] px-4 py-2.5 rounded-[2px] flex items-center justify-between gap-4 text-[13px] text-[#1E1B18]">
               <span>{noticeBanner}</span>
@@ -374,6 +392,13 @@ export function WorkspaceClient() {
               onPageChange={(nextOffset) => void loadProfiles(nextOffset)}
               onOpenNewDrawer={() => setDrawerOpen(true)}
             />
+          ) : activeNav === "vedic" ? (
+            <VedicChartWorkspace
+              key={activeProfile?.id ?? "no-profile"}
+              activeProfile={activeProfile}
+              onSelectProfilesTab={() => setSection("profiles")}
+              onOpenNewProfileDrawer={() => setDrawerOpen(true)}
+            />
           ) : (
             <section className="border border-[#D8CFC0] bg-[#FAF7F0] rounded-[3px] p-6 space-y-4">
               <div className="flex items-center justify-between gap-3 border-b border-[#D8CFC0] pb-3">
@@ -393,7 +418,7 @@ export function WorkspaceClient() {
               <div className="pt-2">
                 <button
                   type="button"
-                  onClick={() => setActiveNav("profiles")}
+                  onClick={() => setSection("profiles")}
                   className="border border-[#7C241D] bg-[#7C241D] px-4 py-2 text-[13px] font-medium text-[#FAF7F0] rounded-[2px] hover:bg-[#661D17] cursor-pointer"
                 >
                   Return to Birth Profiles Registry
