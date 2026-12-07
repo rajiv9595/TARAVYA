@@ -6,7 +6,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal, Self
 
-from pydantic import Field, field_validator, model_validator
+from pydantic import AliasChoices, Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -18,6 +18,7 @@ class Settings(BaseSettings):
         env_file=".env",
         env_file_encoding="utf-8",
         extra="ignore",
+        populate_by_name=True,
     )
 
     env: Literal["development", "test", "staging", "production"] = "development"
@@ -75,6 +76,14 @@ class Settings(BaseSettings):
     rate_limit_read_requests: int = Field(default=120, ge=1, le=50000)
     trust_proxy_headers: bool = False
 
+    cors_allowed_origins: list[str] = Field(
+        default=["http://localhost:3000", "http://127.0.0.1:3000"],
+        validation_alias=AliasChoices(
+            "TARAVYA_CORS_ORIGINS",
+            "TARAVYA_CORS_ALLOWED_ORIGINS",
+        ),
+    )
+
     @field_validator("database_url")
     @classmethod
     def _validate_database_url(cls, value: str) -> str:
@@ -98,6 +107,19 @@ class Settings(BaseSettings):
         if not stripped.startswith(("https://", "http://")):
             raise ValueError("TARAVYA_META_GRAPH_API_BASE_URL must begin with http:// or https://")
         return stripped
+
+    @field_validator("cors_allowed_origins")
+    @classmethod
+    def _validate_cors_origins(cls, origins: list[str]) -> list[str]:
+        cleaned: list[str] = []
+        for origin in origins:
+            norm = origin.strip().rstrip("/")
+            if norm == "*" or not norm.startswith(("http://", "https://")):
+                raise ValueError(
+                    "TARAVYA_CORS_ORIGINS entries must be explicit http(s) origins without '*'"
+                )
+            cleaned.append(norm)
+        return cleaned
 
     @model_validator(mode="after")
     def _validate_auth_secrets(self) -> Self:

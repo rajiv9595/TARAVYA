@@ -9,6 +9,7 @@ from uuid import UUID, uuid4
 import httpx
 import jwt
 import pytest
+from pydantic import ValidationError
 from redis.exceptions import RedisError
 from src.api.dependencies import (
     get_current_user,
@@ -377,3 +378,59 @@ async def test_api_bearer_errors_admin_guard_and_rate_limit_headers_on_responses
         assert mismatch.status_code == 403
         assert mismatch.json()["error"]["code"] == "PROFILE_USER_MISMATCH"
         assert mismatch.headers["X-RateLimit-Limit"] == "30"
+
+
+@pytest.mark.unit
+async def test_cors_preflight_allowed_origins_and_error_headers() -> None:
+    """Verify CORSMiddleware handles allowed preflights, rejects unknown origins, and signs 401s."""
+    with pytest.raises(ValidationError, match="TARAVYA_CORS_ORIGINS"):
+        Settings(
+            env="test",
+            database_url="postgresql+asyncpg://taravya:pass@localhost:5434/taravya",
+            redis_url="redis://localhost:6379/0",
+            jwt_secret_key=TEST_JWT_SECRET,
+            cors_allowed_origins=["*"],
+        )
+
+    app = create_app(_unit_settings())
+
+    class _FakeDbSession:
+        async def commit(self) -> None:
+            return None
+
+    async def _fake_session() -> Any:
+        yield _FakeDbSession()
+
+    app.dependency_overrides[get_db_session] = _fake_session
+
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app),
+        base_url="http://testserver",
+    ) as client:
+        preflight = await client.options(
+            "/api/v1/profiles",
+            headers={
+                "Origin": "http://localhost:3000",
+                "Access-Control-Request-Method": "POST",
+                "Access-Control-Request-Headers": "Authorization, Content-Type, Idempotency-Key",
+            },
+        )
+        assert preflight.status_code == 200
+        assert preflight.headers.get("access-control-allow-origin") == "http://localhost:3000"
+        assert "access-control-allow-credentials" not in preflight.headers
+
+        evil_preflight = await client.options(
+            "/api/v1/profiles",
+            headers={
+                "Origin": "http://evil.example",
+                "Access-Control-Request-Method": "POST",
+            },
+        )
+        assert "access-control-allow-origin" not in evil_preflight.headers
+
+        unauth = await client.get(
+            "/api/v1/profiles",
+            headers={"Origin": "http://127.0.0.1:3000"},
+        )
+        assert unauth.status_code == 401
+        assert unauth.headers.get("access-control-allow-origin") == "http://127.0.0.1:3000"
