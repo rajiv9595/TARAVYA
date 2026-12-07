@@ -24,6 +24,7 @@ from src.astro_engine.core.exceptions import (
     EphemerisFallbackError,
     EphemerisFileError,
     EphemerisRangeError,
+    HouseCalculationError,
     InvalidAstroConfigError,
 )
 from src.astro_engine.core.julian import datetime_utc_to_jd_ut
@@ -281,9 +282,17 @@ class EphemerisEngine:
                 )
             except swe.Error as exc:
                 swe.close()
-                raise EphemerisCalculationError(
-                    f"Swiss Ephemeris houses_ex failed ({house_system.value}) at JD {jd_ut}: {exc}"
+                raise HouseCalculationError(
+                    f"Swiss Ephemeris houses_ex failed ({house_system.value}) at "
+                    f"lat={location.latitude}, JD={jd_ut}: {exc}"
                 ) from exc
+
+        if not all(math.isfinite(float(c)) for c in cusps_raw) or not math.isfinite(
+            float(ascmc_raw[0])
+        ):
+            raise HouseCalculationError(
+                f"Non-finite house cusps returned for {house_system.value} at lat={location.latitude}"
+            )
 
         cusps = tuple(normalize_degrees(float(c)) for c in cusps_raw)
         return HouseCuspsResult(

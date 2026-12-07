@@ -1,4 +1,4 @@
-"""Arc-second and Vedic verification harness for Golden Test fixtures."""
+"""Arc-second, Vedic, KP, Jaimini, Numerology & Western verification harness."""
 
 from __future__ import annotations
 
@@ -10,6 +10,11 @@ from src.astro_engine.core.ephemeris import EphemerisEngine
 from src.astro_engine.core.houses import calculate_houses
 from src.astro_engine.core.timezone import LocalizedTimestamp, local_to_utc, resolve_iana_timezone
 from src.astro_engine.core.types import GeoLocation, PlanetBody, normalize_degrees
+from src.astro_engine.jaimini.karakas import calculate_chara_karakas
+from src.astro_engine.jaimini.padas import calculate_arudha_padas
+from src.astro_engine.kp.chart import compute_kp_chart_from_utc
+from src.astro_engine.kp.config import KPConfig
+from src.astro_engine.numerology.calculator import NumerologyConfig, calculate_numerology
 from src.astro_engine.vedic.chart import compute_vedic_chart_from_utc
 from src.astro_engine.vedic.config import (
     CombustionOrbs,
@@ -18,8 +23,22 @@ from src.astro_engine.vedic.config import (
     StationarySpeedThresholds,
     VedicConfig,
 )
+from src.astro_engine.vedic.constants import VEDIC_NINE_PLANETS, rashi_from_longitude
+from src.astro_engine.western.chart import compute_western_chart_from_utc
+from src.astro_engine.western.config import DEFAULT_WESTERN_ASPECT_ORBS, WesternConfig
 
-from tests.golden.schema import GoldenChartFixture, GoldenVedicExpected, GoldenVedicRulesConfig
+from tests.golden.schema import (
+    GoldenChartFixture,
+    GoldenJaiminiExpected,
+    GoldenJaiminiRulesConfig,
+    GoldenKPExpected,
+    GoldenKPRulesConfig,
+    GoldenNumerologyExpected,
+    GoldenVedicExpected,
+    GoldenVedicRulesConfig,
+    GoldenWesternExpected,
+    GoldenWesternRulesConfig,
+)
 
 
 def angular_distance_degrees(actual_deg: float, expected_deg: float) -> float:
@@ -110,8 +129,7 @@ def _verify_vedic_outputs(
                 if key == "lagna":
                     assert chart.lagna.rashi == exp_rashi
                 else:
-                    body = PlanetBody(key)
-                    assert chart.planets[body].rashi == exp_rashi
+                    assert chart.planets[PlanetBody(key)].rashi == exp_rashi
 
     if vedic_expected.panchang is not None:
         pe = vedic_expected.panchang
@@ -154,8 +172,138 @@ def _verify_vedic_outputs(
         assert set(vedic_expected.expected_yoga_codes).issubset(detected_codes)
 
 
+def _verify_kp_outputs(
+    fixture: GoldenChartFixture,
+    kp_expected: GoldenKPExpected,
+    localized: LocalizedTimestamp,
+    location: GeoLocation,
+    engine: EphemerisEngine,
+) -> None:
+    rules = fixture.config.kp_rules or GoldenKPRulesConfig()
+    kp_cfg = KPConfig(
+        ayanamsa=rules.ayanamsa,
+        node_type=rules.node_type,
+        node_agent_rule=rules.node_agent_rule,
+        sunrise_convention=rules.sunrise_convention,
+    )
+    ctx = compute_kp_chart_from_utc(
+        utc_dt=localized.utc_datetime,
+        localized_birth=localized,
+        location=location,
+        config=kp_cfg,
+        engine=engine,
+    )
+    if kp_expected.cusp_sub_lords is not None:
+        for cusp_num, exp_sub in kp_expected.cusp_sub_lords.items():
+            assert ctx.cusps[cusp_num - 1].lords.sub_lord == exp_sub
+    if kp_expected.planet_sub_lords is not None:
+        for body, exp_sub in kp_expected.planet_sub_lords.items():
+            assert ctx.planets[body].lords.sub_lord == exp_sub
+    if kp_expected.ruling_day_lord is not None:
+        assert ctx.ruling_planets.day_lord == kp_expected.ruling_day_lord
+    if kp_expected.house_significators is not None:
+        for h_num, exp_sigs in kp_expected.house_significators.items():
+            assert set(exp_sigs).issubset(set(ctx.significators.by_house[h_num].all_significators))
+
+
+def _verify_jaimini_outputs(
+    fixture: GoldenChartFixture,
+    jaimini_expected: GoldenJaiminiExpected,
+    jd_ut: float,
+    lagna_deg: float,
+    engine: EphemerisEngine,
+) -> None:
+    rules = fixture.config.jaimini_rules or GoldenJaiminiRulesConfig()
+    planet_lons = {
+        b: engine.calculate_planet_position(
+            jd_ut, b, ayanamsa=fixture.config.ayanamsa, node_type=fixture.config.node_type
+        ).longitude
+        for b in VEDIC_NINE_PLANETS
+    }
+    karakas = calculate_chara_karakas(planet_lons, scheme=rules.karaka_scheme)
+    padas = calculate_arudha_padas(
+        rashi_from_longitude(lagna_deg),
+        planet_lons,
+        dual_lord_rule=rules.arudha_dual_lord_rule,
+        exception_rule=rules.arudha_exception_rule,
+    )
+    if jaimini_expected.atmakaraka is not None:
+        assert karakas.atmakaraka == jaimini_expected.atmakaraka
+    if jaimini_expected.karakamsha_rashi is not None:
+        assert karakas.karakamsha_rashi == jaimini_expected.karakamsha_rashi
+    if jaimini_expected.arudha_lagna_rashi is not None:
+        assert padas.arudha_lagna.pada_rashi == jaimini_expected.arudha_lagna_rashi
+    if jaimini_expected.upapada_lagna_rashi is not None:
+        assert padas.upapada_lagna.pada_rashi == jaimini_expected.upapada_lagna_rashi
+
+
+def _verify_western_outputs(
+    fixture: GoldenChartFixture,
+    western_expected: GoldenWesternExpected,
+    localized: LocalizedTimestamp,
+    location: GeoLocation,
+    engine: EphemerisEngine,
+) -> None:
+    rules = fixture.config.western_rules or GoldenWesternRulesConfig()
+    w_cfg = WesternConfig(
+        house_system=rules.house_system,
+        node_type=rules.node_type,
+        include_minor_aspects=rules.include_minor_aspects,
+        include_chiron=rules.include_chiron,
+        include_lunar_nodes=rules.include_lunar_nodes,
+        include_angles_in_aspects=rules.include_angles_in_aspects,
+        aspect_orbs=dict(DEFAULT_WESTERN_ASPECT_ORBS),
+    )
+    ctx = compute_western_chart_from_utc(
+        utc_dt=localized.utc_datetime,
+        localized_birth=localized,
+        location=location,
+        config=w_cfg,
+        engine=engine,
+    )
+    if western_expected.ascendant_sign is not None:
+        assert ctx.ascendant_sign == western_expected.ascendant_sign
+    if western_expected.midheaven_sign is not None:
+        assert ctx.midheaven_sign == western_expected.midheaven_sign
+    if western_expected.tropical_planets_deg is not None:
+        for body, exp_lon in western_expected.tropical_planets_deg.items():
+            assert_within_arcsec(
+                ctx.planets[body].position.longitude,
+                exp_lon,
+                fixture.tolerances.planet_longitude_arcsec,
+                label=f"{fixture.fixture_id}.western.{body.value}",
+            )
+
+
+def _verify_numerology_outputs(
+    fixture: GoldenChartFixture,
+    num_expected: GoldenNumerologyExpected,
+) -> None:
+    if fixture.config.numerology_input is None:
+        raise AssertionError(
+            f"{fixture.fixture_id}: numerology expected block requires numerology_input"
+        )
+    inp = fixture.config.numerology_input
+    prof = calculate_numerology(
+        inp.full_name,
+        inp.birth_date,
+        target_date=inp.target_date,
+        config=NumerologyConfig(
+            system=inp.system,
+            vowel_rule=inp.vowel_rule,
+            preserve_master_numbers=inp.preserve_master_numbers,
+        ),
+    )
+    if num_expected.birth_number_reduced is not None:
+        assert prof.birth_number.reduced == num_expected.birth_number_reduced
+    if num_expected.life_path_reduced is not None:
+        assert prof.life_path.reduced == num_expected.life_path_reduced
+    if num_expected.expression_reduced is not None:
+        assert prof.expression_number.reduced == num_expected.expression_reduced
+
+
 def verify_golden_fixture(fixture: GoldenChartFixture, engine: EphemerisEngine) -> None:
-    """Execute full timezone -> JD -> ayanamsa/planets/houses/vedic verification for a fixture."""
+    """Execute timezone -> JD -> ayanamsa/planets/houses + optional engine blocks verification."""
     zone = fixture.birth.iana_timezone or resolve_iana_timezone(
         fixture.birth.latitude,
         fixture.birth.longitude,
@@ -167,26 +315,15 @@ def verify_golden_fixture(fixture: GoldenChartFixture, engine: EphemerisEngine) 
         ambiguity_policy=fixture.birth.dst_ambiguity_policy,
     )
     if fixture.expected.utc_datetime is not None:
-        assert localized.utc_datetime == fixture.expected.utc_datetime, (
-            f"{fixture.fixture_id}: UTC mismatch "
-            f"(actual={localized.utc_datetime.isoformat()}, "
-            f"expected={fixture.expected.utc_datetime.isoformat()})"
-        )
+        assert localized.utc_datetime == fixture.expected.utc_datetime
 
     jd_info = engine.compute_julian_day_info(localized.utc_datetime)
     if fixture.expected.jd_ut is not None:
         jd_diff = abs(jd_info.jd_ut - fixture.expected.jd_ut)
-        assert jd_diff <= fixture.tolerances.jd_ut_tolerance_days, (
-            f"{fixture.fixture_id}: JD_UT drift {jd_diff:.9f} > "
-            f"{fixture.tolerances.jd_ut_tolerance_days}"
-        )
+        assert jd_diff <= fixture.tolerances.jd_ut_tolerance_days
 
     if fixture.expected.ayanamsa_deg is not None:
-        aya = calculate_ayanamsa_ut(
-            jd_info.jd_ut,
-            ayanamsa=fixture.config.ayanamsa,
-            engine=engine,
-        )
+        aya = calculate_ayanamsa_ut(jd_info.jd_ut, ayanamsa=fixture.config.ayanamsa, engine=engine)
         assert_within_arcsec(
             aya,
             fixture.expected.ayanamsa_deg,
@@ -252,10 +389,17 @@ def verify_golden_fixture(fixture: GoldenChartFixture, engine: EphemerisEngine) 
     if fixture.expected.retrograde_planets is not None:
         expected_retro = {b.value for b in fixture.expected.retrograde_planets}
         tested_bodies = {b.value for b in fixture.expected.planets_deg}
-        assert retro_found == (expected_retro & tested_bodies), (
-            f"{fixture.fixture_id}: retrograde mismatch "
-            f"(actual={sorted(retro_found)}, expected={sorted(expected_retro & tested_bodies)})"
-        )
+        assert retro_found == (expected_retro & tested_bodies)
 
     if fixture.expected.vedic is not None:
         _verify_vedic_outputs(fixture, fixture.expected.vedic, localized, location, engine)
+    if fixture.expected.kp is not None:
+        _verify_kp_outputs(fixture, fixture.expected.kp, localized, location, engine)
+    if fixture.expected.jaimini is not None:
+        _verify_jaimini_outputs(
+            fixture, fixture.expected.jaimini, jd_info.jd_ut, houses.ascendant, engine
+        )
+    if fixture.expected.western is not None:
+        _verify_western_outputs(fixture, fixture.expected.western, localized, location, engine)
+    if fixture.expected.numerology is not None:
+        _verify_numerology_outputs(fixture, fixture.expected.numerology)

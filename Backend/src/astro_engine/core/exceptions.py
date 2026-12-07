@@ -26,6 +26,10 @@ class EphemerisCalculationError(AstroEngineError):
     """Raised when Swiss Ephemeris raises an internal calculation failure."""
 
 
+class HouseCalculationError(EphemerisCalculationError):
+    """Raised when house cusps cannot be computed (e.g., Placidus at polar latitudes)."""
+
+
 class CircumpolarSunError(AstroEngineError):
     """Raised when sunrise or sunset does not occur (circumpolar latitude/season)."""
 

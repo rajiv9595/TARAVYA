@@ -97,3 +97,44 @@ def test_golden_fixtures_directory(ephemeris_engine: EphemerisEngine) -> None:
     fixtures = load_golden_fixtures(FIXTURES_DIR)
     for fixture in fixtures:
         verify_golden_fixture(fixture, ephemeris_engine)
+
+
+@pytest.mark.golden
+def test_golden_schema_supports_kp_jaimini_western_numerology_blocks() -> None:
+    """Schema accepts optional KP, Jaimini, Western, and Numerology validation blocks."""
+    fixture = GoldenChartFixture.model_validate(
+        {
+            "schema_version": "1.0",
+            "fixture_id": "schema_only_m2b_check",
+            "description": "Schema shape check without running reference assertions",
+            "source_reference": "Schema validation only",
+            "birth": {
+                "local_date": "2000-01-01",
+                "local_time": "12:00:00",
+                "latitude": 28.6139,
+                "longitude": 77.2090,
+            },
+            "config": {
+                "ayanamsa": "krishnamurti",
+                "house_system": "placidus",
+                "node_type": "mean",
+                "kp_rules": {"ayanamsa": "krishnamurti_vp291", "node_type": "true"},
+                "jaimini_rules": {"karaka_scheme": "eight_karaka_with_rahu"},
+                "western_rules": {"include_minor_aspects": True},
+                "numerology_input": {
+                    "full_name": "Demo Name",
+                    "birth_date": "2000-01-01",
+                    "target_date": "2026-12-07",
+                },
+            },
+            "expected": {
+                "planets_deg": {"sun": 255.0},
+                "kp": {"ruling_day_lord": "saturn"},
+                "jaimini": {"atmakaraka": "sun", "arudha_lagna_rashi": 1},
+                "western": {"ascendant_sign": "aries"},
+                "numerology": {"birth_number_reduced": 1},
+            },
+        }
+    )
+    assert fixture.config.kp_rules is not None
+    assert fixture.expected.jaimini is not None

@@ -107,7 +107,7 @@ def test_shadbala_modes_and_vedic_chart_context_end_to_end(
         engine=ephemeris_engine,
     )
 
-    assert ctx1.engine_version == "1.1.0"
+    assert ctx1.engine_version == "1.2.0"
     assert ctx1.config_fingerprint != ctx2.config_fingerprint
     assert ctx1.ashtakavarga.sav_total == 337
     assert len(ctx1.vargas) == 16

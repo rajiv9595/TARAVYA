@@ -10,6 +10,7 @@ from src.astro_engine.core.exceptions import (
     EphemerisFallbackError,
     EphemerisFileError,
     EphemerisRangeError,
+    HouseCalculationError,
     InvalidAstroConfigError,
     NonExistentLocalTimeError,
     TimezoneResolutionError,
@@ -43,6 +44,7 @@ from src.astro_engine.core.versioning import (
     EPHEMERIS_SERIES,
     ChartVersionKey,
     build_snapshot_version_key,
+    canonical_rule_fingerprint,
     canonical_vedic_fingerprint,
 )
 
@@ -64,6 +66,7 @@ __all__ = [
     "EphemerisRangeError",
     "EquatorialPosition",
     "GeoLocation",
+    "HouseCalculationError",
     "HouseCuspsResult",
     "HouseSystem",
     "InvalidAstroConfigError",
@@ -79,6 +82,7 @@ __all__ = [
     "build_snapshot_version_key",
     "calculate_ayanamsa_ut",
     "calculate_houses",
+    "canonical_rule_fingerprint",
     "canonical_vedic_fingerprint",
     "datetime_utc_to_jd_ut",
     "jd_ut_to_datetime_utc",

@@ -1,6 +1,6 @@
 """Strict JSON fixture schema for TARAVYA Golden Test charts.
 
-Fixtures must be backed by verified reference software (e.g., Jagannatha Hora)
+Fixtures must be backed by verified reference software (e.g., Jagannatha Hora / Astro.com)
 and MUST NOT contain fabricated or estimated coordinates.
 """
 
@@ -18,6 +18,14 @@ from src.astro_engine.core.types import (
     PlanetBody,
     SunriseConvention,
 )
+from src.astro_engine.jaimini.config import (
+    ArudhaExceptionRule,
+    CharaDashaRule,
+    CharaKarakaScheme,
+    DualLordRule,
+)
+from src.astro_engine.kp.config import KPNodeAgentRule
+from src.astro_engine.numerology.systems import NumerologySystem, VowelRule
 from src.astro_engine.vedic.config import (
     AbdaMasaRule,
     BhavaChalitSystem,
@@ -30,6 +38,7 @@ from src.astro_engine.vedic.config import (
 from src.astro_engine.vedic.constants import Rashi
 from src.astro_engine.vedic.panchang import Paksha, Vara
 from src.astro_engine.vedic.vargas import VargaDivision
+from src.astro_engine.western.chart import WesternSign
 
 
 class GoldenBirthInput(BaseModel):
@@ -61,6 +70,55 @@ class GoldenVedicRulesConfig(BaseModel):
     shodhana_rule: ShodhanaRule = ShodhanaRule.BPHS_STRICT
 
 
+class GoldenKPRulesConfig(BaseModel):
+    """Explicit KP convention settings matching reference software."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    ayanamsa: Ayanamsa = Ayanamsa.KRISHNAMURTI
+    node_type: NodeType = NodeType.MEAN
+    node_agent_rule: KPNodeAgentRule = KPNodeAgentRule.ALL_FOUR_LEVELS
+    sunrise_convention: SunriseConvention = SunriseConvention.HINDU_GEOMETRIC
+
+
+class GoldenJaiminiRulesConfig(BaseModel):
+    """Explicit Jaimini convention settings."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    karaka_scheme: CharaKarakaScheme = CharaKarakaScheme.SEVEN_KARAKA
+    chara_dasha_rule: CharaDashaRule = CharaDashaRule.KN_RAO
+    arudha_dual_lord_rule: DualLordRule = DualLordRule.JAIMINI_SUTRA_STRONGER
+    arudha_exception_rule: ArudhaExceptionRule = ArudhaExceptionRule.TENTH_FROM_BASE
+    dasha_year_length: DashaYearLength = DashaYearLength.GREGORIAN_365_2425
+
+
+class GoldenWesternRulesConfig(BaseModel):
+    """Explicit Western Tropical convention settings."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    house_system: HouseSystem = HouseSystem.PLACIDUS
+    node_type: NodeType = NodeType.TRUE
+    include_minor_aspects: bool = False
+    include_chiron: bool = True
+    include_lunar_nodes: bool = True
+    include_angles_in_aspects: bool = True
+
+
+class GoldenNumerologyInput(BaseModel):
+    """Explicit Numerology reference input."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    full_name: str = Field(min_length=1)
+    birth_date: date
+    target_date: date
+    system: NumerologySystem = NumerologySystem.CHALDEAN
+    vowel_rule: VowelRule = VowelRule.AEIOU_ONLY
+    preserve_master_numbers: bool = True
+
+
 class GoldenCalculationConfig(BaseModel):
     """Explicit calculation parameters matching the reference software configuration."""
 
@@ -70,6 +128,10 @@ class GoldenCalculationConfig(BaseModel):
     house_system: HouseSystem
     node_type: NodeType
     vedic_rules: GoldenVedicRulesConfig | None = None
+    kp_rules: GoldenKPRulesConfig | None = None
+    jaimini_rules: GoldenJaiminiRulesConfig | None = None
+    western_rules: GoldenWesternRulesConfig | None = None
+    numerology_input: GoldenNumerologyInput | None = None
 
 
 class GoldenToleranceConfig(BaseModel):
@@ -124,6 +186,48 @@ class GoldenVedicExpected(BaseModel):
         return self
 
 
+class GoldenKPExpected(BaseModel):
+    """Optional verified KP expectations."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    cusp_sub_lords: dict[int, PlanetBody] | None = None
+    planet_sub_lords: dict[PlanetBody, PlanetBody] | None = None
+    ruling_day_lord: PlanetBody | None = None
+    house_significators: dict[int, list[PlanetBody]] | None = None
+
+
+class GoldenJaiminiExpected(BaseModel):
+    """Optional verified Jaimini expectations."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    atmakaraka: PlanetBody | None = None
+    karakamsha_rashi: Rashi | None = None
+    arudha_lagna_rashi: Rashi | None = None
+    upapada_lagna_rashi: Rashi | None = None
+
+
+class GoldenWesternExpected(BaseModel):
+    """Optional verified Western Tropical expectations."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    ascendant_sign: WesternSign | None = None
+    midheaven_sign: WesternSign | None = None
+    tropical_planets_deg: dict[PlanetBody, float] | None = None
+
+
+class GoldenNumerologyExpected(BaseModel):
+    """Optional verified Numerology expectations."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    birth_number_reduced: int | None = Field(default=None, ge=1, le=33)
+    life_path_reduced: int | None = Field(default=None, ge=1, le=33)
+    expression_reduced: int | None = Field(default=None, ge=1, le=33)
+
+
 class GoldenExpectedOutputs(BaseModel):
     """Reference outputs exported from trusted astrological software."""
 
@@ -138,6 +242,10 @@ class GoldenExpectedOutputs(BaseModel):
     planets_deg: dict[PlanetBody, float] = Field(min_length=1)
     retrograde_planets: list[PlanetBody] | None = None
     vedic: GoldenVedicExpected | None = None
+    kp: GoldenKPExpected | None = None
+    jaimini: GoldenJaiminiExpected | None = None
+    western: GoldenWesternExpected | None = None
+    numerology: GoldenNumerologyExpected | None = None
 
     @model_validator(mode="after")
     def _validate_angles(self) -> GoldenExpectedOutputs:
