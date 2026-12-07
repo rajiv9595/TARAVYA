@@ -30,7 +30,7 @@ def test_alembic_upgrade_downgrade_roundtrip(integration_settings: Settings) -> 
 
     out_cur1 = io.StringIO()
     command.current(_make_alembic_config(db_url, out_cur1))
-    assert "0002_milestone3_core_tables (head)" in out_cur1.getvalue()
+    assert "0003_milestone4_jobs_webhooks (head)" in out_cur1.getvalue()
 
     out_down = io.StringIO()
     command.downgrade(_make_alembic_config(db_url, out_down), "base")
@@ -39,6 +39,7 @@ def test_alembic_upgrade_downgrade_roundtrip(integration_settings: Settings) -> 
     command.current(_make_alembic_config(db_url, out_cur_base))
     assert "0001_initial_baseline" not in out_cur_base.getvalue()
     assert "0002_milestone3_core_tables" not in out_cur_base.getvalue()
+    assert "0003_milestone4_jobs_webhooks" not in out_cur_base.getvalue()
 
     out_up2 = io.StringIO()
     command.upgrade(_make_alembic_config(db_url, out_up2), "head")

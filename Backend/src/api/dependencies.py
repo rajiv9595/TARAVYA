@@ -6,15 +6,19 @@ import asyncio
 from collections.abc import AsyncIterator
 from typing import Annotated, cast
 
+from arq.connections import ArqRedis
 from fastapi import Depends, Request
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from src.astro_engine.core.ephemeris import EphemerisEngine
 from src.core.config import Settings
+from src.repositories.webhook_repo import WebhookEventRepository
 from src.services.chart_service import ChartService
 from src.services.idempotency_service import IdempotencyService
+from src.services.job_service import JobService
 from src.services.profile_service import ProfileService
+from src.services.storage import ArtifactStorage
 
 
 def get_app_settings(request: Request) -> Settings:
@@ -59,6 +63,16 @@ def get_compute_semaphore(request: Request) -> asyncio.Semaphore:
     return cast(asyncio.Semaphore, request.app.state.compute_semaphore)
 
 
+def get_arq_pool(request: Request) -> ArqRedis | None:
+    """Return initialized ARQ Redis pool attached during FastAPI lifespan startup."""
+    return cast(ArqRedis | None, getattr(request.app.state, "arq_pool", None))
+
+
+def get_artifact_storage(request: Request) -> ArtifactStorage:
+    """Return configured artifact storage backend."""
+    return cast(ArtifactStorage, request.app.state.artifact_storage)
+
+
 def get_profile_service(
     session: Annotated[AsyncSession, Depends(get_db_session)],
 ) -> ProfileService:
@@ -92,3 +106,25 @@ def get_chart_service(
         settings=settings,
         compute_semaphore=compute_semaphore,
     )
+
+
+def get_job_service(
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    arq_pool: Annotated[ArqRedis | None, Depends(get_arq_pool)],
+    storage: Annotated[ArtifactStorage, Depends(get_artifact_storage)],
+    settings: Annotated[Settings, Depends(get_app_settings)],
+) -> JobService:
+    """Build request-scoped ``JobService``."""
+    return JobService(
+        session=session,
+        arq_pool=arq_pool,
+        storage=storage,
+        settings=settings,
+    )
+
+
+def get_webhook_repo(
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+) -> WebhookEventRepository:
+    """Build request-scoped ``WebhookEventRepository``."""
+    return WebhookEventRepository(session)

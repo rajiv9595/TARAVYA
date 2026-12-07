@@ -30,10 +30,12 @@ from src.core.exceptions import (
     CacheConnectionError,
     ConflictError,
     DatabaseConnectionError,
+    ExternalServiceError,
     IdempotencyInProgressError,
     NotFoundError,
     TaravyaError,
     ValidationDomainError,
+    WebhookAuthError,
 )
 from src.core.logging import get_correlation_id
 
@@ -151,6 +153,20 @@ async def handle_taravya_error(_request: Request, exc: Exception) -> JSONRespons
     if isinstance(exc, ValidationDomainError):
         return _error_response(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            code=exc.code,
+            message=exc.message,
+            details=exc.details,
+        )
+    if isinstance(exc, WebhookAuthError):
+        return _error_response(
+            status_code=exc.status_code,
+            code=exc.code,
+            message=exc.message,
+            details=exc.details,
+        )
+    if isinstance(exc, ExternalServiceError):
+        return _error_response(
+            status_code=exc.status_code,
             code=exc.code,
             message=exc.message,
             details=exc.details,

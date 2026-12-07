@@ -44,6 +44,24 @@ class Settings(BaseSettings):
     idempotency_ttl_seconds: int = Field(default=86400, ge=60, le=604800)
     astro_compute_max_concurrency: int = Field(default=16, ge=1, le=256)
 
+    artifacts_dir: Path = Field(default=Path("./artifacts"))
+    arq_job_timeout_seconds: int = Field(default=120, ge=5, le=3600)
+    arq_max_tries: int = Field(default=3, ge=1, le=10)
+    arq_retry_base_seconds: float = Field(default=2.0, gt=0.0, le=300.0)
+    idempotency_cleanup_batch_size: int = Field(default=500, ge=10, le=10000)
+
+    meta_app_secret: str | None = Field(default=None)
+    meta_verify_token: str | None = Field(default=None)
+    meta_access_token: str | None = Field(default=None)
+    meta_phone_number_id: str | None = Field(default=None)
+    meta_graph_api_base_url: str = Field(default="https://graph.facebook.com")
+    meta_api_version: str = Field(default="v21.0")
+    meta_http_connect_timeout_seconds: float = Field(default=3.0, gt=0.1, le=30.0)
+    meta_http_read_timeout_seconds: float = Field(default=10.0, gt=0.1, le=60.0)
+    meta_retry_max_attempts: int = Field(default=3, ge=1, le=10)
+    meta_circuit_failure_threshold: int = Field(default=5, ge=1, le=100)
+    meta_circuit_recovery_timeout_seconds: float = Field(default=30.0, gt=0.1, le=600.0)
+
     @field_validator("database_url")
     @classmethod
     def _validate_database_url(cls, value: str) -> str:
@@ -59,6 +77,14 @@ class Settings(BaseSettings):
         if not value.startswith(("redis://", "rediss://")):
             raise ValueError("TARAVYA_REDIS_URL must begin with 'redis://' or 'rediss://'")
         return value
+
+    @field_validator("meta_graph_api_base_url")
+    @classmethod
+    def _validate_meta_base_url(cls, value: str) -> str:
+        stripped = value.rstrip("/")
+        if not stripped.startswith(("https://", "http://")):
+            raise ValueError("TARAVYA_META_GRAPH_API_BASE_URL must begin with http:// or https://")
+        return stripped
 
 
 @lru_cache(maxsize=1)

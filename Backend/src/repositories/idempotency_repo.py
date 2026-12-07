@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import delete, or_, select, update
+from sqlalchemy import delete, or_, select, tuple_, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -126,3 +126,21 @@ class IdempotencyRepository:
             )
             .values(status="failed")
         )
+
+    async def purge_expired(self, *, batch_size: int = 500) -> int:
+        """Delete expired idempotency rows in a bounded batch to avoid lock contention."""
+        now = datetime.now(UTC)
+        expired_batch = (
+            select(IdempotencyKey.idempotency_key, IdempotencyKey.endpoint)
+            .where(IdempotencyKey.expires_at <= now)
+            .order_by(IdempotencyKey.expires_at.asc())
+            .limit(batch_size)
+        )
+        res = await self._session.execute(
+            delete(IdempotencyKey)
+            .where(
+                tuple_(IdempotencyKey.idempotency_key, IdempotencyKey.endpoint).in_(expired_batch)
+            )
+            .returning(IdempotencyKey.idempotency_key)
+        )
+        return len(res.scalars().all())

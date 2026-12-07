@@ -1,0 +1,76 @@
+"""ARQ worker entrypoint and startup/shutdown lifecycle."""
+
+from __future__ import annotations
+
+import asyncio
+import os
+from typing import Any, ClassVar
+
+from arq.cron import CronJob, cron
+from sqlalchemy.ext.asyncio import AsyncEngine
+
+from src.astro_engine.core.ephemeris import EphemerisEngine
+from src.core.config import Settings, get_settings
+from src.core.database import create_async_db_engine, create_session_factory
+from src.core.logging import configure_logging
+from src.core.redis import close_redis_client, create_redis_client
+from src.services.pdf_service import VedicKundliPdfGenerator
+from src.services.storage import LocalArtifactStorage
+from src.workers.settings import default_worker_redis_settings
+from src.workers.tasks import (
+    generate_kundli_pdf_task,
+    process_meta_webhook_task,
+    purge_expired_idempotency_keys_cron,
+)
+
+
+async def startup(ctx: dict[str, Any], *, settings: Settings | None = None) -> None:
+    """Initialize PostgreSQL pool, Redis client, fail-fast EphemerisEngine, and storage."""
+    runtime_settings = settings or get_settings()
+    configure_logging(
+        level=runtime_settings.log_level,
+        json_format=runtime_settings.log_json,
+    )
+    ephemeris = EphemerisEngine(runtime_settings.ephe_dir)
+    db_engine = create_async_db_engine(runtime_settings)
+    session_factory = create_session_factory(db_engine)
+    redis = create_redis_client(runtime_settings)
+    storage = LocalArtifactStorage(runtime_settings.artifacts_dir)
+    pdf_generator = VedicKundliPdfGenerator()
+    compute_semaphore = asyncio.Semaphore(runtime_settings.astro_compute_max_concurrency)
+
+    ctx["settings"] = runtime_settings
+    ctx["ephemeris"] = ephemeris
+    ctx["db_engine"] = db_engine
+    ctx["session_factory"] = session_factory
+    ctx["redis"] = redis
+    ctx["storage"] = storage
+    ctx["pdf_generator"] = pdf_generator
+    ctx["compute_semaphore"] = compute_semaphore
+
+
+async def shutdown(ctx: dict[str, Any]) -> None:
+    """Tear down Redis and PostgreSQL pools cleanly on worker exit."""
+    redis = ctx.get("redis")
+    if redis is not None:
+        await close_redis_client(redis)
+    db_engine = ctx.get("db_engine")
+    if isinstance(db_engine, AsyncEngine):
+        await db_engine.dispose()
+
+
+class WorkerSettings:
+    """ARQ WorkerSettings read by ``arq src.workers.worker.WorkerSettings``."""
+
+    functions: ClassVar[list[Any]] = [
+        generate_kundli_pdf_task,
+        process_meta_webhook_task,
+    ]
+    cron_jobs: ClassVar[list[CronJob]] = [
+        cron(purge_expired_idempotency_keys_cron, minute={0, 15, 30, 45}),
+    ]
+    on_startup: ClassVar[Any] = startup
+    on_shutdown: ClassVar[Any] = shutdown
+    redis_settings = default_worker_redis_settings()
+    max_tries = int(os.environ.get("TARAVYA_ARQ_MAX_TRIES", "3"))
+    job_timeout = int(os.environ.get("TARAVYA_ARQ_JOB_TIMEOUT_SECONDS", "120"))

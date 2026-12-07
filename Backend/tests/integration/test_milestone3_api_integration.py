@@ -342,6 +342,7 @@ async def test_concurrent_chart_requests_zero_integrity_error_and_cache_tiers(
             res = await degraded_svc.compute_vedic(
                 profile_id=UUID(profile_id),
                 config=VedicConfig.parashari_reference(),
+                vimshottari_max_level=2,
             )
             assert res.cache_status == "postgres_hit"
 

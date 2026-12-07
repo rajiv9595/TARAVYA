@@ -31,7 +31,8 @@ FROM python:3.12-slim-bookworm AS runtime
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PATH="/app/.venv/bin:$PATH" \
-    TARAVYA_EPHE_DIR="/app/ephe"
+    TARAVYA_EPHE_DIR="/app/ephe" \
+    TARAVYA_ARTIFACTS_DIR="/app/artifacts"
 
 RUN groupadd --gid 10001 taravya \
     && useradd --uid 10001 --gid taravya --shell /usr/sbin/nologin --create-home taravya
@@ -43,7 +44,7 @@ COPY --from=builder --chown=taravya:taravya /app/src /app/src
 COPY --from=builder --chown=taravya:taravya /app/alembic /app/alembic
 COPY --from=builder --chown=taravya:taravya /app/alembic.ini /app/alembic.ini
 COPY --from=builder --chown=taravya:taravya /app/scripts /app/scripts
-RUN mkdir -p /app/ephe && chown -R taravya:taravya /app/ephe
+RUN mkdir -p /app/ephe /app/artifacts && chown -R taravya:taravya /app/ephe /app/artifacts
 
 USER taravya
 

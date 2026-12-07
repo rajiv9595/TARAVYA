@@ -34,6 +34,32 @@ services:
       retries: 10
       start_period: 3s
 
+  worker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: taravya-worker
+    profiles: ["worker"]
+    restart: unless-stopped
+    command: ["arq", "src.workers.worker.WorkerSettings"]
+    environment:
+      TARAVYA_ENV: ${TARAVYA_ENV:-development}
+      TARAVYA_LOG_LEVEL: ${TARAVYA_LOG_LEVEL:-INFO}
+      TARAVYA_LOG_JSON: ${TARAVYA_LOG_JSON:-true}
+      TARAVYA_DATABASE_URL: postgresql+asyncpg://${TARAVYA_POSTGRES_USER:-taravya}:${TARAVYA_POSTGRES_PASSWORD:-taravya_dev_password}@postgres:5432/${TARAVYA_POSTGRES_DB:-taravya}
+      TARAVYA_REDIS_URL: redis://redis:6379/0
+      TARAVYA_EPHE_DIR: /app/ephe
+      TARAVYA_ARTIFACTS_DIR: /app/artifacts
+    volumes:
+      - ./ephe:/app/ephe:ro
+      - taravya_artifacts:/app/artifacts
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
 volumes:
   taravya_pgdata:
   taravya_redisdata:
+  taravya_artifacts:

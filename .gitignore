@@ -26,6 +26,9 @@ Backend/.env.*
 Backend/ephe/*.se1
 Backend/ephe/*.se1.tmp
 
+# Local generated report artifacts
+Backend/artifacts/
+
 # IDE & OS
 .vscode/
 .idea/

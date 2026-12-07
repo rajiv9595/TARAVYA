@@ -1,14 +1,20 @@
 """SQLAlchemy 2.x ORM models exported for repositories and Alembic discovery."""
 
+from src.models.background_job import BackgroundJob
 from src.models.birth_profile import IMMUTABLE_BIRTH_FIELDS, BirthProfile
 from src.models.chart_snapshot import ChartSnapshot
+from src.models.dead_letter_job import DeadLetterJob
 from src.models.idempotency import IdempotencyKey
 from src.models.user import User
+from src.models.webhook_event import WebhookEvent
 
 __all__ = [
     "IMMUTABLE_BIRTH_FIELDS",
+    "BackgroundJob",
     "BirthProfile",
     "ChartSnapshot",
+    "DeadLetterJob",
     "IdempotencyKey",
     "User",
+    "WebhookEvent",
 ]

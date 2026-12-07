@@ -59,3 +59,62 @@ class IdempotencyInProgressError(ConflictError):
 
 class ValidationDomainError(TaravyaError):
     """Raised when a domain input fails business/timezone/coordinate validation."""
+
+
+class ArtifactNotFoundError(NotFoundError):
+    """Raised when a generated report artifact does not exist in storage."""
+
+
+class JobNotReadyError(ConflictError):
+    """Raised when attempting to download an incomplete background job artifact."""
+
+
+class WebhookAuthError(SecurityError):
+    """Raised on missing, malformed, or invalid webhook signatures/tokens."""
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        status_code: int = 401,
+        code: str = "WEBHOOK_AUTH_FAILED",
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(message, code=code, details=details)
+        self.status_code = status_code
+
+
+class ExternalServiceError(TaravyaError):
+    """Raised when an external API request (e.g., Meta Graph API) fails."""
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        code: str = "EXTERNAL_SERVICE_ERROR",
+        status_code: int = 502,
+        is_transient: bool = False,
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(message, code=code, details=details)
+        self.status_code = status_code
+        self.is_transient = is_transient
+
+
+class CircuitBreakerOpenError(ExternalServiceError):
+    """Raised immediately when a downstream dependency circuit breaker is OPEN."""
+
+    def __init__(
+        self,
+        message: str = "Downstream service circuit breaker is OPEN",
+        *,
+        code: str = "CIRCUIT_BREAKER_OPEN",
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        super().__init__(
+            message,
+            code=code,
+            status_code=503,
+            is_transient=True,
+            details=details,
+        )

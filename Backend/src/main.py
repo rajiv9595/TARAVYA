@@ -3,10 +3,14 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
+from arq import create_pool
+from arq.connections import ArqRedis
 from fastapi import FastAPI
+from redis.exceptions import RedisError
 
 from src.api.exception_handlers import register_exception_handlers
 from src.api.middleware import CorrelationIdMiddleware
@@ -18,6 +22,10 @@ from src.core.config import Settings, get_settings
 from src.core.database import create_async_db_engine, create_session_factory
 from src.core.logging import configure_logging
 from src.core.redis import close_redis_client, create_redis_client
+from src.services.storage import LocalArtifactStorage
+from src.workers.settings import build_arq_redis_settings
+
+logger = logging.getLogger("taravya.api")
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -36,6 +44,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         session_factory = create_session_factory(db_engine)
         redis = create_redis_client(runtime_settings)
         compute_semaphore = asyncio.Semaphore(runtime_settings.astro_compute_max_concurrency)
+        artifact_storage = LocalArtifactStorage(runtime_settings.artifacts_dir)
+
+        arq_pool: ArqRedis | None = None
+        try:
+            arq_pool = await create_pool(build_arq_redis_settings(runtime_settings.redis_url))
+        except (RedisError, OSError) as exc:
+            logger.warning("ARQ Redis pool unavailable during API startup: %s", exc)
 
         app.state.settings = runtime_settings
         app.state.ephemeris = ephemeris
@@ -43,10 +58,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.session_factory = session_factory
         app.state.redis = redis
         app.state.compute_semaphore = compute_semaphore
+        app.state.artifact_storage = artifact_storage
+        app.state.arq_pool = arq_pool
 
         try:
             yield
         finally:
+            if arq_pool is not None:
+                await arq_pool.aclose()
             await close_redis_client(redis)
             await db_engine.dispose()
 

@@ -22,6 +22,12 @@ from src.api.schemas.profiles import (
     ProfileCreateRequest,
     ProfileResponse,
 )
+from src.api.schemas.reports import (
+    JobAcceptedResponse,
+    JobStatusResponse,
+    KundliReportRequest,
+)
+from src.api.schemas.webhooks import MetaWebhookAckResponse
 
 __all__ = [
     "ChartResponse",
@@ -31,8 +37,12 @@ __all__ = [
     "HealthLiveResponse",
     "HealthReadyResponse",
     "JaiminiChartRequest",
+    "JobAcceptedResponse",
+    "JobStatusResponse",
     "KPChartRequest",
+    "KundliReportRequest",
     "MatchmakingRequest",
+    "MetaWebhookAckResponse",
     "NumerologyChartRequest",
     "PaginatedProfilesResponse",
     "PanchangRequest",
