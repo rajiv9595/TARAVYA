@@ -5,6 +5,7 @@ from src.astro_engine.core.ephemeris import EphemerisEngine
 from src.astro_engine.core.exceptions import (
     AmbiguousLocalTimeError,
     AstroEngineError,
+    CircumpolarSunError,
     EphemerisCalculationError,
     EphemerisFallbackError,
     EphemerisFileError,
@@ -25,6 +26,7 @@ from src.astro_engine.core.timezone import (
 from src.astro_engine.core.types import (
     Ayanamsa,
     ChartCalculationSettings,
+    EquatorialPosition,
     GeoLocation,
     HouseCuspsResult,
     HouseSystem,
@@ -32,6 +34,8 @@ from src.astro_engine.core.types import (
     NodeType,
     PlanetBody,
     PlanetPosition,
+    RiseSetEvent,
+    SunriseConvention,
     normalize_degrees,
 )
 from src.astro_engine.core.versioning import (
@@ -39,6 +43,7 @@ from src.astro_engine.core.versioning import (
     EPHEMERIS_SERIES,
     ChartVersionKey,
     build_snapshot_version_key,
+    canonical_vedic_fingerprint,
 )
 
 __all__ = [
@@ -49,6 +54,7 @@ __all__ = [
     "Ayanamsa",
     "ChartCalculationSettings",
     "ChartVersionKey",
+    "CircumpolarSunError",
     "DstAmbiguityPolicy",
     "DstGapPolicy",
     "EphemerisCalculationError",
@@ -56,6 +62,7 @@ __all__ = [
     "EphemerisFallbackError",
     "EphemerisFileError",
     "EphemerisRangeError",
+    "EquatorialPosition",
     "GeoLocation",
     "HouseCuspsResult",
     "HouseSystem",
@@ -66,10 +73,13 @@ __all__ = [
     "NonExistentLocalTimeError",
     "PlanetBody",
     "PlanetPosition",
+    "RiseSetEvent",
+    "SunriseConvention",
     "TimezoneResolutionError",
     "build_snapshot_version_key",
     "calculate_ayanamsa_ut",
     "calculate_houses",
+    "canonical_vedic_fingerprint",
     "datetime_utc_to_jd_ut",
     "jd_ut_to_datetime_utc",
     "local_to_utc",

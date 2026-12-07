@@ -9,7 +9,7 @@ from typing import Final
 from src.astro_engine.core.exceptions import InvalidAstroConfigError
 from src.astro_engine.core.types import Ayanamsa, HouseSystem, NodeType
 
-ENGINE_VERSION: Final[str] = "1.0.0"
+ENGINE_VERSION: Final[str] = "1.1.0"
 EPHEMERIS_SERIES: Final[str] = "se18_de431_1800_2399"
 
 
@@ -79,3 +79,9 @@ def build_snapshot_version_key(
         house_system=house_system,
         node_type=node_type,
     )
+
+
+def canonical_vedic_fingerprint(rules: dict[str, str | bool | float | int]) -> str:
+    """Produce a deterministic SHA-256 fingerprint for explicit Vedic rule selections."""
+    canonical_pairs = "|".join(f"{k}={rules[k]}" for k in sorted(rules))
+    return hashlib.sha256(f"{ENGINE_VERSION}:{canonical_pairs}".encode()).hexdigest()

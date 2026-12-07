@@ -16,6 +16,7 @@ FORBIDDEN_TOP_LEVEL_MODULES = frozenset(
         "asyncpg",
         "fastapi",
         "httpx",
+        "pydantic",
         "pydantic_settings",
         "redis",
         "requests",

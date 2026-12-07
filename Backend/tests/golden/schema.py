@@ -11,7 +11,25 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from src.astro_engine.core.timezone import DstAmbiguityPolicy
-from src.astro_engine.core.types import Ayanamsa, HouseSystem, NodeType, PlanetBody
+from src.astro_engine.core.types import (
+    Ayanamsa,
+    HouseSystem,
+    NodeType,
+    PlanetBody,
+    SunriseConvention,
+)
+from src.astro_engine.vedic.config import (
+    AbdaMasaRule,
+    BhavaChalitSystem,
+    CheshtaBalaMethod,
+    DashaYearLength,
+    HoraRule,
+    NodeDignityRule,
+    ShodhanaRule,
+)
+from src.astro_engine.vedic.constants import Rashi
+from src.astro_engine.vedic.panchang import Paksha, Vara
+from src.astro_engine.vedic.vargas import VargaDivision
 
 
 class GoldenBirthInput(BaseModel):
@@ -28,6 +46,21 @@ class GoldenBirthInput(BaseModel):
     dst_ambiguity_policy: DstAmbiguityPolicy = DstAmbiguityPolicy.RAISE
 
 
+class GoldenVedicRulesConfig(BaseModel):
+    """Explicit Vedic Parashari convention settings matching reference software."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    sunrise_convention: SunriseConvention = SunriseConvention.HINDU_GEOMETRIC
+    bhava_system: BhavaChalitSystem = BhavaChalitSystem.SRIPATI
+    hora_rule: HoraRule = HoraRule.PARASHARI
+    dasha_year_length: DashaYearLength = DashaYearLength.GREGORIAN_365_2425
+    cheshta_bala_method: CheshtaBalaMethod = CheshtaBalaMethod.BPHS_SEEGROCHHA
+    abda_masa_rule: AbdaMasaRule = AbdaMasaRule.SOLAR_SANKRANTI
+    node_dignity_rule: NodeDignityRule = NodeDignityRule.TAURUS_SCORPIO_EXALTATION
+    shodhana_rule: ShodhanaRule = ShodhanaRule.BPHS_STRICT
+
+
 class GoldenCalculationConfig(BaseModel):
     """Explicit calculation parameters matching the reference software configuration."""
 
@@ -36,10 +69,11 @@ class GoldenCalculationConfig(BaseModel):
     ayanamsa: Ayanamsa
     house_system: HouseSystem
     node_type: NodeType
+    vedic_rules: GoldenVedicRulesConfig | None = None
 
 
 class GoldenToleranceConfig(BaseModel):
-    """Maximum allowed circular angular drift in arc-seconds."""
+    """Maximum allowed circular angular and numerical drift tolerances."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -47,6 +81,47 @@ class GoldenToleranceConfig(BaseModel):
     house_cusp_arcsec: float = Field(default=1.0, gt=0.0, le=60.0)
     ayanamsa_arcsec: float = Field(default=0.5, gt=0.0, le=60.0)
     jd_ut_tolerance_days: float = Field(default=1e-7, gt=0.0, le=1e-4)
+    sunrise_tolerance_seconds: float = Field(default=10.0, gt=0.0, le=120.0)
+    dasha_balance_tolerance_years: float = Field(default=1e-3, gt=0.0, le=0.1)
+    shadbala_virupa_tolerance: float = Field(default=1.0, gt=0.0, le=10.0)
+
+
+class GoldenPanchangExpected(BaseModel):
+    """Optional verified Panchang expectations."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    sunrise_utc: datetime | None = None
+    sunset_utc: datetime | None = None
+    vara: Vara | None = None
+    tithi_number: int | None = Field(default=None, ge=1, le=30)
+    paksha: Paksha | None = None
+    nakshatra_number: int | None = Field(default=None, ge=1, le=27)
+    yoga_number: int | None = Field(default=None, ge=1, le=27)
+    karana_name: str | None = None
+
+
+class GoldenVedicExpected(BaseModel):
+    """Optional verified Vedic Parashari expectations for a Golden chart."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    varga_signs: dict[VargaDivision, dict[str, Rashi]] | None = None
+    panchang: GoldenPanchangExpected | None = None
+    vimshottari_birth_lord: PlanetBody | None = None
+    vimshottari_balance_years: float | None = Field(default=None, ge=0.0, le=20.0)
+    sav_by_sign: tuple[int, ...] | None = None
+    shadbala_virupas: dict[PlanetBody, float] | None = None
+    expected_yoga_codes: list[str] | None = None
+
+    @model_validator(mode="after")
+    def _validate_sav(self) -> GoldenVedicExpected:
+        if self.sav_by_sign is not None:
+            if len(self.sav_by_sign) != 12:
+                raise ValueError("sav_by_sign must have exactly 12 sign totals")
+            if sum(self.sav_by_sign) != 337:
+                raise ValueError("sav_by_sign must sum strictly to 337")
+        return self
 
 
 class GoldenExpectedOutputs(BaseModel):
@@ -62,6 +137,7 @@ class GoldenExpectedOutputs(BaseModel):
     house_cusps_deg: tuple[float, ...] | None = None
     planets_deg: dict[PlanetBody, float] = Field(min_length=1)
     retrograde_planets: list[PlanetBody] | None = None
+    vedic: GoldenVedicExpected | None = None
 
     @model_validator(mode="after")
     def _validate_angles(self) -> GoldenExpectedOutputs:

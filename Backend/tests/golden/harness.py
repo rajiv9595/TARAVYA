@@ -1,4 +1,4 @@
-"""Arc-second verification harness for Golden Test fixtures."""
+"""Arc-second and Vedic verification harness for Golden Test fixtures."""
 
 from __future__ import annotations
 
@@ -8,10 +8,18 @@ from pathlib import Path
 from src.astro_engine.core.ayanamsa import calculate_ayanamsa_ut
 from src.astro_engine.core.ephemeris import EphemerisEngine
 from src.astro_engine.core.houses import calculate_houses
-from src.astro_engine.core.timezone import local_to_utc, resolve_iana_timezone
-from src.astro_engine.core.types import GeoLocation, normalize_degrees
+from src.astro_engine.core.timezone import LocalizedTimestamp, local_to_utc, resolve_iana_timezone
+from src.astro_engine.core.types import GeoLocation, PlanetBody, normalize_degrees
+from src.astro_engine.vedic.chart import compute_vedic_chart_from_utc
+from src.astro_engine.vedic.config import (
+    CombustionOrbs,
+    CombustionRule,
+    ManglikConfig,
+    StationarySpeedThresholds,
+    VedicConfig,
+)
 
-from tests.golden.schema import GoldenChartFixture
+from tests.golden.schema import GoldenChartFixture, GoldenVedicExpected, GoldenVedicRulesConfig
 
 
 def angular_distance_degrees(actual_deg: float, expected_deg: float) -> float:
@@ -54,8 +62,100 @@ def load_golden_fixtures(fixtures_dir: Path) -> list[GoldenChartFixture]:
     return fixtures
 
 
+def _build_vedic_config(fixture: GoldenChartFixture) -> VedicConfig:
+    rules = fixture.config.vedic_rules or GoldenVedicRulesConfig()
+    return VedicConfig(
+        ayanamsa=fixture.config.ayanamsa,
+        house_system=fixture.config.house_system,
+        node_type=fixture.config.node_type,
+        sunrise_convention=rules.sunrise_convention,
+        bhava_system=rules.bhava_system,
+        hora_rule=rules.hora_rule,
+        dasha_year_length=rules.dasha_year_length,
+        cheshta_bala_method=rules.cheshta_bala_method,
+        abda_masa_rule=rules.abda_masa_rule,
+        node_dignity_rule=rules.node_dignity_rule,
+        combustion_rule=CombustionRule.PARASHARI_SURYA_SIDDHANTA,
+        combustion_orbs=CombustionOrbs(),
+        stationary_thresholds=StationarySpeedThresholds(),
+        shodhana_rule=rules.shodhana_rule,
+        manglik_config=ManglikConfig(
+            include_house_2=True,
+            from_moon=True,
+            from_venus=True,
+            apply_cancellations=True,
+        ),
+    )
+
+
+def _verify_vedic_outputs(
+    fixture: GoldenChartFixture,
+    vedic_expected: GoldenVedicExpected,
+    localized: LocalizedTimestamp,
+    location: GeoLocation,
+    engine: EphemerisEngine,
+) -> None:
+    cfg = _build_vedic_config(fixture)
+    ctx = compute_vedic_chart_from_utc(
+        utc_dt=localized.utc_datetime,
+        localized_birth=localized,
+        location=location,
+        config=cfg,
+        engine=engine,
+    )
+    if vedic_expected.varga_signs is not None:
+        for div, expected_map in vedic_expected.varga_signs.items():
+            chart = ctx.vargas[div]
+            for key, exp_rashi in expected_map.items():
+                if key == "lagna":
+                    assert chart.lagna.rashi == exp_rashi
+                else:
+                    body = PlanetBody(key)
+                    assert chart.planets[body].rashi == exp_rashi
+
+    if vedic_expected.panchang is not None:
+        pe = vedic_expected.panchang
+        if pe.sunrise_utc is not None:
+            diff_s = abs((ctx.panchang.sunrise_utc - pe.sunrise_utc).total_seconds())
+            assert diff_s <= fixture.tolerances.sunrise_tolerance_seconds
+        if pe.sunset_utc is not None:
+            diff_s = abs((ctx.panchang.sunset_utc - pe.sunset_utc).total_seconds())
+            assert diff_s <= fixture.tolerances.sunrise_tolerance_seconds
+        if pe.vara is not None:
+            assert ctx.panchang.vara == pe.vara
+        if pe.tithi_number is not None:
+            assert ctx.panchang.tithi.number == pe.tithi_number
+        if pe.paksha is not None:
+            assert ctx.panchang.tithi.paksha == pe.paksha
+        if pe.nakshatra_number is not None:
+            assert ctx.panchang.nakshatra.number == pe.nakshatra_number
+        if pe.yoga_number is not None:
+            assert ctx.panchang.yoga.number == pe.yoga_number
+        if pe.karana_name is not None:
+            assert ctx.panchang.karana.name == pe.karana_name
+
+    if vedic_expected.vimshottari_birth_lord is not None:
+        assert ctx.vimshottari.birth_dasha_lord == vedic_expected.vimshottari_birth_lord
+    if vedic_expected.vimshottari_balance_years is not None:
+        diff_y = abs(
+            ctx.vimshottari.balance_at_birth_years - vedic_expected.vimshottari_balance_years
+        )
+        assert diff_y <= fixture.tolerances.dasha_balance_tolerance_years
+
+    if vedic_expected.sav_by_sign is not None:
+        assert ctx.ashtakavarga.sav_by_sign == vedic_expected.sav_by_sign
+    if vedic_expected.shadbala_virupas is not None:
+        for body, exp_v in vedic_expected.shadbala_virupas.items():
+            assert abs(ctx.shadbala.planets[body].total_virupas - exp_v) <= (
+                fixture.tolerances.shadbala_virupa_tolerance
+            )
+    if vedic_expected.expected_yoga_codes is not None:
+        detected_codes = {y.code for y in ctx.yogas}
+        assert set(vedic_expected.expected_yoga_codes).issubset(detected_codes)
+
+
 def verify_golden_fixture(fixture: GoldenChartFixture, engine: EphemerisEngine) -> None:
-    """Execute full timezone -> JD -> ayanamsa/planets/houses verification for a fixture."""
+    """Execute full timezone -> JD -> ayanamsa/planets/houses/vedic verification for a fixture."""
     zone = fixture.birth.iana_timezone or resolve_iana_timezone(
         fixture.birth.latitude,
         fixture.birth.longitude,
@@ -156,3 +256,6 @@ def verify_golden_fixture(fixture: GoldenChartFixture, engine: EphemerisEngine) 
             f"{fixture.fixture_id}: retrograde mismatch "
             f"(actual={sorted(retro_found)}, expected={sorted(expected_retro & tested_bodies)})"
         )
+
+    if fixture.expected.vedic is not None:
+        _verify_vedic_outputs(fixture, fixture.expected.vedic, localized, location, engine)

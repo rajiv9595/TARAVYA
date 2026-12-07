@@ -19,6 +19,7 @@ from typing import Final
 import swisseph as swe
 
 from src.astro_engine.core.exceptions import (
+    CircumpolarSunError,
     EphemerisCalculationError,
     EphemerisFallbackError,
     EphemerisFileError,
@@ -28,6 +29,7 @@ from src.astro_engine.core.exceptions import (
 from src.astro_engine.core.julian import datetime_utc_to_jd_ut
 from src.astro_engine.core.types import (
     Ayanamsa,
+    EquatorialPosition,
     GeoLocation,
     HouseCuspsResult,
     HouseSystem,
@@ -35,6 +37,8 @@ from src.astro_engine.core.types import (
     NodeType,
     PlanetBody,
     PlanetPosition,
+    RiseSetEvent,
+    SunriseConvention,
     normalize_degrees,
 )
 
@@ -292,3 +296,112 @@ class EphemerisEngine:
             vertex=normalize_degrees(float(ascmc_raw[3])),
             equatorial_ascendant=normalize_degrees(float(ascmc_raw[4])),
         )
+
+    def calculate_equatorial_position(
+        self,
+        jd_ut: float,
+        body: PlanetBody,
+        *,
+        node_type: NodeType,
+    ) -> EquatorialPosition:
+        """Compute exact geocentric equatorial coordinates (RA, Declination) via .se1 files."""
+        self.validate_jd_range(jd_ut)
+
+        if body == PlanetBody.KETU:
+            rahu = self.calculate_equatorial_position(jd_ut, PlanetBody.RAHU, node_type=node_type)
+            return EquatorialPosition(
+                body=PlanetBody.KETU,
+                right_ascension_deg=normalize_degrees(rahu.right_ascension_deg + 180.0),
+                declination_deg=-rahu.declination_deg,
+                distance_au=rahu.distance_au,
+            )
+
+        if body == PlanetBody.RAHU:
+            swe_body = swe.TRUE_NODE if node_type == NodeType.TRUE else swe.MEAN_NODE
+        else:
+            swe_body = _PLANET_BODY_MAP[body]
+
+        flags = swe.FLG_SWIEPH | swe.FLG_EQUATORIAL | swe.FLG_SPEED
+
+        with _SWISSEPH_LOCK:
+            self._prepare_locked(None)
+            try:
+                xx, retflags = swe.calc_ut(jd_ut, swe_body, flags)
+            except swe.Error as exc:
+                swe.close()
+                raise EphemerisCalculationError(
+                    f"Swiss Ephemeris equatorial calc_ut failed for {body.value}: {exc}"
+                ) from exc
+            self._assert_swieph_flags(retflags, require_sidereal=False)
+
+        return EquatorialPosition(
+            body=body,
+            right_ascension_deg=normalize_degrees(float(xx[0])),
+            declination_deg=float(xx[1]),
+            distance_au=float(xx[2]),
+        )
+
+    def calculate_rise_trans_ut(
+        self,
+        start_jd_ut: float,
+        body: PlanetBody,
+        location: GeoLocation,
+        *,
+        event: RiseSetEvent,
+        sunrise_convention: SunriseConvention,
+        atpress_hpa: float = 1013.25,
+        attemp_c: float = 15.0,
+    ) -> float:
+        """Compute next rising or setting Julian Day (UT) after ``start_jd_ut``."""
+        self.validate_jd_range(start_jd_ut)
+        if body in (PlanetBody.RAHU, PlanetBody.KETU):
+            raise InvalidAstroConfigError(f"Rise/set transit not applicable for {body.value}")
+
+        swe_body = _PLANET_BODY_MAP[body]
+        rsmi = swe.CALC_RISE if event == RiseSetEvent.RISE else swe.CALC_SET
+
+        if sunrise_convention == SunriseConvention.HINDU_GEOMETRIC:
+            rsmi |= swe.BIT_HINDU_RISING
+            pressure, temp = 0.0, 0.0
+        elif sunrise_convention == SunriseConvention.CENTER_NO_REFRACTION:
+            rsmi |= swe.BIT_DISC_CENTER | swe.BIT_NO_REFRACTION
+            pressure, temp = 0.0, 0.0
+        elif sunrise_convention == SunriseConvention.CENTER_WITH_REFRACTION:
+            rsmi |= swe.BIT_DISC_CENTER
+            pressure, temp = atpress_hpa, attemp_c
+        else:
+            pressure, temp = atpress_hpa, attemp_c
+
+        geopos = (location.longitude, location.latitude, location.elevation_m)
+
+        with _SWISSEPH_LOCK:
+            self._prepare_locked(None)
+            try:
+                res, tret = swe.rise_trans(
+                    start_jd_ut,
+                    swe_body,
+                    rsmi,
+                    geopos,
+                    pressure,
+                    temp,
+                    swe.FLG_SWIEPH,
+                )
+            except swe.Error as exc:
+                swe.close()
+                raise EphemerisCalculationError(
+                    f"Swiss Ephemeris rise_trans failed ({event.value}): {exc}"
+                ) from exc
+
+        if res == -2:
+            raise CircumpolarSunError(
+                f"{body.value.title()} is circumpolar (never {event.value}s) at "
+                f"lat={location.latitude}, lon={location.longitude}, JD={start_jd_ut:.4f}"
+            )
+        if res < 0:
+            raise EphemerisCalculationError(
+                f"Swiss Ephemeris rise_trans returned error status {res}"
+            )
+
+        event_jd = float(tret[0])
+        self.validate_jd_range(event_jd)
+        return event_jd

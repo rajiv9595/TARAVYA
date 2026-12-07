@@ -26,6 +26,10 @@ class EphemerisCalculationError(AstroEngineError):
     """Raised when Swiss Ephemeris raises an internal calculation failure."""
 
 
+class CircumpolarSunError(AstroEngineError):
+    """Raised when sunrise or sunset does not occur (circumpolar latitude/season)."""
+
+
 class TimezoneResolutionError(AstroEngineError):
     """Raised when coordinates or an IANA timezone name cannot be resolved."""
 

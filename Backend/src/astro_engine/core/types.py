@@ -78,6 +78,22 @@ class NodeType(StrEnum):
     TRUE = "true"
 
 
+class SunriseConvention(StrEnum):
+    """Explicit sunrise/sunset solar limb and atmospheric refraction convention."""
+
+    HINDU_GEOMETRIC = "hindu_geometric"
+    CENTER_NO_REFRACTION = "center_no_refraction"
+    CENTER_WITH_REFRACTION = "center_with_refraction"
+    APPARENT_UPPER_LIMB = "apparent_upper_limb"
+
+
+class RiseSetEvent(StrEnum):
+    """Horizon transit event type."""
+
+    RISE = "rise"
+    SET = "set"
+
+
 class PlanetBody(StrEnum):
     """Celestial bodies supported by the core calculation wrapper."""
 
@@ -150,6 +166,16 @@ class PlanetPosition:
     speed_distance: float
     is_retrograde: bool
     ayanamsa: Ayanamsa
+
+
+@dataclass(frozen=True, slots=True)
+class EquatorialPosition:
+    """Geocentric equatorial coordinates (Right Ascension and Declination)."""
+
+    body: PlanetBody
+    right_ascension_deg: float
+    declination_deg: float
+    distance_au: float
 
 
 @dataclass(frozen=True, slots=True)

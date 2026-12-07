@@ -38,7 +38,7 @@ def test_assert_within_arcsec_raises_on_drift() -> None:
 
 @pytest.mark.golden
 def test_golden_schema_rejects_invalid_and_incomplete_fixtures() -> None:
-    """Fixture schema rejects unknown fields and out-of-range longitudes."""
+    """Fixture schema rejects unknown fields, bad SAV sums, and out-of-range longitudes."""
     with pytest.raises(ValidationError):
         GoldenChartFixture.model_validate(
             {
@@ -59,6 +59,33 @@ def test_golden_schema_rejects_invalid_and_incomplete_fixtures() -> None:
                 },
                 "expected": {
                     "planets_deg": {"sun": 400.0},
+                },
+            }
+        )
+
+    with pytest.raises(ValidationError, match="337"):
+        GoldenChartFixture.model_validate(
+            {
+                "schema_version": "1.0",
+                "fixture_id": "invalid_sav",
+                "description": "Invalid SAV total check",
+                "source_reference": "JH",
+                "birth": {
+                    "local_date": "2000-01-01",
+                    "local_time": "12:00:00",
+                    "latitude": 28.6,
+                    "longitude": 77.2,
+                },
+                "config": {
+                    "ayanamsa": "lahiri",
+                    "house_system": "whole_sign",
+                    "node_type": "mean",
+                },
+                "expected": {
+                    "planets_deg": {"sun": 255.0},
+                    "vedic": {
+                        "sav_by_sign": [28] * 12,
+                    },
                 },
             }
         )
