@@ -1,0 +1,153 @@
+{
+  "schema_version": "1.0",
+  "status": "verified",
+  "fixture_id": "chart_01_anaparthy_vedic",
+  "description": "Anaparthy Chart 1 — Verified JHora Vedic & Jaimini reference (Taurus Lagna, Pisces Navamsa, Shukla Dwadashi, SAV 337)",
+  "source_reference": "Jagannatha Hora cross-verified (Traditional Lahiri, Mean Nodes, Hindu Geometric Sunrise, 365.2425d Vimshottari)",
+  "birth": {
+    "local_date": "2005-08-17",
+    "local_time": "00:02:00",
+    "latitude": 16.9341,
+    "longitude": 81.9552,
+    "elevation_m": 0.0,
+    "iana_timezone": "Asia/Kolkata",
+    "dst_ambiguity_policy": "raise"
+  },
+  "config": {
+    "ayanamsa": "lahiri",
+    "house_system": "whole_sign",
+    "node_type": "mean",
+    "vedic_rules": {
+      "sunrise_convention": "hindu_geometric",
+      "bhava_system": "sripati",
+      "hora_rule": "parashari",
+      "dasha_year_length": "gregorian_365_2425",
+      "cheshta_bala_method": "bphs_seegrochha",
+      "abda_masa_rule": "solar_sankranti",
+      "node_dignity_rule": "taurus_scorpio_exaltation",
+      "shodhana_rule": "bphs_strict"
+    },
+    "jaimini_rules": {
+      "karaka_scheme": "seven_karaka",
+      "chara_dasha_rule": "kn_rao",
+      "arudha_dual_lord_rule": "jaimini_sutra_stronger",
+      "arudha_exception_rule": "tenth_from_base",
+      "dasha_year_length": "gregorian_365_2425"
+    }
+  },
+  "tolerances": {
+    "planet_longitude_arcsec": 1.0,
+    "house_cusp_arcsec": 1.0,
+    "ayanamsa_arcsec": 0.5,
+    "jd_ut_tolerance_days": 1e-07,
+    "sunrise_tolerance_seconds": 10.0,
+    "dasha_balance_tolerance_years": 0.001,
+    "shadbala_virupa_tolerance": 1.0
+  },
+  "expected": {
+    "utc_datetime": "2005-08-16T18:32:00+00:00",
+    "jd_ut": 2453599.2722222223,
+    "ayanamsa_deg": 23.934677589334534,
+    "ascendant_deg": 39.956194960952054,
+    "midheaven_deg": 298.92303257469507,
+    "planets_deg": {
+      "sun": 120.04284170909726,
+      "moon": 257.863870755489,
+      "mars": 16.594116346083474,
+      "mercury": 104.84054266693879,
+      "jupiter": 171.84367820579968,
+      "venus": 155.64273526748372,
+      "saturn": 100.06347940288885,
+      "rahu": 352.32741227614775,
+      "ketu": 172.3274122761477
+    },
+    "retrograde_planets": [
+      "rahu",
+      "ketu"
+    ],
+    "vedic": {
+      "varga_signs": {
+        "D1": {
+          "lagna": 2,
+          "sun": 5,
+          "moon": 9,
+          "mars": 1,
+          "mercury": 4,
+          "jupiter": 6,
+          "venus": 6,
+          "saturn": 4,
+          "rahu": 12,
+          "ketu": 6
+        },
+        "D9": {
+          "lagna": 12,
+          "sun": 1,
+          "moon": 6,
+          "mars": 5,
+          "mercury": 8,
+          "jupiter": 4,
+          "venus": 11,
+          "saturn": 7,
+          "rahu": 10,
+          "ketu": 4
+        },
+        "D10": {
+          "lagna": 1,
+          "sun": 5,
+          "moon": 2,
+          "mars": 6,
+          "mercury": 4,
+          "jupiter": 9,
+          "venus": 3,
+          "saturn": 3,
+          "rahu": 3,
+          "ketu": 9
+        },
+        "D60": {
+          "lagna": 9,
+          "sun": 5,
+          "moon": 8,
+          "mars": 10,
+          "mercury": 9,
+          "jupiter": 1,
+          "venus": 5,
+          "saturn": 12,
+          "rahu": 8,
+          "ketu": 2
+        }
+      },
+      "panchang": {
+        "sunrise_utc": "2005-08-16T00:19:23.718653+00:00",
+        "sunset_utc": "2005-08-16T12:53:18.386273+00:00",
+        "vara": "mangalavara",
+        "tithi_number": 12,
+        "paksha": "shukla",
+        "nakshatra_number": 20,
+        "yoga_number": 2,
+        "karana_name": "Bava"
+      },
+      "vimshottari_birth_lord": "venus",
+      "vimshottari_balance_years": 13.204193866766474,
+      "sav_by_sign": [
+        26,
+        39,
+        26,
+        32,
+        23,
+        24,
+        30,
+        23,
+        24,
+        25,
+        36,
+        29
+      ]
+    },
+    "jaimini": {
+      "atmakaraka": "jupiter",
+      "karakamsha_rashi": 4,
+      "arudha_lagna_rashi": 10,
+      "upapada_lagna_rashi": 10
+    }
+  }
+}

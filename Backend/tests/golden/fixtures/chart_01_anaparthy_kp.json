@@ -1,0 +1,100 @@
+{
+  "schema_version": "1.0",
+  "status": "verified",
+  "fixture_id": "chart_01_anaparthy_kp",
+  "description": "Anaparthy Chart 1 — Verified JHora KP Placidus reference (Cusp 1 Taurus 10°03'11\", intercepted Leo across Cusps 3-4)",
+  "source_reference": "Jagannatha Hora cross-verified (KP Original Ayanamsa, Placidus Cusps, Mean Nodes)",
+  "birth": {
+    "local_date": "2005-08-17",
+    "local_time": "00:02:00",
+    "latitude": 16.9341,
+    "longitude": 81.9552,
+    "elevation_m": 0.0,
+    "iana_timezone": "Asia/Kolkata",
+    "dst_ambiguity_policy": "raise"
+  },
+  "config": {
+    "ayanamsa": "krishnamurti",
+    "house_system": "placidus",
+    "node_type": "mean",
+    "kp_rules": {
+      "ayanamsa": "krishnamurti",
+      "node_type": "mean",
+      "node_agent_rule": "all_four_levels",
+      "sunrise_convention": "hindu_geometric"
+    }
+  },
+  "tolerances": {
+    "planet_longitude_arcsec": 1.0,
+    "house_cusp_arcsec": 1.0,
+    "ayanamsa_arcsec": 0.5,
+    "jd_ut_tolerance_days": 1e-07,
+    "sunrise_tolerance_seconds": 10.0,
+    "dasha_balance_tolerance_years": 0.001,
+    "shadbala_virupa_tolerance": 1.0
+  },
+  "expected": {
+    "utc_datetime": "2005-08-16T18:32:00+00:00",
+    "jd_ut": 2453599.2722222223,
+    "ayanamsa_deg": 23.83782528260152,
+    "ascendant_deg": 40.053047267685066,
+    "midheaven_deg": 299.0198848814281,
+    "house_cusps_deg": [
+      40.053047267685066,
+      66.40097598968163,
+      91.63990765201856,
+      119.01988488142806,
+      150.6958466009426,
+      185.76978072701516,
+      220.05304726768506,
+      246.4009759896816,
+      271.63990765201856,
+      299.0198848814281,
+      330.6958466009426,
+      5.769780727015156
+    ],
+    "planets_deg": {
+      "sun": 120.13969401583027,
+      "moon": 257.96072306222203,
+      "mars": 16.690968652816483,
+      "mercury": 104.9373949736718,
+      "jupiter": 171.9405305125327,
+      "venus": 155.73958757421673,
+      "saturn": 100.16033170962186,
+      "rahu": 352.42426458288077,
+      "ketu": 172.42426458288082
+    },
+    "retrograde_planets": [
+      "rahu",
+      "ketu"
+    ],
+    "kp": {
+      "cusp_sub_lords": {
+        "1": "moon",
+        "2": "moon",
+        "3": "rahu",
+        "4": "saturn",
+        "5": "rahu",
+        "6": "moon",
+        "7": "venus",
+        "8": "rahu",
+        "9": "jupiter",
+        "10": "saturn",
+        "11": "mars",
+        "12": "rahu"
+      },
+      "planet_sub_lords": {
+        "sun": "ketu",
+        "moon": "mars",
+        "mars": "moon",
+        "mercury": "jupiter",
+        "jupiter": "venus",
+        "venus": "mercury",
+        "saturn": "venus",
+        "rahu": "moon",
+        "ketu": "venus"
+      },
+      "ruling_day_lord": "mars"
+    }
+  }
+}
