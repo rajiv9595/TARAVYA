@@ -59,7 +59,7 @@ class VedicChartRequest(BaseModel):
     node_dignity_rule: NodeDignityRule = NodeDignityRule.TAURUS_SCORPIO_EXALTATION
     combustion_rule: CombustionRule = CombustionRule.PARASHARI_SURYA_SIDDHANTA
     shodhana_rule: ShodhanaRule = ShodhanaRule.BPHS_STRICT
-    vimshottari_max_level: int = Field(default=4, ge=1, le=4)
+    vimshottari_max_level: int = Field(default=2, ge=1, le=4)
     include_house_2_manglik: bool = True
     manglik_from_moon: bool = True
     manglik_from_venus: bool = True

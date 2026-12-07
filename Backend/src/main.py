@@ -60,3 +60,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(health_router)
     app.include_router(v1_router)
     return app
+
+
+def __getattr__(name: str) -> FastAPI:
+    """Lazily expose ``src.main:app`` for ``uvicorn src.main:app`` without import-time env coupling."""
+    if name == "app":
+        return create_app()
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

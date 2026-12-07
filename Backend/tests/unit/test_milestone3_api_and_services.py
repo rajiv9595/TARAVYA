@@ -26,7 +26,7 @@ from src.api.exception_handlers import (
     handle_taravya_error,
     handle_unexpected_error,
 )
-from src.api.schemas.charts import PanchangRequest
+from src.api.schemas.charts import PanchangRequest, VedicChartRequest
 from src.api.schemas.profiles import ProfileCreateRequest
 from src.astro_engine.core.ephemeris import EphemerisEngine
 from src.astro_engine.core.exceptions import (
@@ -125,6 +125,12 @@ def test_request_schema_validations() -> None:
             latitude=28.6,
             longitude=77.2,
         )
+
+    # VedicChartRequest default & explicit vimshottari_max_level
+    pid = uuid.uuid4()
+    assert VedicChartRequest(profile_id=pid).vimshottari_max_level == 2
+    assert VedicChartRequest(profile_id=pid, vimshottari_max_level=3).vimshottari_max_level == 3
+    assert VedicChartRequest(profile_id=pid, vimshottari_max_level=4).vimshottari_max_level == 4
 
 
 @pytest.mark.unit
@@ -296,6 +302,25 @@ async def test_api_dst_422_and_idempotency_replay_and_409_unit(ephe_dir: Path) -
         )
         assert r3.status_code == 409
         assert r3.json()["error"]["code"] == "IDEMPOTENCY_KEY_PAYLOAD_MISMATCH"
+
+        # 3. Pydantic validator ValueError (timezone-aware birth_time) -> 422 with correlation_id
+        val_resp = await client.post(
+            "/api/v1/profiles",
+            headers={"X-Request-ID": "req-val-422"},
+            json={
+                **base_payload,
+                "birth_time": "10:28:10.589Z",
+            },
+        )
+        assert val_resp.status_code == 422
+        assert val_resp.headers["X-Request-ID"] == "req-val-422"
+        val_body = val_resp.json()
+        assert val_body["error"]["code"] == "REQUEST_VALIDATION_ERROR"
+        assert val_body["error"]["correlation_id"] == "req-val-422"
+        errors = val_body["error"]["details"]["errors"]
+        assert len(errors) == 1
+        assert errors[0]["loc"] == ["body", "birth_time"]
+        assert "timezone-naive" in str(errors[0]["ctx"]["error"])
 
 
 @pytest.mark.unit

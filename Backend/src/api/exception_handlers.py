@@ -6,6 +6,7 @@ import logging
 from typing import Any
 
 from fastapi import FastAPI, status
+from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -171,12 +172,13 @@ async def handle_taravya_error(_request: Request, exc: Exception) -> JSONRespons
 
 async def handle_validation_error(_request: Request, exc: Exception) -> JSONResponse:
     """Normalize FastAPI request validation errors into ``ErrorEnvelope``."""
-    validation_errors = exc.errors() if isinstance(exc, RequestValidationError) else []
+    raw_errors = list(exc.errors()) if isinstance(exc, RequestValidationError) else []
+    sanitized_errors = jsonable_encoder(raw_errors, custom_encoder={BaseException: str})
     return _error_response(
         status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
         code="REQUEST_VALIDATION_ERROR",
         message="Request validation failed.",
-        details={"errors": list(validation_errors)},
+        details={"errors": sanitized_errors},
     )
 
 
