@@ -1,0 +1,72 @@
+"""Tests for the Golden Test harness, arc-second math, schema, and fixture runner."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+from pydantic import ValidationError
+from src.astro_engine.core.ephemeris import EphemerisEngine
+
+from tests.golden.harness import (
+    angular_distance_arcsec,
+    assert_within_arcsec,
+    load_golden_fixtures,
+    verify_golden_fixture,
+)
+from tests.golden.schema import GoldenChartFixture
+
+FIXTURES_DIR = Path(__file__).resolve().parent / "fixtures"
+
+
+@pytest.mark.golden
+def test_circular_angular_distance_handles_0_360_wraparound() -> None:
+    """359 deg 59' 59\" vs 0 deg 00' 01\" must measure exactly 2.0 arc-seconds."""
+    a = 359.0 + 59.0 / 60.0 + 59.0 / 3600.0
+    b = 1.0 / 3600.0
+    assert angular_distance_arcsec(a, b) == pytest.approx(2.0, abs=1e-6)
+    assert angular_distance_arcsec(b, a) == pytest.approx(2.0, abs=1e-6)
+
+
+@pytest.mark.golden
+def test_assert_within_arcsec_raises_on_drift() -> None:
+    """Tolerance violation must raise AssertionError with clear arc-second diff."""
+    assert_within_arcsec(120.0, 120.0 + 0.5 / 3600.0, max_arcsec=1.0, label="sun")
+    with pytest.raises(AssertionError, match="exceeds tolerance"):
+        assert_within_arcsec(120.0, 120.0 + 2.0 / 3600.0, max_arcsec=1.0, label="sun")
+
+
+@pytest.mark.golden
+def test_golden_schema_rejects_invalid_and_incomplete_fixtures() -> None:
+    """Fixture schema rejects unknown fields and out-of-range longitudes."""
+    with pytest.raises(ValidationError):
+        GoldenChartFixture.model_validate(
+            {
+                "schema_version": "1.0",
+                "fixture_id": "invalid_demo",
+                "description": "Missing source reference and invalid lon",
+                "source_reference": "JH",
+                "birth": {
+                    "local_date": "2000-01-01",
+                    "local_time": "12:00:00",
+                    "latitude": 28.6,
+                    "longitude": 77.2,
+                },
+                "config": {
+                    "ayanamsa": "lahiri",
+                    "house_system": "whole_sign",
+                    "node_type": "mean",
+                },
+                "expected": {
+                    "planets_deg": {"sun": 400.0},
+                },
+            }
+        )
+
+
+@pytest.mark.golden
+def test_golden_fixtures_directory(ephemeris_engine: EphemerisEngine) -> None:
+    """Validate and verify all user-supplied verified fixtures in tests/golden/fixtures/."""
+    fixtures = load_golden_fixtures(FIXTURES_DIR)
+    for fixture in fixtures:
+        verify_golden_fixture(fixture, ephemeris_engine)

@@ -1,0 +1,294 @@
+"""Thread-safe, zero-fallback Swiss Ephemeris wrapper.
+
+Enforces:
+1. Required V1 ``.se1`` files (``sepl_18.se1``, ``semo_18.se1``, ``seas_18.se1``) exist.
+2. Input Julian Day lies inside the verified 1800-2399 AD ephemeris range.
+3. All C-level global state mutations (``swe_set_ephe_path``, ``swe_set_sid_mode``)
+   run inside a process-wide re-entrant lock.
+4. Post-calculation flags strictly contain ``FLG_SWIEPH`` and NEVER ``FLG_MOSEPH``.
+"""
+
+from __future__ import annotations
+
+import math
+import threading
+from datetime import datetime
+from pathlib import Path
+from typing import Final
+
+import swisseph as swe
+
+from src.astro_engine.core.exceptions import (
+    EphemerisCalculationError,
+    EphemerisFallbackError,
+    EphemerisFileError,
+    EphemerisRangeError,
+    InvalidAstroConfigError,
+)
+from src.astro_engine.core.julian import datetime_utc_to_jd_ut
+from src.astro_engine.core.types import (
+    Ayanamsa,
+    GeoLocation,
+    HouseCuspsResult,
+    HouseSystem,
+    JulianDayInfo,
+    NodeType,
+    PlanetBody,
+    PlanetPosition,
+    normalize_degrees,
+)
+
+REQUIRED_EPHE_FILES: Final[tuple[str, ...]] = (
+    "sepl_18.se1",
+    "semo_18.se1",
+    "seas_18.se1",
+)
+
+# Verified overlap of sepl_18.se1, semo_18.se1, and seas_18.se1 with FLG_SWIEPH:
+# 1800-01-01 12:00:00 UTC (JD 2378497.0) through 2399-12-31 12:00:00 UTC (JD 2597641.0).
+V1_MIN_JD_UT: Final[float] = 2378497.0
+V1_MAX_JD_UT: Final[float] = 2597641.0
+
+_SWISSEPH_LOCK = threading.RLock()
+
+AYANAMSA_SIDM_MAP: Final[dict[Ayanamsa, int]] = {
+    Ayanamsa.LAHIRI: swe.SIDM_LAHIRI,
+    Ayanamsa.LAHIRI_ICRC: swe.SIDM_LAHIRI_ICRC,
+    Ayanamsa.LAHIRI_1940: swe.SIDM_LAHIRI_1940,
+    Ayanamsa.LAHIRI_VP285: swe.SIDM_LAHIRI_VP285,
+    Ayanamsa.KRISHNAMURTI: swe.SIDM_KRISHNAMURTI,
+    Ayanamsa.KRISHNAMURTI_VP291: swe.SIDM_KRISHNAMURTI_VP291,
+    Ayanamsa.RAMAN: swe.SIDM_RAMAN,
+    Ayanamsa.FAGAN_BRADLEY: swe.SIDM_FAGAN_BRADLEY,
+    Ayanamsa.YUKTESHWAR: swe.SIDM_YUKTESHWAR,
+    Ayanamsa.TRUE_CITRA: swe.SIDM_TRUE_CITRA,
+    Ayanamsa.TRUE_REVATI: swe.SIDM_TRUE_REVATI,
+}
+
+_PLANET_BODY_MAP: Final[dict[PlanetBody, int]] = {
+    PlanetBody.SUN: swe.SUN,
+    PlanetBody.MOON: swe.MOON,
+    PlanetBody.MARS: swe.MARS,
+    PlanetBody.MERCURY: swe.MERCURY,
+    PlanetBody.JUPITER: swe.JUPITER,
+    PlanetBody.VENUS: swe.VENUS,
+    PlanetBody.SATURN: swe.SATURN,
+    PlanetBody.URANUS: swe.URANUS,
+    PlanetBody.NEPTUNE: swe.NEPTUNE,
+    PlanetBody.PLUTO: swe.PLUTO,
+    PlanetBody.CHIRON: swe.CHIRON,
+}
+
+
+def get_swisseph_sidm(ayanamsa: Ayanamsa) -> int:
+    """Return the Swiss Ephemeris ``SIDM_*`` constant for a sidereal ayanamsa."""
+    if not ayanamsa.is_sidereal:
+        raise InvalidAstroConfigError("Tropical zodiac does not map to a Swiss Ephemeris SIDM.")
+    sidm = AYANAMSA_SIDM_MAP.get(ayanamsa)
+    if sidm is None:
+        raise InvalidAstroConfigError(f"Unsupported ayanamsa mode: {ayanamsa!r}")
+    return sidm
+
+
+class EphemerisEngine:
+    """Stateless, thread-safe Swiss Ephemeris wrapper bound to a verified ``ephe_dir``."""
+
+    def __init__(self, ephe_dir: Path | str) -> None:
+        self._ephe_dir = Path(ephe_dir).resolve()
+        self.verify_ephemeris_files()
+
+    @property
+    def ephe_dir(self) -> Path:
+        """Resolved directory containing verified ``.se1`` files."""
+        return self._ephe_dir
+
+    def verify_ephemeris_files(self) -> Path:
+        """Verify that ``ephe_dir`` exists and contains non-empty V1 ``.se1`` files."""
+        if not self._ephe_dir.is_dir():
+            raise EphemerisFileError(f"Swiss Ephemeris directory does not exist: {self._ephe_dir}")
+        missing: list[str] = []
+        empty: list[str] = []
+        for filename in REQUIRED_EPHE_FILES:
+            candidate = self._ephe_dir / filename
+            if not candidate.is_file():
+                missing.append(filename)
+            elif candidate.stat().st_size == 0:
+                empty.append(filename)
+
+        if missing or empty:
+            details: list[str] = []
+            if missing:
+                details.append(f"missing={missing}")
+            if empty:
+                details.append(f"empty={empty}")
+            raise EphemerisFileError(
+                f"Swiss Ephemeris verification failed in {self._ephe_dir} ({', '.join(details)}). "
+                "Moshier fallback is disabled."
+            )
+        return self._ephe_dir
+
+    @staticmethod
+    def validate_jd_range(jd_ut: float) -> None:
+        """Ensure ``jd_ut`` falls strictly within the V1 1800-2399 AD ephemeris span."""
+        if not math.isfinite(jd_ut):
+            raise EphemerisRangeError(f"Julian Day must be finite, got {jd_ut!r}")
+        if not (V1_MIN_JD_UT <= jd_ut <= V1_MAX_JD_UT):
+            raise EphemerisRangeError(
+                f"Julian Day {jd_ut:.6f} is outside V1 Swiss Ephemeris range "
+                f"[{V1_MIN_JD_UT:.1f}, {V1_MAX_JD_UT:.1f}] (1800-2399 AD)."
+            )
+
+    def _prepare_locked(self, ayanamsa: Ayanamsa | None = None) -> None:
+        """Verify files and configure global Swiss Ephemeris C state under lock."""
+        self.verify_ephemeris_files()
+        swe.set_ephe_path(str(self._ephe_dir))
+        if ayanamsa is not None and ayanamsa.is_sidereal:
+            swe.set_sid_mode(get_swisseph_sidm(ayanamsa), 0.0, 0.0)
+
+    @staticmethod
+    def _assert_swieph_flags(retflags: int, *, require_sidereal: bool) -> None:
+        """Reject any Moshier fallback or missing Swiss Ephemeris calculation flag."""
+        if (retflags & swe.FLG_MOSEPH) != 0 or (retflags & swe.FLG_SWIEPH) == 0:
+            swe.close()
+            raise EphemerisFallbackError(
+                f"Swiss Ephemeris degraded to non-.se1 calculation (retflags={retflags}); "
+                "silent Moshier fallback is prohibited."
+            )
+        if require_sidereal and (retflags & swe.FLG_SIDEREAL) == 0:
+            swe.close()
+            raise EphemerisCalculationError(
+                f"Expected FLG_SIDEREAL in calculation flags, got retflags={retflags}."
+            )
+
+    def compute_julian_day_info(self, utc_dt: datetime) -> JulianDayInfo:
+        """Compute ``JulianDayInfo`` (UT, TT, and Delta-T) for a UTC datetime."""
+        jd_ut = datetime_utc_to_jd_ut(utc_dt)
+        self.validate_jd_range(jd_ut)
+        with _SWISSEPH_LOCK:
+            self._prepare_locked(None)
+            try:
+                delta_t = float(swe.deltat_ex(jd_ut, swe.FLG_SWIEPH))
+            except swe.Error as exc:
+                swe.close()
+                raise EphemerisCalculationError(f"Delta-T calculation failed: {exc}") from exc
+        return JulianDayInfo(jd_ut=jd_ut, jd_tt=jd_ut + delta_t, delta_t_days=delta_t)
+
+    def calculate_planet_position(
+        self,
+        jd_ut: float,
+        body: PlanetBody,
+        *,
+        ayanamsa: Ayanamsa,
+        node_type: NodeType,
+    ) -> PlanetPosition:
+        """Compute exact ecliptic position and speed for ``body`` without fallback."""
+        self.validate_jd_range(jd_ut)
+
+        if body == PlanetBody.KETU:
+            rahu = self.calculate_planet_position(
+                jd_ut,
+                PlanetBody.RAHU,
+                ayanamsa=ayanamsa,
+                node_type=node_type,
+            )
+            return PlanetPosition(
+                body=PlanetBody.KETU,
+                longitude=normalize_degrees(rahu.longitude + 180.0),
+                latitude=-rahu.latitude,
+                distance_au=rahu.distance_au,
+                speed_longitude=rahu.speed_longitude,
+                speed_latitude=-rahu.speed_latitude,
+                speed_distance=rahu.speed_distance,
+                is_retrograde=rahu.is_retrograde,
+                ayanamsa=ayanamsa,
+            )
+
+        if body == PlanetBody.RAHU:
+            swe_body = swe.TRUE_NODE if node_type == NodeType.TRUE else swe.MEAN_NODE
+        else:
+            swe_body = _PLANET_BODY_MAP[body]
+
+        flags = swe.FLG_SWIEPH | swe.FLG_SPEED | (swe.FLG_SIDEREAL if ayanamsa.is_sidereal else 0)
+
+        with _SWISSEPH_LOCK:
+            self._prepare_locked(ayanamsa)
+            try:
+                xx, retflags = swe.calc_ut(jd_ut, swe_body, flags)
+            except swe.Error as exc:
+                swe.close()
+                raise EphemerisCalculationError(
+                    f"Swiss Ephemeris calc_ut failed for {body.value} at JD {jd_ut}: {exc}"
+                ) from exc
+            self._assert_swieph_flags(retflags, require_sidereal=ayanamsa.is_sidereal)
+
+        lon, lat, dist_au, speed_lon, speed_lat, speed_dist = (float(v) for v in xx)
+        return PlanetPosition(
+            body=body,
+            longitude=normalize_degrees(lon),
+            latitude=lat,
+            distance_au=dist_au,
+            speed_longitude=speed_lon,
+            speed_latitude=speed_lat,
+            speed_distance=speed_dist,
+            is_retrograde=speed_lon < 0.0,
+            ayanamsa=ayanamsa,
+        )
+
+    def calculate_ayanamsa_ut(self, jd_ut: float, ayanamsa: Ayanamsa) -> float:
+        """Calculate the sidereal ayanamsa offset in degrees at ``jd_ut``."""
+        if not ayanamsa.is_sidereal:
+            raise InvalidAstroConfigError("Cannot compute ayanamsa offset for Tropical zodiac.")
+        self.validate_jd_range(jd_ut)
+
+        with _SWISSEPH_LOCK:
+            self._prepare_locked(ayanamsa)
+            try:
+                retflags, aya_deg = swe.get_ayanamsa_ex_ut(jd_ut, swe.FLG_SWIEPH)
+            except swe.Error as exc:
+                swe.close()
+                raise EphemerisCalculationError(
+                    f"Swiss Ephemeris get_ayanamsa_ex_ut failed at JD {jd_ut}: {exc}"
+                ) from exc
+            self._assert_swieph_flags(retflags, require_sidereal=False)
+
+        return normalize_degrees(float(aya_deg))
+
+    def calculate_houses_ut(
+        self,
+        jd_ut: float,
+        location: GeoLocation,
+        *,
+        house_system: HouseSystem,
+        ayanamsa: Ayanamsa,
+    ) -> HouseCuspsResult:
+        """Calculate house cusps and cardinal angles at ``jd_ut`` and ``location``."""
+        self.validate_jd_range(jd_ut)
+        flags = swe.FLG_SWIEPH | (swe.FLG_SIDEREAL if ayanamsa.is_sidereal else 0)
+
+        with _SWISSEPH_LOCK:
+            self._prepare_locked(ayanamsa)
+            try:
+                cusps_raw, ascmc_raw = swe.houses_ex(
+                    jd_ut,
+                    location.latitude,
+                    location.longitude,
+                    house_system.swe_code,
+                    flags,
+                )
+            except swe.Error as exc:
+                swe.close()
+                raise EphemerisCalculationError(
+                    f"Swiss Ephemeris houses_ex failed ({house_system.value}) at JD {jd_ut}: {exc}"
+                ) from exc
+
+        cusps = tuple(normalize_degrees(float(c)) for c in cusps_raw)
+        return HouseCuspsResult(
+            house_system=house_system,
+            ayanamsa=ayanamsa,
+            cusps=cusps,
+            ascendant=normalize_degrees(float(ascmc_raw[0])),
+            midheaven=normalize_degrees(float(ascmc_raw[1])),
+            armc=normalize_degrees(float(ascmc_raw[2])),
+            vertex=normalize_degrees(float(ascmc_raw[3])),
+            equatorial_ascendant=normalize_degrees(float(ascmc_raw[4])),
+        )

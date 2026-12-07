@@ -1,0 +1,61 @@
+"""Typed runtime configuration loaded strictly from environment variables / .env."""
+
+from __future__ import annotations
+
+from functools import lru_cache
+from pathlib import Path
+from typing import Literal
+
+from pydantic import Field, field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    """Validated TARAVYA backend runtime settings (no hardcoded secrets)."""
+
+    model_config = SettingsConfigDict(
+        env_prefix="TARAVYA_",
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    env: Literal["development", "test", "staging", "production"] = "development"
+    log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
+    log_json: bool = True
+
+    database_url: str = Field(min_length=1)
+    db_pool_size: int = Field(default=10, ge=1, le=100)
+    db_max_overflow: int = Field(default=20, ge=0, le=200)
+    db_pool_timeout_seconds: float = Field(default=10.0, gt=0.0, le=60.0)
+    db_pool_recycle_seconds: int = Field(default=1800, ge=60, le=86400)
+    db_statement_timeout_ms: int = Field(default=5000, ge=50, le=120000)
+    db_echo: bool = False
+
+    redis_url: str = Field(min_length=1)
+    redis_socket_timeout_seconds: float = Field(default=3.0, gt=0.0, le=30.0)
+    redis_connect_timeout_seconds: float = Field(default=3.0, gt=0.0, le=30.0)
+
+    ephe_dir: Path = Field(default=Path("./ephe"))
+
+    @field_validator("database_url")
+    @classmethod
+    def _validate_database_url(cls, value: str) -> str:
+        if not value.startswith("postgresql+asyncpg://"):
+            raise ValueError(
+                "TARAVYA_DATABASE_URL must use the asyncpg driver ('postgresql+asyncpg://...')"
+            )
+        return value
+
+    @field_validator("redis_url")
+    @classmethod
+    def _validate_redis_url(cls, value: str) -> str:
+        if not value.startswith(("redis://", "rediss://")):
+            raise ValueError("TARAVYA_REDIS_URL must begin with 'redis://' or 'rediss://'")
+        return value
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    """Return cached runtime settings instance."""
+    return Settings()

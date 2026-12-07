@@ -1,0 +1,83 @@
+name: Backend CI (Milestone 1+)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  quality-and-tests:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: Backend
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: taravya
+          POSTGRES_PASSWORD: taravya_test_password
+          POSTGRES_DB: taravya_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U taravya -d taravya_test"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd="redis-cli ping"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+
+    env:
+      TARAVYA_ENV: test
+      TARAVYA_DATABASE_URL: postgresql+asyncpg://taravya:taravya_test_password@localhost:5432/taravya_test
+      TARAVYA_REDIS_URL: redis://localhost:6379/0
+      TARAVYA_EPHE_DIR: ./ephe
+      TARAVYA_LOG_LEVEL: INFO
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: "Backend/uv.lock"
+
+      - name: Set up Python 3.12 & sync dependencies
+        run: uv sync --locked --dev
+
+      - name: Fetch and SHA-256 verify Swiss Ephemeris (.se1) files
+        run: uv run python scripts/fetch_ephemeris.py
+
+      - name: Ruff lint & format check
+        run: |
+          uv run ruff check .
+          uv run ruff format --check .
+
+      - name: Static type checking (mypy)
+        run: uv run mypy src tests scripts
+
+      - name: Unit tests (including engine boundary) & Golden harness
+        run: uv run pytest tests/unit tests/golden -v
+
+      - name: Alembic migration roundtrip (upgrade -> downgrade -> upgrade -> check)
+        run: |
+          uv run alembic upgrade head
+          uv run alembic downgrade base
+          uv run alembic upgrade head
+          uv run alembic check
+
+      - name: Integration tests (PostgreSQL pool + Redis + Alembic)
+        run: uv run pytest tests/integration -v
