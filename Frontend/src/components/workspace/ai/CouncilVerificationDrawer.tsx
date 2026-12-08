@@ -16,6 +16,7 @@ export function CouncilVerificationDrawer({ message }: CouncilVerificationDrawer
   const [expanded, setExpanded] = useState(false);
   const conv = formatConvergenceBadge(message.convergence_score, message.convergence_label);
   const verif = message.verification_report;
+  const citedCases = message.cited_case_studies ?? [];
 
   if (message.safety_bypass || verif?.is_greeting) {
     return null;
@@ -30,6 +31,35 @@ export function CouncilVerificationDrawer({ message }: CouncilVerificationDrawer
           >
             {conv.labelText}
           </span>
+          {citedCases.length > 0 && (
+            <div className="space-y-1.5">
+              <p className="font-mono text-[10px] uppercase tracking-[0.1em] text-[#5C5449]">
+                Analog Precedents
+              </p>
+              <ul className="space-y-1.5">
+                {citedCases.map((precedent, idx) => {
+                  const clampedSim = Math.max(0, Math.min(1, precedent.similarity_score));
+                  return (
+                    <li
+                      key={precedent.case_study_id || `analog-${idx}`}
+                      className="border border-[#D8CFC0] bg-[#FAF7F0] px-2.5 py-2 rounded-[2px] space-y-1 text-[11px]"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-mono text-[10px] uppercase tracking-[0.06em] text-[#5C5449]">
+                          Domain: {precedent.domain}
+                        </span>
+                        <span className="font-mono text-[10px] tabular-nums text-[#9A6B26]">
+                          Similarity {(clampedSim * 100).toFixed(1)}%
+                        </span>
+                      </div>
+                      <p className="text-[#1E1B18] leading-snug">{precedent.chart_summary}</p>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          )}
+
           {verif && (
             <span
               className={`border px-2 py-0.5 font-mono text-[10px] rounded-[2px] ${
@@ -59,7 +89,7 @@ export function CouncilVerificationDrawer({ message }: CouncilVerificationDrawer
         >
           {expanded
             ? "Hide Council & Verification"
-            : `Inspect Council (${message.specialist_summaries.length}) & Rules (${message.cited_rules.length})`}
+            : `Inspect Council (${message.specialist_summaries.length}) & Rules (${message.cited_rules.length})${citedCases.length > 0 ? ` · Analog (${citedCases.length})` : ""}`}
         </button>
       </div>
 
@@ -129,6 +159,35 @@ export function CouncilVerificationDrawer({ message }: CouncilVerificationDrawer
                     </span>
                   </li>
                 ))}
+              </ul>
+            </div>
+          )}
+
+          {citedCases.length > 0 && (
+            <div className="space-y-1.5">
+              <p className="font-mono text-[10px] uppercase tracking-[0.1em] text-[#5C5449]">
+                Analog Precedents
+              </p>
+              <ul className="space-y-1.5">
+                {citedCases.map((precedent, idx) => {
+                  const clampedSim = Math.max(0, Math.min(1, precedent.similarity_score));
+                  return (
+                    <li
+                      key={precedent.case_study_id || `analog-${idx}`}
+                      className="border border-[#D8CFC0] bg-[#FAF7F0] px-2.5 py-2 rounded-[2px] space-y-1 text-[11px]"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-mono text-[10px] uppercase tracking-[0.06em] text-[#5C5449]">
+                          Domain: {precedent.domain}
+                        </span>
+                        <span className="font-mono text-[10px] tabular-nums text-[#9A6B26]">
+                          Similarity {(clampedSim * 100).toFixed(1)}%
+                        </span>
+                      </div>
+                      <p className="text-[#1E1B18] leading-snug">{precedent.chart_summary}</p>
+                    </li>
+                  );
+                })}
               </ul>
             </div>
           )}

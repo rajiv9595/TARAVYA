@@ -149,6 +149,7 @@ export function mapConsultResponseToAssistantMessage(
     compassionate_remedy_mode: res.compassionate_remedy_mode,
     specialist_summaries: res.specialist_summaries,
     cited_rules: res.cited_rules,
+    cited_case_studies: res.cited_case_studies ?? [],
     verification_report: res.verification_report,
     safety_bypass: res.safety_bypass,
     created_at: res.created_at,

@@ -28,8 +28,23 @@ from src.integrations.gemini_client import (
     l2_normalize_vector,
     normalize_gemini_model_id,
 )
-from src.models.ai_knowledge import ASTRO_DOMAINS, ASTRO_SYSTEMS, AstrologicalRule, IngestionJob
-from src.repositories.rag_repo import AstrologicalRuleRepository, IngestionJobRepository
+from src.models.ai_knowledge import (
+    ASTRO_DOMAINS,
+    ASTRO_SYSTEMS,
+    AstrologicalRule,
+    CaseStudy,
+    IngestionJob,
+)
+from src.repositories.case_study_repo import (
+    CaseStudyRepository,
+    SimilarCaseStudyCandidate,
+)
+from src.repositories.rag_repo import (
+    AstrologicalRuleRepository,
+    DenseRuleCandidate,
+    IngestionJobRepository,
+    SparseRuleCandidate,
+)
 from src.services.ingestion_service import (
     MAX_PDF_UPLOAD_BYTES,
     DevKnowledgeService,
@@ -37,7 +52,7 @@ from src.services.ingestion_service import (
     extract_text_from_pdf_bytes,
     sanitize_extracted_text,
 )
-from src.services.rag_service import compute_rrf_scores
+from src.services.rag_service import HybridRAGService, compute_rrf_scores
 
 from tests.conftest import TEST_JWT_SECRET
 
@@ -680,3 +695,117 @@ def test_arq_ingestion_task_timeout_and_chunk_target_sizing() -> None:
     assert ingest_fn is not None
     assert ingest_fn.timeout_s is not None and ingest_fn.timeout_s >= 900
     assert _make_settings().arq_ingestion_timeout_seconds == 900
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_search_analog_case_studies_two_tier_and_embedding_cache_hit(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Two-tier fallback broadens domain=None and reuses _embed_query_cached without extra calls."""
+    now = datetime.now(UTC)
+    case_low_sim = CaseStudy(
+        id=uuid.UUID("00000000-0000-0000-0000-000000000101"),
+        case_code="cs_low",
+        title="Below Threshold",
+        system="vedic",
+        domain="relationships",
+        chart_summary_text="Lagna: Aries",
+        expert_correction_text="Ignore low similarity noise.",
+        status="approved",
+        created_at=now,
+        updated_at=now,
+    )
+    case_high = CaseStudy(
+        id=uuid.UUID("00000000-0000-0000-0000-000000000102"),
+        case_code="cs_high",
+        title="Broad Fallback Match",
+        system="kp",
+        domain="relationships",
+        chart_summary_text="Lagna: Taurus | Moon: Sagittarius | Active Dasha: Venus-Jupiter",
+        expert_correction_text="Ground relationship-vs-work tension in 10th & 7th sublords.",
+        outcome_notes="Validated trajectory.",
+        status="approved",
+        created_at=now,
+        updated_at=now,
+    )
+
+    domain_queries: list[str | None] = []
+
+    async def _search_similar(
+        _self: Any,
+        *,
+        query_embedding: list[float],
+        domain: str | None = None,
+        limit: int = 3,
+    ) -> list[SimilarCaseStudyCandidate]:
+        _ = (query_embedding, limit)
+        domain_queries.append(domain)
+        if domain == "career":
+            return []
+        return [
+            SimilarCaseStudyCandidate(
+                case_study=case_low_sim, cosine_distance=0.80, cosine_similarity=0.20
+            ),
+            SimilarCaseStudyCandidate(
+                case_study=case_high, cosine_distance=0.18, cosine_similarity=0.82
+            ),
+        ]
+
+    async def _no_dense(_self: Any, **_kwargs: Any) -> list[DenseRuleCandidate]:
+        return []
+
+    async def _no_sparse(_self: Any, **_kwargs: Any) -> list[SparseRuleCandidate]:
+        return []
+
+    async def _no_many(_self: Any, _ids: list[uuid.UUID]) -> dict[uuid.UUID, AstrologicalRule]:
+        return {}
+
+    monkeypatch.setattr(CaseStudyRepository, "search_similar_approved", _search_similar)
+    monkeypatch.setattr(AstrologicalRuleRepository, "fetch_dense_candidates", _no_dense)
+    monkeypatch.setattr(AstrologicalRuleRepository, "fetch_sparse_candidates", _no_sparse)
+    monkeypatch.setattr(AstrologicalRuleRepository, "get_many_by_ids", _no_many)
+
+    base_embedder = DeterministicStubEmbeddingProvider()
+    embed_calls: list[str] = []
+    orig_embed_text = base_embedder.embed_text
+
+    async def _tracked_embed(text: str, *, task_type: str = "RETRIEVAL_DOCUMENT") -> list[float]:
+        embed_calls.append(text)
+        return await orig_embed_text(text, task_type=task_type)
+
+    monkeypatch.setattr(base_embedder, "embed_text", _tracked_embed)
+
+    class _LocalDummySession:
+        pass
+
+    rag_svc = HybridRAGService(embedding_provider=base_embedder)
+    session = _LocalDummySession()
+
+    shared_query = "How does my Venus-Jupiter period shape career growth? career Venus Jupiter"
+    await rag_svc.search_rules(
+        session,  # type: ignore[arg-type]
+        query=shared_query,
+        system="vedic",
+        domain="career",
+    )
+    analog_hits = await rag_svc.search_analog_case_studies(
+        session,  # type: ignore[arg-type]
+        query=shared_query,
+        domain="career",
+        limit=2,
+        min_similarity=0.35,
+    )
+
+    assert len(embed_calls) == 1
+    assert domain_queries == ["career", None]
+    assert [hit.case_study.id for hit in analog_hits] == [case_high.id]
+    assert analog_hits[0].cosine_similarity == pytest.approx(0.82)
+
+    with pytest.raises(ValidationDomainError) as dom_exc:
+        await rag_svc.search_analog_case_studies(
+            session,  # type: ignore[arg-type]
+            query="Career outlook",
+            domain="bogus",
+        )
+    assert dom_exc.value.code == "INVALID_DOMAIN_FILTER"

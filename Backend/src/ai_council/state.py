@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any, Final, Literal, TypedDict
+from typing import Any, Final, Literal, NotRequired, TypedDict
 
 EmotionTone = Literal[
     "calm_curious",
@@ -65,6 +65,17 @@ _RAG_DOMAIN_NORMALIZATION: Final[dict[AstroDomain, str]] = {
 }
 
 
+class CitedCaseStudyItem(TypedDict):
+    """Strictly PII-free Practice Vault analog precedent retrieved via vector similarity."""
+
+    case_study_id: str
+    domain: str
+    chart_summary: str
+    expert_guidance: str
+    outcome_notes: NotRequired[str]
+    similarity_score: float
+
+
 def normalize_domain_for_rag(domain: AstroDomain) -> str:
     """Map consultation domain label to Phase 1 ``ai_astrological_rules.domain``."""
     return _RAG_DOMAIN_NORMALIZATION.get(domain, "general")
@@ -90,8 +101,9 @@ class CouncilState(TypedDict, total=False):
     compassionate_remedy_mode: bool
     active_systems: list[str]
 
-    # Node 1: Hybrid RAG Knowledge Retrieval
+    # Node 1: Hybrid RAG Knowledge Retrieval + Approved Analog Precedents
     cited_rules: list[dict[str, Any]]
+    cited_case_studies: list[CitedCaseStudyItem]
 
     # Node 2: Parallel Multi-System Specialist Agents
     specialist_opinions: list[dict[str, Any]]

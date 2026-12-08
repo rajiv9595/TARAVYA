@@ -30,10 +30,14 @@ from src.integrations.gemini_client import (
 )
 from src.main import create_app
 from src.models.ai_chat import AiChatMessage, AiChatSession
-from src.models.ai_knowledge import AstrologicalRule
+from src.models.ai_knowledge import AstrologicalRule, CaseStudy
 from src.models.birth_profile import BirthProfile
 from src.models.user import User
 from src.repositories.ai_chat_repo import AiChatRepository
+from src.repositories.case_study_repo import (
+    CaseStudyRepository,
+    SimilarCaseStudyCandidate,
+)
 from src.repositories.profile_repo import BirthProfileRepository
 from src.repositories.rag_repo import (
     AstrologicalRuleRepository,
@@ -858,3 +862,273 @@ async def test_council_hybrid_rag_two_tier_and_unfiltered_fallback(
     assert len(returned_codes) == 4
     assert len(set(returned_codes)) == 4
     assert "rule_dasha_maturity" in returned_codes
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_council_analog_precedents_sequential_zero_pii_and_api_roundtrip(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """node_hybrid_rag runs sequentially, scrubs PII from analog prompts, and roundtrips API JSONB."""
+    owner_id = uuid.UUID("77777777-7777-7777-7777-777777777777")
+    user_a = User(id=owner_id, email="phase4-owner@taravya.test", password_hash="x", is_active=True)
+    owned_profile = BirthProfile(
+        id=uuid.UUID("88888888-8888-8888-8888-888888888888"),
+        user_id=owner_id,
+        name="Private Native Name",
+        birth_date=date(2005, 8, 17),
+        birth_time=time(0, 2, 0),
+        latitude=16.9341,
+        longitude=81.9552,
+        iana_timezone="Asia/Kolkata",
+        place_name="Anaparthy",
+        dst_ambiguity_policy="raise",
+    )
+    now = datetime.now(UTC)
+    private_session_uuid = uuid.UUID("99999999-1111-2222-3333-444444444444")
+    private_approver_uuid = uuid.UUID("99999999-5555-6666-7777-888888888888")
+
+    analog_case = CaseStudy(
+        id=uuid.UUID("66666666-6666-6666-6666-666666666666"),
+        case_code="SECRET_CASE_CODE_DO_NOT_LEAK",
+        title="Rajiv Secret VIP Client Title",
+        system="vedic",
+        domain="career",
+        chart_summary_text="Taurus Lagna; Saturn in 10th house; Venus-Jupiter Antardasha.",
+        question_text="Should Rajiv resign today?",
+        ai_draft_text="Old raw draft referencing private info.",
+        expert_correction_text=(
+            "Wait for Jupiter-Saturn coordination cleanly before shifting institutions."
+        ),
+        outcome_notes="Promotion landed 3 months later.",
+        status="approved",
+        source_session_id=private_session_uuid,
+        approved_by_user_id=private_approver_uuid,
+        created_at=now,
+        updated_at=now,
+    )
+
+    sessions_store: dict[uuid.UUID, AiChatSession] = {}
+    messages_store: dict[uuid.UUID, list[AiChatMessage]] = {}
+    execution_trace: list[str] = []
+
+    async def _get_profile(
+        _self: Any,
+        profile_id: uuid.UUID,
+        *,
+        owner_user_id: uuid.UUID | None = None,
+    ) -> BirthProfile | None:
+        if profile_id == owned_profile.id and (owner_user_id is None or owner_user_id == owner_id):
+            return owned_profile
+        return None
+
+    async def _create_sess(
+        _self: Any, *, user_id: uuid.UUID, profile_id: uuid.UUID, title: str
+    ) -> AiChatSession:
+        sess = AiChatSession(
+            id=uuid.uuid4(),
+            user_id=user_id,
+            profile_id=profile_id,
+            title=title,
+            created_at=now,
+            updated_at=now,
+        )
+        sessions_store[sess.id] = sess
+        messages_store[sess.id] = []
+        return sess
+
+    async def _get_sess(
+        _self: Any, session_id: uuid.UUID, *, owner_user_id: uuid.UUID
+    ) -> AiChatSession | None:
+        sess = sessions_store.get(session_id)
+        if sess and sess.user_id == owner_user_id:
+            return sess
+        return None
+
+    async def _list_msgs(
+        _self: Any, *, chat_session_id: uuid.UUID, limit: int = 100
+    ) -> list[AiChatMessage]:
+        return list(messages_store.get(chat_session_id, [])[:limit])
+
+    async def _append_msg(
+        _self: Any, *, chat_session_id: uuid.UUID, **kwargs: Any
+    ) -> AiChatMessage:
+        row = AiChatMessage(
+            id=uuid.uuid4(),
+            session_id=chat_session_id,
+            role=kwargs["role"],
+            content=kwargs["content"],
+            emotion_state=kwargs.get("emotion_state"),
+            domain=kwargs.get("domain"),
+            convergence_score=kwargs.get("convergence_score"),
+            active_systems_json=kwargs.get("active_systems_json") or [],
+            cited_rules_json=kwargs.get("cited_rules_json") or [],
+            verification_report_json=kwargs.get("verification_report_json") or {},
+            safety_bypass=bool(kwargs.get("safety_bypass", False)),
+            created_at=now,
+        )
+        messages_store[chat_session_id].append(row)
+        return row
+
+    async def _mock_dense(_self: Any, **_kwargs: Any) -> list[DenseRuleCandidate]:
+        execution_trace.append("rules_dense")
+        return []
+
+    async def _mock_sparse(_self: Any, **_kwargs: Any) -> list[SparseRuleCandidate]:
+        execution_trace.append("rules_sparse")
+        return []
+
+    async def _mock_many(_self: Any, _ids: list[uuid.UUID]) -> dict[uuid.UUID, AstrologicalRule]:
+        return {}
+
+    async def _mock_case_search(
+        _self: Any,
+        *,
+        query_embedding: list[float],
+        domain: str | None = None,
+        limit: int = 3,
+    ) -> list[SimilarCaseStudyCandidate]:
+        _ = (query_embedding, domain, limit)
+        execution_trace.append("analog_cases")
+        return [
+            SimilarCaseStudyCandidate(
+                case_study=analog_case,
+                cosine_distance=0.14,
+                cosine_similarity=0.86,
+            )
+        ]
+
+    monkeypatch.setattr(BirthProfileRepository, "get_by_id", _get_profile)
+    monkeypatch.setattr(AiChatRepository, "create_session", _create_sess)
+    monkeypatch.setattr(AiChatRepository, "get_session_by_id", _get_sess)
+    monkeypatch.setattr(AiChatRepository, "list_messages", _list_msgs)
+    monkeypatch.setattr(AiChatRepository, "append_message", _append_msg)
+    monkeypatch.setattr(AstrologicalRuleRepository, "fetch_dense_candidates", _mock_dense)
+    monkeypatch.setattr(AstrologicalRuleRepository, "fetch_sparse_candidates", _mock_sparse)
+    monkeypatch.setattr(AstrologicalRuleRepository, "get_many_by_ids", _mock_many)
+    monkeypatch.setattr(CaseStudyRepository, "search_similar_approved", _mock_case_search)
+
+    captured_prompts: list[tuple[str, str]] = []
+    stub_llm = DeterministicStubLLMProvider()
+    orig_gen_json = stub_llm.generate_json
+    orig_gen_text = stub_llm.generate_text
+
+    async def _spy_json(
+        *, system_prompt: str, user_prompt: str, temperature: float = 0.2
+    ) -> dict[str, Any]:
+        captured_prompts.append((system_prompt, user_prompt))
+        return await orig_gen_json(
+            system_prompt=system_prompt,
+            user_prompt=user_prompt,
+            temperature=temperature,
+        )
+
+    async def _spy_text(*, system_prompt: str, user_prompt: str, temperature: float = 0.3) -> str:
+        captured_prompts.append((system_prompt, user_prompt))
+        return await orig_gen_text(
+            system_prompt=system_prompt,
+            user_prompt=user_prompt,
+            temperature=temperature,
+        )
+
+    monkeypatch.setattr(stub_llm, "generate_json", _spy_json)
+    monkeypatch.setattr(stub_llm, "generate_text", _spy_text)
+
+    settings = _settings()
+    app = create_app(settings)
+    fake_db = _DummySession()
+    rag_svc = HybridRAGService(embedding_provider=DeterministicStubEmbeddingProvider())
+    fact_builder = AiFactPackBuilder(
+        session=fake_db,  # type: ignore[arg-type]
+        redis=None,
+        ephemeris=EphemerisEngine(EPHE_DIR),
+        settings=settings,
+    )
+    council_svc = NeuroSymbolicCouncilService(
+        session=fake_db,  # type: ignore[arg-type]
+        llm_provider=stub_llm,
+        rag_service=rag_svc,
+    )
+
+    async def _db_override() -> AsyncIterator[Any]:
+        yield fake_db
+
+    app.dependency_overrides[get_db_session] = _db_override
+    app.dependency_overrides[get_current_user] = lambda: user_a
+    app.dependency_overrides[get_ai_fact_pack_builder] = lambda: fact_builder
+    app.dependency_overrides[get_neuro_symbolic_council_service] = lambda: council_svc
+
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        sess_res = await client.post(
+            "/api/v1/ai/sessions",
+            json={"profile_id": str(owned_profile.id)},
+        )
+        assert sess_res.status_code == 201
+        session_id = uuid.UUID(sess_res.json()["id"])
+
+        consult_res = await client.post(
+            f"/api/v1/ai/sessions/{session_id}/consult",
+            json={"message": "What does my career period indicate right now?"},
+        )
+        assert consult_res.status_code == 200
+        consult_body = consult_res.json()
+
+        # Verify sequential execution: rules completed before analog cases began
+        assert "analog_cases" in execution_trace
+        assert execution_trace.index("analog_cases") > execution_trace.index("rules_sparse")
+
+        # Verify cited_case_studies serialized cleanly at top level & zero PII in prompts
+        assert len(consult_body["cited_case_studies"]) == 1
+        cs_out = consult_body["cited_case_studies"][0]
+        assert cs_out["case_study_id"] == str(analog_case.id)
+        assert cs_out["domain"] == "career"
+        assert cs_out["similarity_score"] == pytest.approx(0.86)
+        assert "Saturn in 10th house" in cs_out["chart_summary"]
+
+        judge_prompts = [
+            (sys_p, usr_p) for sys_p, usr_p in captured_prompts if "CONVERGENCE_JUDGE" in sys_p
+        ]
+        assert judge_prompts
+        sys_prompt_text, usr_prompt_text = judge_prompts[-1]
+        assert "ANALOG PRECEDENT RULE" in sys_prompt_text
+        assert "Wait for Jupiter-Saturn coordination cleanly" in usr_prompt_text
+        all_prompt_text = "\n".join(f"{s}\n{u}" for s, u in captured_prompts)
+        for forbidden in (
+            "SECRET_CASE_CODE_DO_NOT_LEAK",
+            "Rajiv Secret VIP Client Title",
+            str(private_session_uuid),
+            str(private_approver_uuid),
+            "Should Rajiv resign today?",
+        ):
+            assert forbidden not in all_prompt_text
+
+        # Verify persisted inside verification_report_json without breaking GET history roundtrip
+        asst_row = messages_store[session_id][-1]
+        assert "cited_case_studies" in asst_row.verification_report_json
+
+        # Also insert a pre-Phase-4 legacy message lacking cited_case_studies key -> defaults cleanly to []
+        messages_store[session_id].append(
+            AiChatMessage(
+                id=uuid.uuid4(),
+                session_id=session_id,
+                role="assistant",
+                content="Legacy Pre-Phase-4 message.",
+                verification_report_json={
+                    "passed": True,
+                    "checks_run": 5,
+                    "violations": [],
+                    "repaired": False,
+                },
+                created_at=now,
+            )
+        )
+
+        hist_res = await client.get(f"/api/v1/ai/sessions/{session_id}/messages")
+        assert hist_res.status_code == 200
+        items = hist_res.json()["items"]
+        reloaded_phase4 = next(i for i in items if i["id"] == consult_body["assistant_message_id"])
+        assert len(reloaded_phase4["cited_case_studies"]) == 1
+        assert reloaded_phase4["cited_case_studies"][0]["case_study_id"] == str(analog_case.id)
+        legacy_item = next(i for i in items if i["content"] == "Legacy Pre-Phase-4 message.")
+        assert legacy_item["cited_case_studies"] == []

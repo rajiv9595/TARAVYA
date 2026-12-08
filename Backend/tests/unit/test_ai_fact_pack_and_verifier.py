@@ -265,3 +265,59 @@ def test_symbolic_verifier_blocks_unsafe_gemstones_and_allows_explicit_warnings(
     assert any("MOON_SIGN_MISMATCH" in v for v in fact_audit.violations)
     assert any("ACTIVE_MAHADASHA_MISMATCH" in v for v in fact_audit.violations)
     assert any("SADE_SATI_STATE_MISMATCH" in v for v in fact_audit.violations)
+
+
+@pytest.mark.unit
+def test_symbolic_verifier_check_6_active_antardasha_and_repair() -> None:
+    """Verifier Check #6 deterministically catches wrong Antardasha claims & repairs cleanly."""
+    fact_pack: dict[str, Any] = {
+        "engine_version": "1.4.0",
+        "parashari": {
+            "lagna_rashi": "Taurus",
+            "moon_rashi": "Sagittarius",
+            "active_dasha": {"mahadasha": "Venus", "antardasha": "Jupiter"},
+        },
+        "gochar": {"sade_sati": {"is_active": False, "phase": "none"}},
+        "doshas_and_remedies": {"remedies": {"planet_remedies": {}, "trikona_gemstones": []}},
+    }
+
+    bad_ad_pair = verify_and_repair_response(
+        "Your natal Lagna is Taurus and you are currently running Venus Mahadasha and Saturn Antardasha.",
+        fact_pack,
+        apply_repair=False,
+    )
+    assert bad_ad_pair.checks_run == 6
+    assert bad_ad_pair.passed is False
+    assert "ACTIVE_ANTARDASHA_MISMATCH:claimed=Saturn:expected=Jupiter" in bad_ad_pair.violations
+
+    bad_hyphen = verify_and_repair_response(
+        "You are currently in Venus-Rahu Dasha period right now.",
+        fact_pack,
+        apply_repair=False,
+    )
+    assert "ACTIVE_ANTARDASHA_MISMATCH:claimed=Rahu:expected=Jupiter" in bad_hyphen.violations
+
+    bad_md_lord_phrase = verify_and_repair_response(
+        "Your active Vimshottari Mahadasha lord is Rahu.",
+        fact_pack,
+        apply_repair=False,
+    )
+    assert "ACTIVE_MAHADASHA_MISMATCH:claimed=Rahu:expected=Venus" in bad_md_lord_phrase.violations
+
+    repaired = verify_and_repair_response(
+        "For career decisions, your current Antardasha lord is Mars.",
+        fact_pack,
+        apply_repair=True,
+    )
+    assert repaired.passed is True
+    assert repaired.repaired is True
+    assert "Active Vimshottari: Venus-Jupiter" in repaired.verified_text
+
+    clean = verify_and_repair_response(
+        "Your Ascendant is Taurus and you are currently in Venus-Jupiter Dasha period.",
+        fact_pack,
+        apply_repair=False,
+    )
+    assert clean.checks_run == 6
+    assert clean.passed is True
+    assert clean.violations == []

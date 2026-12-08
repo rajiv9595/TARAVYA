@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 from uuid import UUID
 
@@ -31,6 +31,7 @@ class CouncilExecutionResult:
     cited_rules: list[dict[str, Any]]
     verification_report: dict[str, Any]
     model_name: str
+    cited_case_studies: list[dict[str, Any]] = field(default_factory=list)
 
 
 def _route_after_node0(state: CouncilState) -> str:
@@ -134,6 +135,7 @@ class NeuroSymbolicCouncilService:
             convergence_label=final_state.get("convergence_label", "moderate_convergence"),
             specialist_summaries=list(final_state.get("specialist_opinions", [])),
             cited_rules=list(final_state.get("cited_rules", [])),
+            cited_case_studies=list(final_state.get("cited_case_studies", [])),
             verification_report=dict(final_state.get("verification_report", {})),
             model_name=self._llm_provider.model_name,
         )

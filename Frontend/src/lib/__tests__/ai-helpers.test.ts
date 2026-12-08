@@ -51,9 +51,18 @@ describe("ai-helpers", () => {
       convergence_label: "high_convergence",
       specialist_summaries: [],
       cited_rules: [],
+      cited_case_studies: [
+        {
+          case_study_id: "cs-1",
+          domain: "career",
+          chart_summary: "Taurus Lagna; Saturn in 10th; Venus-Jupiter period.",
+          expert_guidance: "Emphasize steady leadership over impulsive change.",
+          similarity_score: 0.842,
+        },
+      ],
       verification_report: {
         passed: true,
-        checks_run: 5,
+        checks_run: 6,
         violations: [],
         repaired: false,
         safety_bypass: false,
@@ -65,6 +74,15 @@ describe("ai-helpers", () => {
     assert.equal(msg.id, "a-1");
     assert.equal(msg.role, "assistant");
     assert.equal(msg.content, "Verified answer.");
-    assert.equal(msg.verification_report?.checks_run, 5);
+    assert.equal(msg.verification_report?.checks_run, 6);
+    assert.equal(msg.cited_case_studies?.length, 1);
+    assert.equal(msg.cited_case_studies?.[0]?.similarity_score, 0.842);
+
+    const legacyPayload: ConsultResponsePayload = {
+      ...payload,
+      cited_case_studies: undefined,
+    };
+    const legacyMsg = mapConsultResponseToAssistantMessage(legacyPayload);
+    assert.deepEqual(legacyMsg.cited_case_studies, []);
   });
 });

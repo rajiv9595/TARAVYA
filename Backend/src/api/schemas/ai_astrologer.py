@@ -77,6 +77,19 @@ class CitedRuleSchema(BaseModel):
     rrf_score: float = 0.0
 
 
+class CitedCaseStudySchema(BaseModel):
+    """PII-stripped Practice Vault analog precedent retrieved via semantic vector search."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    case_study_id: str
+    domain: str = "general"
+    chart_summary: str
+    expert_guidance: str = ""
+    outcome_notes: str = ""
+    similarity_score: float = 0.0
+
+
 class VerificationReportSchema(BaseModel):
     """Deterministic Symbolic Hard-Check Verifier audit summary."""
 
@@ -106,6 +119,7 @@ class AiMessageResponse(BaseModel):
     compassionate_remedy_mode: bool = False
     specialist_summaries: list[SpecialistSummarySchema] = Field(default_factory=list)
     cited_rules: list[CitedRuleSchema] = Field(default_factory=list)
+    cited_case_studies: list[CitedCaseStudySchema] = Field(default_factory=list)
     verification_report: VerificationReportSchema | None = None
     safety_bypass: bool = False
     created_at: datetime
@@ -138,5 +152,6 @@ class ConsultResponse(BaseModel):
     convergence_label: str
     specialist_summaries: list[SpecialistSummarySchema]
     cited_rules: list[CitedRuleSchema]
+    cited_case_studies: list[CitedCaseStudySchema] = Field(default_factory=list)
     verification_report: VerificationReportSchema
     created_at: datetime

@@ -42,6 +42,15 @@ export interface CitedRulePayload {
   rrf_score: number;
 }
 
+export interface CitedCaseStudyPayload {
+  case_study_id: string;
+  domain: string;
+  chart_summary: string;
+  expert_guidance?: string;
+  outcome_notes?: string;
+  similarity_score: number;
+}
+
 export interface VerificationReportPayload {
   passed: boolean;
   checks_run: number;
@@ -64,6 +73,7 @@ export interface AiMessagePayload {
   compassionate_remedy_mode: boolean;
   specialist_summaries: SpecialistSummaryPayload[];
   cited_rules: CitedRulePayload[];
+  cited_case_studies?: CitedCaseStudyPayload[];
   verification_report: VerificationReportPayload | null;
   safety_bypass: boolean;
   created_at: string;
@@ -88,6 +98,7 @@ export interface ConsultResponsePayload {
   convergence_label: string;
   specialist_summaries: SpecialistSummaryPayload[];
   cited_rules: CitedRulePayload[];
+  cited_case_studies?: CitedCaseStudyPayload[];
   verification_report: VerificationReportPayload;
   created_at: string;
 }

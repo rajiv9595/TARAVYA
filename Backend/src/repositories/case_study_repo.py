@@ -2,15 +2,26 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID, uuid4
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import raiseload
 
 from src.models.ai_knowledge import CaseStudy
+
+
+@dataclass(frozen=True, slots=True)
+class SimilarCaseStudyCandidate:
+    """Single HNSW vector retrieval hit from approved Practice Vault cases."""
+
+    case_study: CaseStudy
+    cosine_distance: float
+    cosine_similarity: float
 
 
 class CaseStudyRepository:
@@ -184,3 +195,52 @@ class CaseStudyRepository:
         )
         counts["dpo_ready"] = int((await self._session.execute(dpo_stmt)).scalar_one())
         return counts
+
+    async def search_similar_approved(
+        self,
+        *,
+        query_embedding: list[float],
+        domain: str | None = None,
+        limit: int = 3,
+    ) -> list[SimilarCaseStudyCandidate]:
+        """Run cosine HNSW similarity search strictly across approved indexed Practice Vault cases."""
+        if hasattr(self._session, "begin_nested"):
+            try:
+                async with self._session.begin_nested():
+                    await self._session.execute(
+                        text("SET LOCAL hnsw.iterative_scan = relaxed_order")
+                    )
+            except SQLAlchemyError:
+                pass
+
+        distance_expr = CaseStudy.embedding.cosine_distance(query_embedding).label(
+            "cosine_distance"
+        )
+        stmt = (
+            select(CaseStudy, distance_expr)
+            .where(
+                CaseStudy.status == "approved",
+                CaseStudy.embedding.is_not(None),
+                func.length(func.btrim(CaseStudy.expert_correction_text)) > 0,
+            )
+            .options(raiseload("*"))
+            .order_by(distance_expr.asc())
+            .limit(max(1, limit))
+        )
+        if domain:
+            stmt = stmt.where(CaseStudy.domain == domain)
+
+        rows = (await self._session.execute(stmt)).all()
+        candidates: list[SimilarCaseStudyCandidate] = []
+        for row in rows:
+            case_study = row[0]
+            dist = float(row[1])
+            sim = max(0.0, min(1.0, 1.0 - dist))
+            candidates.append(
+                SimilarCaseStudyCandidate(
+                    case_study=case_study,
+                    cosine_distance=dist,
+                    cosine_similarity=sim,
+                )
+            )
+        return candidates

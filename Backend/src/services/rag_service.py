@@ -13,7 +13,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.exceptions import ValidationDomainError
 from src.integrations.gemini_client import EmbeddingProvider
-from src.models.ai_knowledge import ASTRO_DOMAINS, ASTRO_SYSTEMS, AstrologicalRule
+from src.models.ai_knowledge import ASTRO_DOMAINS, ASTRO_SYSTEMS, AstrologicalRule, CaseStudy
+from src.repositories.case_study_repo import CaseStudyRepository
 from src.repositories.rag_repo import AstrologicalRuleRepository
 
 
@@ -57,6 +58,24 @@ class HybridSearchOutput:
     sparse_latency_ms: float
     total_latency_ms: float
     hits: list[HybridSearchHit]
+
+
+@dataclass(frozen=True, slots=True)
+class AnalogCaseStudyHit:
+    """Hydrated approved Practice Vault precedent paired with cosine similarity score."""
+
+    case_study: CaseStudy
+    cosine_similarity: float
+
+
+def _validate_domain_filter(domain: str | None) -> str | None:
+    norm_domain = domain.strip().lower() if domain and domain.strip() else None
+    if norm_domain is not None and norm_domain not in ASTRO_DOMAINS:
+        raise ValidationDomainError(
+            f"Unsupported astrological domain filter: {norm_domain!r}.",
+            code="INVALID_DOMAIN_FILTER",
+        )
+    return norm_domain
 
 
 def format_rule_for_embedding(
@@ -185,12 +204,7 @@ class HybridRAGService:
                 code="INVALID_SYSTEM_FILTER",
             )
 
-        norm_domain = domain.strip().lower() if domain and domain.strip() else None
-        if norm_domain is not None and norm_domain not in ASTRO_DOMAINS:
-            raise ValidationDomainError(
-                f"Unsupported astrological domain filter: {norm_domain!r}.",
-                code="INVALID_DOMAIN_FILTER",
-            )
+        norm_domain = _validate_domain_filter(domain)
 
         t0 = time.perf_counter()
         query_vector, t_embed = await self._embed_query_cached(cleaned_query)
@@ -258,3 +272,63 @@ class HybridRAGService:
             total_latency_ms=round(total_ms, 2),
             hits=hits,
         )
+
+    async def search_analog_case_studies(
+        self,
+        session: AsyncSession,
+        *,
+        query: str,
+        domain: str | None = None,
+        limit: int = 2,
+        min_similarity: float = 0.35,
+    ) -> list[AnalogCaseStudyHit]:
+        """Search approved indexed Practice Vault precedents reusing cached query embeddings."""
+        cleaned_query = query.strip()
+        if not cleaned_query:
+            raise ValidationDomainError(
+                "Search query cannot be blank.",
+                code="EMPTY_RAG_QUERY",
+            )
+
+        norm_domain = _validate_domain_filter(domain)
+        bounded_limit = max(1, min(limit, 10))
+        candidate_limit = max(bounded_limit * 3, 6)
+
+        query_vector, _ = await self._embed_query_cached(cleaned_query)
+        repo = CaseStudyRepository(session)
+
+        filtered: list[AnalogCaseStudyHit] = []
+        if norm_domain is not None:
+            domain_candidates = await repo.search_similar_approved(
+                query_embedding=query_vector,
+                domain=norm_domain,
+                limit=candidate_limit,
+            )
+            filtered = [
+                AnalogCaseStudyHit(
+                    case_study=cand.case_study,
+                    cosine_similarity=cand.cosine_similarity,
+                )
+                for cand in domain_candidates
+                if cand.cosine_similarity >= min_similarity
+            ]
+
+        if not filtered:
+            broad_candidates = await repo.search_similar_approved(
+                query_embedding=query_vector,
+                domain=None,
+                limit=candidate_limit,
+            )
+            filtered = [
+                AnalogCaseStudyHit(
+                    case_study=cand.case_study,
+                    cosine_similarity=cand.cosine_similarity,
+                )
+                for cand in broad_candidates
+                if cand.cosine_similarity >= min_similarity
+            ]
+
+        filtered.sort(
+            key=lambda item: (-item.cosine_similarity, str(item.case_study.id)),
+        )
+        return filtered[:bounded_limit]

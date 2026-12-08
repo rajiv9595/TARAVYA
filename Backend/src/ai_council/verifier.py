@@ -73,9 +73,21 @@ _MOON_CLAIM_RE: Final[re.Pattern[str]] = re.compile(
     re.IGNORECASE,
 )
 
+_PLANET_CAPTURE: Final[str] = (
+    r"(?!(?:vimshottari|mahadasha|antardasha|bhukti|dasha|lord|period)\b)([A-Za-z]+)"
+)
+
 _MAHADASHA_CLAIM_RE: Final[re.Pattern[str]] = re.compile(
-    r"(?:\b(?:currently\s+(?:in|running|under)|active)\s+(?:vimshottari\s+)?([A-Za-z]+)\s+mahadasha\b"
-    r"|\bmahadasha\s+(?:lord\s+)?(?:is|of)\s+([A-Za-z]+)\b)",
+    rf"(?:\bmahadasha\s+(?:lord\s+)?(?:is|of)\s+{_PLANET_CAPTURE}\b"
+    rf"|\b(?:currently\s+(?:in|running|under)|active)\s+(?:vimshottari\s+)?{_PLANET_CAPTURE}\s+mahadasha\b)",
+    re.IGNORECASE,
+)
+
+_ANTARDASHA_CLAIM_RE: Final[re.Pattern[str]] = re.compile(
+    rf"(?:\b(?:current\s+)?(?:antardasha|bhukti)\s+(?:lord\s+)?(?:is|of)\s+{_PLANET_CAPTURE}\b"
+    rf"|\b(?:currently\s+(?:in|running|under)|active)\s+(?:vimshottari\s+)?[A-Za-z]+\s+mahadasha\s+(?:and|with)\s+{_PLANET_CAPTURE}\s+(?:antardasha|bhukti)\b"
+    rf"|\b(?:currently\s+(?:in|running|under)|active)\s+(?:(?:vimshottari\s+)?[A-Za-z]+[-\u2013/])?{_PLANET_CAPTURE}\s+(?:antardasha|bhukti)\b"
+    rf"|\b(?:currently\s+(?:in|running|under)|active)\s+(?:[A-Za-z]+)[-\u2013/]{_PLANET_CAPTURE}\s+(?:dasha|period)\b)",
     re.IGNORECASE,
 )
 
@@ -165,7 +177,7 @@ def verify_and_repair_response(
 ) -> SymbolicVerificationResult:
     """Audit LLM prose against deterministic Fact-Pack rules & safety matrix."""
     violations: list[str] = []
-    checks_run = 5
+    checks_run = 6
 
     parashari = fact_pack.get("parashari", {})
     gochar = fact_pack.get("gochar", {})
@@ -270,7 +282,17 @@ def verify_and_repair_response(
                 if code not in violations:
                     violations.append(code)
 
-    # 5. Sade Sati Active/Inactive state consistency
+    # 5. Active Vimshottari Antardasha lord consistency
+    expected_ad = str(parashari.get("active_dasha", {}).get("antardasha", "")).strip()
+    if expected_ad and expected_ad.lower() != "unknown":
+        for match in _ANTARDASHA_CLAIM_RE.finditer(current_text):
+            claimed = next((grp for grp in match.groups() if grp), "").strip()
+            if claimed.lower() in _PLANET_NAMES and claimed.lower() != expected_ad.lower():
+                code = f"ACTIVE_ANTARDASHA_MISMATCH:claimed={claimed}:expected={expected_ad}"
+                if code not in violations:
+                    violations.append(code)
+
+    # 6. Sade Sati Active/Inactive state consistency
     ss_active = gochar.get("sade_sati", {}).get("is_active")
     if isinstance(ss_active, bool):
         for seg in _split_segments(current_text):

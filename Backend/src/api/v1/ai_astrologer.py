@@ -22,6 +22,7 @@ from src.api.schemas.ai_astrologer import (
     AiMessageResponse,
     AiSessionListResponse,
     AiSessionResponse,
+    CitedCaseStudySchema,
     CitedRuleSchema,
     ConsultRequest,
     ConsultResponse,
@@ -92,6 +93,30 @@ def _parse_cited_rules(raw_list: list[dict[str, Any]]) -> list[CitedRuleSchema]:
     return out
 
 
+def _parse_cited_case_studies(raw_list: Any) -> list[CitedCaseStudySchema]:
+    if not isinstance(raw_list, list):
+        return []
+    out: list[CitedCaseStudySchema] = []
+    for item in raw_list:
+        if not isinstance(item, dict):
+            continue
+        case_id = str(item.get("case_study_id", "")).strip()
+        summary = str(item.get("chart_summary", "")).strip()
+        if not case_id or not summary:
+            continue
+        out.append(
+            CitedCaseStudySchema(
+                case_study_id=case_id,
+                domain=str(item.get("domain", "general")),
+                chart_summary=summary,
+                expert_guidance=str(item.get("expert_guidance", "")),
+                outcome_notes=str(item.get("outcome_notes", "")),
+                similarity_score=float(item.get("similarity_score", 0.0)),
+            )
+        )
+    return out
+
+
 def _parse_verification_report(raw: dict[str, Any]) -> VerificationReportSchema | None:
     if not raw:
         return None
@@ -123,6 +148,7 @@ def _to_message_response(row: AiChatMessage) -> AiMessageResponse:
         compassionate_remedy_mode=compassionate,
         specialist_summaries=_parse_specialists(list(row.active_systems_json or [])),
         cited_rules=_parse_cited_rules(list(row.cited_rules_json or [])),
+        cited_case_studies=_parse_cited_case_studies(verif_raw.get("cited_case_studies", [])),
         verification_report=_parse_verification_report(verif_raw),
         safety_bypass=bool(row.safety_bypass),
         created_at=row.created_at,
@@ -282,6 +308,7 @@ async def consult_ai_astrologer(
         "deep_rethink_mode": result.deep_rethink_mode,
         "compassionate_remedy_mode": result.compassionate_remedy_mode,
         "convergence_label": result.convergence_label,
+        "cited_case_studies": list(result.cited_case_studies),
     }
     assistant_msg = await repo.append_message(
         chat_session_id=chat_session.id,
@@ -320,6 +347,7 @@ async def consult_ai_astrologer(
         convergence_label=result.convergence_label,
         specialist_summaries=_parse_specialists(result.specialist_summaries),
         cited_rules=_parse_cited_rules(result.cited_rules),
+        cited_case_studies=_parse_cited_case_studies(result.cited_case_studies),
         verification_report=VerificationReportSchema(
             passed=bool(result.verification_report.get("passed", True)),
             checks_run=int(result.verification_report.get("checks_run", 0)),

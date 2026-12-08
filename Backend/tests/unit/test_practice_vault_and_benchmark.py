@@ -511,18 +511,34 @@ async def test_dev_practice_vault_rbac_capture_curation_and_dpo_export(
 @pytest.mark.unit
 @pytest.mark.asyncio
 async def test_offline_journal_benchmark_harness_targets() -> None:
-    """Journal benchmark harness achieves 100% verifier detection, 0% FP, and 100% Node0 safety."""
+    """Journal benchmark harness achieves Phase 4 verifier, ablation & convergence targets."""
     report = await run_full_benchmark()
     verifier = report["symbolic_verifier"]
     retrieval = report["retrieval_comparison"]
     node0 = report["node0_routing_and_safety"]
+    convergence = report["convergence_testbed"]
 
-    assert verifier["adversarial_total"] >= 8
+    assert verifier["checks_per_audit"] == 6
+    assert verifier["adversarial_total"] >= 16
+    assert verifier["antardasha_adversarial_total"] >= 3
+    assert verifier["antardasha_detected_count"] == verifier["antardasha_adversarial_total"]
     assert verifier["detection_rate_pct"] == 100.0
     assert verifier["auto_repair_rate_pct"] == 100.0
     assert verifier["false_positive_rate_pct"] == 0.0
-    assert (
-        retrieval["modes"]["hybrid_rrf"]["recall_at_5_pct"]
-        >= retrieval["modes"]["dense_only"]["recall_at_5_pct"]
-    )
+
+    assert retrieval["corpus_size"] >= 38
+    assert retrieval["query_count"] >= 24
+    assert set(retrieval["by_bucket"].keys()) >= {
+        "A_lexical_jargon",
+        "B_colloquial_semantic",
+        "C_hybrid_multiconstraint",
+    }
+    modes = retrieval["modes"]
+    assert modes["hybrid_rrf"]["recall_at_5_pct"] >= modes["dense_only"]["recall_at_5_pct"]
+    assert modes["hybrid_rrf"]["recall_at_5_pct"] > modes["lexical_only"]["recall_at_5_pct"]
+    assert modes["hybrid_rrf"]["mrr_at_5"] >= modes["dense_only"]["mrr_at_5"]
+    assert modes["hybrid_rrf"]["ndcg_at_5"] >= modes["dense_only"]["ndcg_at_5"]
     assert node0["accuracy_pct"] == 100.0
+    assert convergence["total_charts"] == 4
+    assert convergence["verified_count"] == 4
+    assert convergence["pass_rate_pct"] == 100.0

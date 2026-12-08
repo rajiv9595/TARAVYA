@@ -233,6 +233,7 @@ export function AiAstrologerWorkspace({
         compassionate_remedy_mode: false,
         specialist_summaries: [],
         cited_rules: [],
+        cited_case_studies: [],
         verification_report: null,
         safety_bypass: false,
         created_at: new Date().toISOString(),
