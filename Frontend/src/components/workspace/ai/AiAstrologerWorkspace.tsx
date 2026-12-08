@@ -25,12 +25,16 @@ import type { ProfileResponse } from "@/types/taravya";
 
 interface AiAstrologerWorkspaceProps {
   activeProfile: ProfileResponse | null;
+  initialKpHorary?: number | null;
+  initialPrompt?: string | null;
   onSelectProfilesTab: () => void;
   onOpenNewProfileDrawer: () => void;
 }
 
 export function AiAstrologerWorkspace({
   activeProfile,
+  initialKpHorary = null,
+  initialPrompt = null,
   onSelectProfilesTab,
   onOpenNewProfileDrawer,
 }: AiAstrologerWorkspaceProps) {
@@ -40,9 +44,13 @@ export function AiAstrologerWorkspace({
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
   const [messages, setMessages] = useState<AiMessagePayload[]>([]);
 
-  const [promptInput, setPromptInput] = useState("");
-  const [useHorary, setUseHorary] = useState(false);
-  const [horaryInput, setHoraryInput] = useState("");
+  const [promptInput, setPromptInput] = useState(initialPrompt ?? "");
+  const [useHorary, setUseHorary] = useState(
+    initialKpHorary !== null && initialKpHorary !== undefined,
+  );
+  const [horaryInput, setHoraryInput] = useState(
+    initialKpHorary !== null && initialKpHorary !== undefined ? String(initialKpHorary) : "",
+  );
 
   const [loadingTranscript, setLoadingTranscript] = useState(false);
   const [submitting, setSubmitting] = useState(false);

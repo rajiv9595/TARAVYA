@@ -6,15 +6,19 @@ import { useAuth } from "@/components/providers/AuthProvider";
 import { BirthProfileFormModal } from "@/components/workspace/BirthProfileFormModal";
 import { BirthProfilesLedger } from "@/components/workspace/BirthProfilesLedger";
 import { AiAstrologerWorkspace } from "@/components/workspace/ai/AiAstrologerWorkspace";
+import { DoshasRemediesWorkspace } from "@/components/workspace/doshas/DoshasRemediesWorkspace";
 import { JaiminiWorkspace } from "@/components/workspace/jaimini/JaiminiWorkspace";
 import { KPWorkspace } from "@/components/workspace/kp/KPWorkspace";
 import { MatchmakingWorkspace } from "@/components/workspace/matchmaking/MatchmakingWorkspace";
 import { NumerologyWorkspace } from "@/components/workspace/numerology/NumerologyWorkspace";
 import { PanchangWorkspace } from "@/components/workspace/panchang/PanchangWorkspace";
+import { PrashnaWorkspace } from "@/components/workspace/prashna/PrashnaWorkspace";
 import { KundliPdfWorkspace } from "@/components/workspace/reports/KundliPdfWorkspace";
 import { TransitsWorkspace } from "@/components/workspace/transits/TransitsWorkspace";
+import { VarshaphalWorkspace } from "@/components/workspace/varshaphal/VarshaphalWorkspace";
 import { VedicChartWorkspace } from "@/components/workspace/vedic/VedicChartWorkspace";
 import { WesternWorkspace } from "@/components/workspace/western/WesternWorkspace";
+import { validateKpHoraryInput } from "@/lib/ai-helpers";
 import { fetchProfilesPage } from "@/lib/api-client";
 import { TaravyaApiError } from "@/lib/api-errors";
 import type { ProfileResponse } from "@/types/taravya";
@@ -29,6 +33,9 @@ type NavSectionId =
   | "matchmaking"
   | "panchang"
   | "transits"
+  | "varshaphal"
+  | "prashna"
+  | "doshas-remedies"
   | "ai-astrologer"
   | "kundli_pdf";
 
@@ -48,6 +55,9 @@ const NAV_ITEMS: readonly NavItem[] = [
   { id: "matchmaking", label: "Matchmaking" },
   { id: "panchang", label: "Panchang" },
   { id: "transits", label: "Transits (Gochar)" },
+  { id: "varshaphal", label: "Varshaphal (Annual)" },
+  { id: "prashna", label: "Prashna & KP-249" },
+  { id: "doshas-remedies", label: "Doshas & Remedies" },
   { id: "ai-astrologer", label: "AI Astrologer" },
   { id: "kundli_pdf", label: "PDF Kundli" },
 ];
@@ -69,6 +79,11 @@ export function WorkspaceClient() {
 
   const urlProfileId = searchParams.get("profileId");
   const urlSection = searchParams.get("section");
+  const urlKpRaw = searchParams.get("kpHorary") ?? "";
+  const urlPromptParam = searchParams.get("prompt");
+  const urlKpCheck = validateKpHoraryInput(urlKpRaw);
+  const urlKpHorary = urlKpCheck.ok ? urlKpCheck.value : null;
+
   const activeNav: NavSectionId =
     urlSection === "vedic" ||
     urlSection === "kp" ||
@@ -78,6 +93,9 @@ export function WorkspaceClient() {
     urlSection === "matchmaking" ||
     urlSection === "panchang" ||
     urlSection === "transits" ||
+    urlSection === "varshaphal" ||
+    urlSection === "prashna" ||
+    urlSection === "doshas-remedies" ||
     urlSection === "ai-astrologer" ||
     urlSection === "kundli_pdf"
       ? urlSection
@@ -187,6 +205,8 @@ export function WorkspaceClient() {
   const setSection = useCallback(
     (nextSection: NavSectionId) => {
       const nextParams = new URLSearchParams(searchParams.toString());
+      nextParams.delete("kpHorary");
+      nextParams.delete("prompt");
       if (nextSection === "profiles") {
         nextParams.delete("section");
       } else {
@@ -198,6 +218,30 @@ export function WorkspaceClient() {
       }
       const qs = nextParams.toString();
       router.replace(qs ? `/workspace?${qs}` : "/workspace");
+    },
+    [router, searchParams, selectedProfileId, urlProfileId],
+  );
+
+  const navigateFromPrashnaToAi = useCallback(
+    (kpSeed: number | null, question: string) => {
+      const nextParams = new URLSearchParams(searchParams.toString());
+      nextParams.set("section", "ai-astrologer");
+      const pid = urlProfileId ?? selectedProfileId;
+      if (pid) {
+        nextParams.set("profileId", pid);
+      }
+      if (kpSeed !== null) {
+        nextParams.set("kpHorary", String(kpSeed));
+      } else {
+        nextParams.delete("kpHorary");
+      }
+      const cleanedQ = question.trim();
+      if (cleanedQ) {
+        nextParams.set("prompt", cleanedQ);
+      } else {
+        nextParams.delete("prompt");
+      }
+      router.replace(`/workspace?${nextParams.toString()}`);
     },
     [router, searchParams, selectedProfileId, urlProfileId],
   );
@@ -447,10 +491,33 @@ export function WorkspaceClient() {
               onSelectProfilesTab={() => setSection("profiles")}
               onOpenNewProfileDrawer={() => setDrawerOpen(true)}
             />
+          ) : activeNav === "varshaphal" ? (
+            <VarshaphalWorkspace
+              key={activeProfile?.id ?? "no-profile-varshaphal"}
+              activeProfile={activeProfile}
+              onSelectProfilesTab={() => setSection("profiles")}
+              onOpenNewProfileDrawer={() => setDrawerOpen(true)}
+            />
+          ) : activeNav === "prashna" ? (
+            <PrashnaWorkspace
+              key={activeProfile?.id ?? "no-profile-prashna"}
+              activeProfile={activeProfile}
+              onInterpretInAi={navigateFromPrashnaToAi}
+            />
+          ) : activeNav === "doshas-remedies" ? (
+            <DoshasRemediesWorkspace
+              key={activeProfile?.id ?? "no-profile-doshas"}
+              activeProfile={activeProfile}
+              onSelectProfilesTab={() => setSection("profiles")}
+              onOpenNewProfileDrawer={() => setDrawerOpen(true)}
+              onNavigateToMatchmaking={() => setSection("matchmaking")}
+            />
           ) : activeNav === "ai-astrologer" ? (
             <AiAstrologerWorkspace
-              key={activeProfile?.id ?? "no-profile-ai"}
+              key={`${activeProfile?.id ?? "no-profile-ai"}:${urlKpHorary ?? "none"}`}
               activeProfile={activeProfile}
+              initialKpHorary={urlKpHorary}
+              initialPrompt={urlPromptParam}
               onSelectProfilesTab={() => setSection("profiles")}
               onOpenNewProfileDrawer={() => setDrawerOpen(true)}
             />

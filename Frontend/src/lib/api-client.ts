@@ -30,6 +30,14 @@ import type {
   TransitSnapshotEnvelope,
   TransitSnapshotRequestPayload,
 } from "@/types/transits";
+import type {
+  DoshasAndRemediesEnvelope,
+  DoshasAndRemediesRequestPayload,
+  PrashnaEnvelope,
+  PrashnaRequestPayload,
+  VarshaphalEnvelope,
+  VarshaphalRequestPayload,
+} from "@/types/m6-engines";
 import type { VedicChartEnvelope, VedicChartRequestPayload } from "@/types/vedic";
 import type {
   AiMessageListResponsePayload,
@@ -294,6 +302,39 @@ export function fetchTransitEvents(
 ): Promise<{ chart: TransitEventsEnvelope; headerCacheStatus: string | null }> {
   return postChartEnvelope<TransitEventsRequestPayload, TransitEventsEnvelope>(
     "/api/v1/transits/events",
+    auth,
+    payload,
+  );
+}
+
+export function fetchVarshaphalChart(
+  auth: ApiFetchAuthContext,
+  payload: VarshaphalRequestPayload,
+): Promise<{ chart: VarshaphalEnvelope; headerCacheStatus: string | null }> {
+  return postChartEnvelope<VarshaphalRequestPayload, VarshaphalEnvelope>(
+    "/api/v1/charts/varshaphal",
+    auth,
+    payload,
+  );
+}
+
+export function fetchPrashnaChart(
+  auth: ApiFetchAuthContext,
+  payload: PrashnaRequestPayload,
+): Promise<{ chart: PrashnaEnvelope; headerCacheStatus: string | null }> {
+  return postChartEnvelope<PrashnaRequestPayload, PrashnaEnvelope>(
+    "/api/v1/charts/prashna",
+    auth,
+    payload,
+  );
+}
+
+export function fetchDoshasAndRemedies(
+  auth: ApiFetchAuthContext,
+  payload: DoshasAndRemediesRequestPayload,
+): Promise<{ chart: DoshasAndRemediesEnvelope; headerCacheStatus: string | null }> {
+  return postChartEnvelope<DoshasAndRemediesRequestPayload, DoshasAndRemediesEnvelope>(
+    "/api/v1/charts/analysis/doshas-and-remedies",
     auth,
     payload,
   );
