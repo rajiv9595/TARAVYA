@@ -70,10 +70,20 @@ class Settings(BaseSettings):
 
     gemini_api_key: str | None = Field(default=None)
     gemini_embedding_model: str = Field(default="gemini-embedding-001", min_length=1)
-    gemini_extraction_model: str = Field(default="gemini-2.5-flash", min_length=1)
-    gemini_chat_model: str = Field(default="gemini-2.5-flash", min_length=1)
-    gemini_timeout_seconds: float = Field(default=15.0, gt=0.5, le=120.0)
+    gemini_extraction_model: str = Field(default="gemini-3.5-flash-lite", min_length=1)
+    gemini_chat_model: str = Field(default="gemini-3.5-flash-lite", min_length=1)
+    gemini_fallback_models: Annotated[list[str], NoDecode] = Field(
+        default_factory=lambda: [
+            "gemini-3-flash-preview",
+            "gemini-3.8-flash",
+            "gemini-3.7-flash",
+            "gemini-3.5-flash",
+        ]
+    )
+    gemini_timeout_seconds: float = Field(default=35.0, gt=0.5, le=120.0)
     gemini_council_timeout_seconds: float = Field(default=45.0, gt=1.0, le=180.0)
+    gemini_transient_retry_attempts: int = Field(default=2, ge=0, le=5)
+    gemini_transient_retry_delay_seconds: float = Field(default=1.5, ge=0.0, le=15.0)
     embedding_dimension: int = Field(default=768, ge=64, le=3072)
     dev_emails: Annotated[list[str], NoDecode] = Field(default_factory=list)
 
@@ -135,9 +145,8 @@ class Settings(BaseSettings):
             cleaned.append(norm)
         return cleaned
 
-    @field_validator("dev_emails", mode="before")
-    @classmethod
-    def _normalize_dev_emails(cls, value: Any) -> list[str]:
+    @staticmethod
+    def _parse_str_list_input(value: Any, *, field_name: str, lowercase: bool = False) -> list[str]:
         if value is None:
             return []
         raw_items: list[Any]
@@ -148,22 +157,36 @@ class Settings(BaseSettings):
             if stripped.startswith("["):
                 parsed = json.loads(stripped)
                 if not isinstance(parsed, list):
-                    raise ValueError("TARAVYA_DEV_EMAILS JSON value must be a list of strings")
+                    raise ValueError(f"{field_name} JSON value must be a list of strings")
                 raw_items = parsed
             else:
                 raw_items = stripped.split(",")
         elif isinstance(value, (list, tuple, set)):
             raw_items = list(value)
         else:
-            raise ValueError("TARAVYA_DEV_EMAILS must be a list or comma-separated email string")
+            raise ValueError(f"{field_name} must be a list or comma-separated string")
         normalized: list[str] = []
         seen: set[str] = set()
         for item in raw_items:
-            email = str(item).strip().lower()
-            if email and email not in seen:
-                seen.add(email)
-                normalized.append(email)
+            cleaned = str(item).strip()
+            if lowercase:
+                cleaned = cleaned.lower()
+            if cleaned and cleaned not in seen:
+                seen.add(cleaned)
+                normalized.append(cleaned)
         return normalized
+
+    @field_validator("dev_emails", mode="before")
+    @classmethod
+    def _normalize_dev_emails(cls, value: Any) -> list[str]:
+        return cls._parse_str_list_input(value, field_name="TARAVYA_DEV_EMAILS", lowercase=True)
+
+    @field_validator("gemini_fallback_models", mode="before")
+    @classmethod
+    def _normalize_gemini_fallback_models(cls, value: Any) -> list[str]:
+        return cls._parse_str_list_input(
+            value, field_name="TARAVYA_GEMINI_FALLBACK_MODELS", lowercase=False
+        )
 
     @model_validator(mode="after")
     def _validate_auth_secrets(self) -> Self:

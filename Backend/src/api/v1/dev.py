@@ -5,10 +5,10 @@ from __future__ import annotations
 import json
 import logging
 from typing import Annotated, cast
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from arq.connections import ArqRedis
-from fastapi import APIRouter, Depends, Query, Request, status
+from fastapi import APIRouter, Depends, Header, Query, Request, status
 from fastapi.responses import JSONResponse
 from pydantic import ValidationError
 from redis.exceptions import RedisError
@@ -271,9 +271,19 @@ async def enqueue_ingestion(
     knowledge_service: Annotated[DevKnowledgeService, Depends(get_dev_knowledge_service)],
     arq_pool: Annotated[ArqRedis | None, Depends(get_arq_pool)],
     settings: Annotated[Settings, Depends(get_app_settings)],
+    idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
 ) -> JSONResponse:
     """Validate classical text or PDF upload, persist ledger, and enqueue ARQ extraction task."""
     _ = settings
+    cleaned_idem_key = idempotency_key.strip() if idempotency_key is not None else None
+    if cleaned_idem_key == "":
+        cleaned_idem_key = None
+    if cleaned_idem_key is not None and len(cleaned_idem_key) > 128:
+        raise ValidationDomainError(
+            "Idempotency-Key header must not exceed 128 characters.",
+            code="INVALID_IDEMPOTENCY_KEY",
+        )
+
     content_type = request.headers.get("content-type", "").lower()
     source_type: str
     source_title: str
@@ -345,13 +355,17 @@ async def enqueue_ingestion(
         )
 
     correlation_id = get_correlation_id()
+    ingestion_job_id = uuid4()
+    effective_idempotency_key = cleaned_idem_key or f"ingest:{ingestion_job_id}"
     bg_job = await JobRepository(session).create(
         job_type="ingest_knowledge_source",
         user_id=developer.id,
         correlation_id=correlation_id,
+        idempotency_key=effective_idempotency_key,
     )
     ingestion_job = await knowledge_service.create_text_or_pdf_ingestion(
         session,
+        ingestion_job_id=ingestion_job_id,
         created_by_user_id=developer.id,
         source_type=source_type,
         source_title=source_title,

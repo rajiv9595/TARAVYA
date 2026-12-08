@@ -83,8 +83,11 @@ async def enqueue_kundli_report(
 ) -> JSONResponse:
     """Validate BirthProfile ownership and enqueue an ARQ task for Kundli PDF rendering."""
 
+    normalized_key = idempotency_key.strip() if idempotency_key is not None else None
+    if normalized_key == "":
+        normalized_key = None
+
     async def _enqueue_action() -> tuple[int, dict[str, Any]]:
-        normalized_key = idempotency_key.strip() if idempotency_key is not None else None
         job = await job_service.enqueue_kundli_report(
             profile_id=payload.profile_id,
             vedic_request_payload=payload.model_dump(mode="json", exclude={"profile_id"}),
@@ -95,9 +98,9 @@ async def enqueue_kundli_report(
         body = _to_job_accepted(job).model_dump(mode="json")
         return status.HTTP_202_ACCEPTED, body
 
-    if idempotency_key is not None:
+    if normalized_key is not None:
         status_code, body, replayed = await idempotency_service.execute_idempotent(
-            idempotency_key=idempotency_key,
+            idempotency_key=normalized_key,
             endpoint="POST:/api/v1/reports/kundli",
             actor_scope=f"u:{current_user.id}",
             request_payload=payload.model_dump(mode="json"),

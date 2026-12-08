@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import json
+import logging
 import math
 import uuid
 from datetime import UTC, datetime
@@ -22,8 +23,10 @@ from src.integrations.gemini_client import (
     GeminiEmbeddingProvider,
     GeminiRuleExtractor,
     build_embedding_provider,
+    build_gemini_endpoint_url,
     build_rule_extractor,
     l2_normalize_vector,
+    normalize_gemini_model_id,
 )
 from src.models.ai_knowledge import ASTRO_DOMAINS, ASTRO_SYSTEMS, AstrologicalRule, IngestionJob
 from src.repositories.rag_repo import AstrologicalRuleRepository, IngestionJobRepository
@@ -179,6 +182,238 @@ async def test_gemini_embedding_provider_uses_header_and_normalizes() -> None:
         assert rate_err.value.status_code == 503
         assert rate_err.value.is_transient is True
         assert api_secret not in str(rate_err.value)
+
+
+@pytest.mark.unit
+def test_gemini_model_id_normalization_and_url_builder() -> None:
+    """Model IDs strip redundant models/ prefixes and Settings use audited Flash defaults."""
+    defaults = _make_settings()
+    assert defaults.gemini_extraction_model == "gemini-3.5-flash-lite"
+    assert defaults.gemini_chat_model == "gemini-3.5-flash-lite"
+    assert defaults.gemini_embedding_model == "gemini-embedding-001"
+    assert "gemini-3-flash-preview" in defaults.gemini_fallback_models
+
+    assert normalize_gemini_model_id("models/gemini-3.8-flash") == "gemini-3.8-flash"
+    assert (
+        normalize_gemini_model_id("models/models/gemini-3.5-flash-lite") == "gemini-3.5-flash-lite"
+    )
+    assert normalize_gemini_model_id(' "/models/gemini-embedding-001" ') == "gemini-embedding-001"
+
+    assert (
+        build_gemini_endpoint_url("models/gemini-3.8-flash", "generateContent")
+        == "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent"
+    )
+    assert (
+        build_gemini_endpoint_url("models/models/gemini-embedding-001", "embedContent")
+        == "https://generativelanguage.googleapis.com/v1beta/models/gemini-embedding-001:embedContent"
+    )
+
+    with pytest.raises(ValidationDomainError) as bad_model:
+        normalize_gemini_model_id("models/foo/bar")
+    assert bad_model.value.code == "INVALID_GEMINI_MODEL"
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_gemini_rule_extractor_normalizes_model_and_logs_diagnostics(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """GeminiRuleExtractor avoids models/models/ URLs and logs sanitized upstream 404 details."""
+    api_secret = "extractor-secret-token-987"
+    captured_urls: list[str] = []
+    captured_headers: list[dict[str, str]] = []
+    return_404 = False
+
+    def _handler(request: httpx.Request) -> httpx.Response:
+        captured_urls.append(str(request.url))
+        captured_headers.append(dict(request.headers))
+        if return_404:
+            return httpx.Response(
+                status_code=404,
+                json={
+                    "error": {
+                        "code": 404,
+                        "message": (
+                            f"Model not found for key={api_secret}: "
+                            "try another active Gemini model."
+                        ),
+                        "status": "NOT_FOUND",
+                    }
+                },
+            )
+        rules_json = json.dumps(
+            [
+                {
+                    "title": "Hamsa Yoga in Kendra",
+                    "system": "vedic",
+                    "domain": "general",
+                    "condition_json": {"planet": "Jupiter", "kendra": True},
+                    "effect_text": "Jupiter in own or exaltation sign in a Kendra bestows wisdom.",
+                    "source_reference": "BPHS Ch. 75",
+                    "confidence": 0.91,
+                }
+            ]
+        )
+        return httpx.Response(
+            status_code=200,
+            json={"candidates": [{"content": {"parts": [{"text": rules_json}]}}]},
+        )
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(_handler)) as client:
+        extractor = GeminiRuleExtractor(
+            api_key=api_secret,
+            model_name="models/gemini-3.8-flash",
+            http_client=client,
+        )
+        assert extractor.extractor_name == "gemini:gemini-3.8-flash"
+
+        extracted = await extractor.extract_rules(
+            text="Jupiter in Kendra in Pisces forms Hamsa Mahapurusha Yoga.",
+            system="vedic",
+            default_domain="general",
+            source_book="BPHS",
+            source_title="Pancha Mahapurusha",
+        )
+        assert len(extracted) == 1
+        assert extracted[0].title == "Hamsa Yoga in Kendra"
+        assert (
+            captured_urls[0]
+            == "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent"
+        )
+        assert "models/models/" not in captured_urls[0]
+        assert captured_headers[0].get("x-goog-api-key") == api_secret
+
+        return_404 = True
+        with (
+            caplog.at_level(logging.WARNING, logger="taravya.ai.gemini"),
+            pytest.raises(ExternalServiceError) as err_404,
+        ):
+            await extractor.extract_rules(
+                text="Another excerpt triggering 404.",
+                system="kp",
+                default_domain="general",
+                source_book="KP Reader",
+                source_title="House Groupings",
+            )
+
+        assert err_404.value.status_code == 503
+        assert err_404.value.code == "GEMINI_EXTRACTION_ERROR"
+        assert err_404.value.is_transient is False
+        assert err_404.value.details["upstream_status"] == 404
+        assert err_404.value.details["model"] == "gemini-3.8-flash"
+        assert err_404.value.details["upstream_error_status"] == "NOT_FOUND"
+        assert api_secret not in str(err_404.value)
+        assert api_secret not in json.dumps(err_404.value.details)
+
+        warning_text = "\n".join(r.getMessage() for r in caplog.records)
+        assert "404" in warning_text
+        assert "gemini-3.8-flash" in warning_text
+        assert "NOT_FOUND" in warning_text
+        assert api_secret not in warning_text
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_gemini_rule_extractor_falls_back_and_retries_on_503() -> None:
+    """Extractor fails over to fallback models on 503 spikes and retries transient rounds cleanly."""
+    seen_urls: list[str] = []
+    mode = "failover_once"
+
+    def _handler(request: httpx.Request) -> httpx.Response:
+        url = str(request.url)
+        seen_urls.append(url)
+        if mode == "failover_once":
+            if "gemini-3.5-flash-lite" in url:
+                return httpx.Response(
+                    status_code=503,
+                    json={
+                        "error": {"code": 503, "message": "high demand", "status": "UNAVAILABLE"}
+                    },
+                )
+        elif mode == "retry_round":
+            if len(seen_urls) <= 2:
+                return httpx.Response(
+                    status_code=503,
+                    json={
+                        "error": {"code": 503, "message": "high demand", "status": "UNAVAILABLE"}
+                    },
+                )
+        elif mode == "bad_request":
+            return httpx.Response(
+                status_code=400,
+                json={
+                    "error": {"code": 400, "message": "bad payload", "status": "INVALID_ARGUMENT"}
+                },
+            )
+
+        rules_json = json.dumps(
+            [
+                {
+                    "title": "KP 10th Cusp Career Grouping",
+                    "system": "kp",
+                    "domain": "career",
+                    "condition_json": {"houses": [2, 6, 10, 11]},
+                    "effect_text": "Signification of 2, 6, 10, 11 promotes career rise.",
+                    "source_reference": "KP House Groupings",
+                    "confidence": 0.9,
+                }
+            ]
+        )
+        return httpx.Response(
+            status_code=200,
+            json={"candidates": [{"content": {"parts": [{"text": rules_json}]}}]},
+        )
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(_handler)) as client:
+        extractor = GeminiRuleExtractor(
+            api_key="test-key",
+            model_name="gemini-3.5-flash-lite",
+            fallback_models=["gemini-3-flash-preview"],
+            max_transient_retries=1,
+            retry_delay_seconds=0.0,
+            http_client=client,
+        )
+
+        # 1) Primary hits 503 -> immediate failover to gemini-3-flash-preview
+        res1 = await extractor.extract_rules(
+            text="KP Houses 2, 6, 10, 11.",
+            system="kp",
+            default_domain="career",
+            source_book="KP",
+            source_title="Groups",
+        )
+        assert len(res1) == 1
+        assert len(seen_urls) == 2
+        assert "gemini-3.5-flash-lite:generateContent" in seen_urls[0]
+        assert "gemini-3-flash-preview:generateContent" in seen_urls[1]
+
+        # 2) Both models hit 503 in round 1 -> retries round 2 and succeeds on primary recovery
+        seen_urls.clear()
+        mode = "retry_round"
+        res2 = await extractor.extract_rules(
+            text="KP Houses recovery.",
+            system="kp",
+            default_domain="career",
+            source_book="KP",
+            source_title="Groups",
+        )
+        assert len(res2) == 1
+        assert len(seen_urls) == 3
+        assert "gemini-3.5-flash-lite:generateContent" in seen_urls[2]
+
+        # 3) Non-transient 400 fails fast without failover or retries
+        seen_urls.clear()
+        mode = "bad_request"
+        with pytest.raises(ExternalServiceError) as err_400:
+            await extractor.extract_rules(
+                text="Invalid prompt test.",
+                system="kp",
+                default_domain="career",
+                source_book="KP",
+                source_title="Groups",
+            )
+        assert err_400.value.is_transient is False
+        assert len(seen_urls) == 1
 
 
 @pytest.mark.unit

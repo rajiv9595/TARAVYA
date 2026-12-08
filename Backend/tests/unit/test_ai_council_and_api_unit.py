@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import uuid
 from collections.abc import AsyncIterator
 from datetime import UTC, date, datetime, time
@@ -188,17 +189,117 @@ async def test_llm_provider_prod_503_and_header_security() -> None:
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(_handler)) as client:
         llm = GeminiLLMProvider(api_key=secret, http_client=client)
+        assert llm.model_name == "gemini-3.5-flash-lite"
         parsed = await llm.generate_json(
             system_prompt="NODE0_ROUTER", user_prompt="How is my career?"
         )
         assert parsed == {"emotion_state": "calm_curious", "domain": "career"}
         assert seen_headers[0].get("x-goog-api-key") == secret
         assert "key=" not in seen_urls[0]
+        assert (
+            seen_urls[0]
+            == "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent"
+        )
 
         with pytest.raises(ExternalServiceError) as upstream_err:
             await llm.generate_text(system_prompt="test", user_prompt="err500")
         assert upstream_err.value.status_code == 503
+        assert upstream_err.value.details["model"] == "gemini-3.5-flash-lite"
         assert secret not in str(upstream_err.value)
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_gemini_llm_provider_fails_over_on_503() -> None:
+    """GeminiLLMProvider switches to configured fallback model on transient 503 spikes."""
+    urls: list[str] = []
+
+    def _handler(request: httpx.Request) -> httpx.Response:
+        url = str(request.url)
+        urls.append(url)
+        if "gemini-3.5-flash-lite" in url:
+            return httpx.Response(
+                status_code=503,
+                json={"error": {"code": 503, "message": "high demand", "status": "UNAVAILABLE"}},
+            )
+        return httpx.Response(
+            status_code=200,
+            json={
+                "candidates": [
+                    {
+                        "content": {
+                            "parts": [
+                                {"text": '{"emotion_state":"calm_curious","domain":"career"}'}
+                            ]
+                        }
+                    }
+                ]
+            },
+        )
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(_handler)) as client:
+        llm = GeminiLLMProvider(
+            api_key="test-key",
+            model_name="gemini-3.5-flash-lite",
+            fallback_models=["gemini-3-flash-preview"],
+            max_transient_retries=1,
+            retry_delay_seconds=0.0,
+            http_client=client,
+        )
+        out = await llm.generate_json(system_prompt="NODE0_ROUTER", user_prompt="Career?")
+        assert out == {"emotion_state": "calm_curious", "domain": "career"}
+        assert len(urls) == 2
+        assert "gemini-3-flash-preview:generateContent" in urls[1]
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_gemini_llm_provider_normalizes_prefix_and_logs_404(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """GeminiLLMProvider strips models/ prefix and logs model + status without leaking keys."""
+    secret = "gemini-council-secret-xyz"
+    urls: list[str] = []
+
+    def _handler(request: httpx.Request) -> httpx.Response:
+        urls.append(str(request.url))
+        return httpx.Response(
+            status_code=404,
+            json={
+                "error": {
+                    "code": 404,
+                    "message": f"Model missing for key={secret}",
+                    "status": "NOT_FOUND",
+                }
+            },
+        )
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(_handler)) as client:
+        llm = GeminiLLMProvider(
+            api_key=secret,
+            model_name="models/gemini-3.5-flash-lite",
+            http_client=client,
+        )
+        assert llm.model_name == "gemini-3.5-flash-lite"
+        with (
+            caplog.at_level(logging.WARNING, logger="taravya.ai.gemini"),
+            pytest.raises(ExternalServiceError) as exc_info,
+        ):
+            await llm.generate_text(system_prompt="sys", user_prompt="hello")
+
+    assert (
+        urls[0]
+        == "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent"
+    )
+    assert exc_info.value.code == "GEMINI_CHAT_ERROR"
+    assert exc_info.value.details["model"] == "gemini-3.5-flash-lite"
+    assert exc_info.value.details["upstream_error_status"] == "NOT_FOUND"
+    assert secret not in str(exc_info.value)
+    log_output = "\n".join(r.getMessage() for r in caplog.records)
+    assert "gemini-3.5-flash-lite" in log_output
+    assert "404" in log_output
+    assert "NOT_FOUND" in log_output
+    assert secret not in log_output
 
 
 @pytest.mark.unit

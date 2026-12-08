@@ -64,9 +64,13 @@ class JobService:
                 code="JOB_QUEUE_UNAVAILABLE",
             )
 
-        if idempotency_key is not None:
+        cleaned_idem_key = idempotency_key.strip() if idempotency_key is not None else None
+        if cleaned_idem_key == "":
+            cleaned_idem_key = None
+
+        if cleaned_idem_key is not None:
             existing_job = await self._job_repo.get_by_idempotency_key(
-                idempotency_key,
+                cleaned_idem_key,
                 user_id=user_id,
             )
             if existing_job is not None:
@@ -84,18 +88,19 @@ class JobService:
                     user_id=user_id,
                     profile_id=profile_id,
                     correlation_id=correlation_id,
-                    idempotency_key=idempotency_key,
+                    idempotency_key=cleaned_idem_key,
                     max_attempts=self._settings.arq_max_tries,
                 )
                 await self._session.commit()
         else:
+            generated_job_id = uuid4()
             job = await self._job_repo.create(
-                job_id=uuid4(),
+                job_id=generated_job_id,
                 job_type="generate_kundli_pdf",
                 user_id=user_id,
                 profile_id=profile_id,
                 correlation_id=correlation_id,
-                idempotency_key=None,
+                idempotency_key=f"generate_kundli_pdf:{generated_job_id}",
                 max_attempts=self._settings.arq_max_tries,
             )
             await self._session.commit()

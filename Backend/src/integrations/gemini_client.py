@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import logging
 import math
 import re
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Any, Final, Protocol
 
@@ -24,7 +25,9 @@ logging.getLogger("httpx").setLevel(logging.WARNING)
 logging.getLogger("httpcore").setLevel(logging.WARNING)
 
 _GEMINI_API_BASE: Final[str] = "https://generativelanguage.googleapis.com/v1beta"
+_DEFAULT_GEMINI_FLASH_MODEL: Final[str] = "gemini-3.5-flash-lite"
 _VALID_MODEL_RE: Final[re.Pattern[str]] = re.compile(r"^[A-Za-z0-9._-]+$")
+_VALID_ACTION_RE: Final[re.Pattern[str]] = re.compile(r"^[A-Za-z0-9_]+$")
 _WORD_RE: Final[re.Pattern[str]] = re.compile(r"[a-z0-9_]{2,}")
 
 _DOMAIN_KEYWORDS: Final[dict[str, tuple[str, ...]]] = {
@@ -210,16 +213,262 @@ def l2_normalize_vector(values: Sequence[float]) -> list[float]:
     return [v / norm for v in cleaned]
 
 
-def _validate_model_id(model: str) -> str:
-    cleaned = model.strip()
-    if cleaned.startswith("models/"):
-        cleaned = cleaned.removeprefix("models/")
+def normalize_gemini_model_id(model: str) -> str:
+    """Strip whitespace, quotes, and leading/repeated 'models/' prefixes and validate."""
+    cleaned = model.strip().strip("\"'").lstrip("/")
+    while cleaned.startswith("models/"):
+        cleaned = cleaned.removeprefix("models/").lstrip("/")
     if not cleaned or not _VALID_MODEL_RE.fullmatch(cleaned):
         raise ValidationDomainError(
             "Invalid Gemini model identifier configured.",
             code="INVALID_GEMINI_MODEL",
         )
     return cleaned
+
+
+def _validate_model_id(model: str) -> str:
+    return normalize_gemini_model_id(model)
+
+
+def build_gemini_endpoint_url(model: str, action: str) -> str:
+    """Build v1beta Gemini REST URL without duplicating the 'models/' prefix."""
+    normalized_model = normalize_gemini_model_id(model)
+    cleaned_action = action.strip().lstrip(":/")
+    if not cleaned_action or not _VALID_ACTION_RE.fullmatch(cleaned_action):
+        raise ValidationDomainError(
+            "Invalid Gemini API action configured.",
+            code="INVALID_GEMINI_ACTION",
+        )
+    return f"{_GEMINI_API_BASE}/models/{normalized_model}:{cleaned_action}"
+
+
+def _sanitize_error_text(raw: str, *, api_key: str, max_len: int = 300) -> str:
+    """Collapse whitespace, scrub any secret key occurrence, and bound length."""
+    collapsed = " ".join(raw.split())
+    if api_key and api_key in collapsed:
+        collapsed = collapsed.replace(api_key, "[REDACTED]")
+    collapsed = re.sub(r"([?&]key=)[^&\s\"']+", r"\1[REDACTED]", collapsed)
+    if len(collapsed) > max_len:
+        return collapsed[: max_len - 3] + "..."
+    return collapsed
+
+
+def _parse_gemini_error_response(
+    response: httpx.Response, *, api_key: str
+) -> tuple[str | None, str | None]:
+    """Extract (upstream_error_status, sanitized_upstream_message) without exposing secrets."""
+    upstream_status_label: str | None = None
+    raw_message = ""
+    try:
+        body = response.json()
+    except Exception:
+        body = None
+
+    if isinstance(body, dict):
+        err_obj = body.get("error")
+        if isinstance(err_obj, dict):
+            status_val = err_obj.get("status")
+            if isinstance(status_val, str) and status_val.strip():
+                upstream_status_label = _sanitize_error_text(
+                    status_val, api_key=api_key, max_len=64
+                )
+            msg_val = err_obj.get("message")
+            if isinstance(msg_val, str) and msg_val.strip():
+                raw_message = msg_val
+        elif isinstance(err_obj, str) and err_obj.strip():
+            raw_message = err_obj
+
+    if not raw_message:
+        raw_message = response.text or ""
+
+    sanitized_msg = (
+        _sanitize_error_text(raw_message, api_key=api_key) if raw_message.strip() else None
+    )
+    return upstream_status_label, sanitized_msg
+
+
+def _build_candidate_model_chain(
+    primary: str,
+    fallback_models: Sequence[str] = (),
+) -> tuple[str, ...]:
+    """Return deduplicated ordered model tuple starting with normalized primary."""
+    ordered: list[str] = [normalize_gemini_model_id(primary)]
+    for raw_candidate in fallback_models:
+        if not str(raw_candidate).strip():
+            continue
+        norm = normalize_gemini_model_id(str(raw_candidate))
+        if norm not in ordered:
+            ordered.append(norm)
+    return tuple(ordered)
+
+
+def _build_gemini_http_error(
+    *,
+    response: httpx.Response,
+    operation: str,
+    error_code: str,
+    model_name: str,
+    api_key: str,
+) -> ExternalServiceError:
+    """Log sanitized upstream diagnostics (never API keys) and build ExternalServiceError."""
+    status_code = response.status_code
+    is_transient = status_code in {408, 429, 500, 502, 503, 504}
+    upstream_err_status, upstream_msg = _parse_gemini_error_response(response, api_key=api_key)
+    logger.warning(
+        "Gemini %s API returned HTTP %s for model=%s (upstream_error_status=%s): %s",
+        operation,
+        status_code,
+        model_name,
+        upstream_err_status or "UNKNOWN",
+        upstream_msg or "no upstream error message",
+    )
+    details: dict[str, Any] = {
+        "upstream_status": status_code,
+        "model": model_name,
+    }
+    if upstream_err_status:
+        details["upstream_error_status"] = upstream_err_status
+    if upstream_msg:
+        details["upstream_message"] = upstream_msg
+    detail_suffix = (
+        f" (model={model_name}, reason={upstream_msg})"
+        if upstream_msg
+        else f" (model={model_name})"
+    )
+    return ExternalServiceError(
+        f"Gemini {operation} API returned status {status_code}{detail_suffix}.",
+        code=error_code,
+        status_code=503,
+        details=details,
+        is_transient=is_transient,
+    )
+
+
+async def _post_gemini_json(
+    *,
+    candidate_models: Sequence[str],
+    action: str,
+    payload: dict[str, Any] | Callable[[str], dict[str, Any]],
+    api_key: str,
+    request_timeout: httpx.Timeout,
+    operation: str,
+    error_code: str,
+    http_client: httpx.AsyncClient | None,
+    max_transient_retries: int = 0,
+    retry_delay_seconds: float = 0.0,
+) -> dict[str, Any]:
+    """Post JSON to Gemini with ordered model failover and exponential transient backoff."""
+    models = tuple(candidate_models)
+    headers = {
+        "x-goog-api-key": api_key,
+        "Content-Type": "application/json",
+    }
+    total_rounds = 1 + max(0, max_transient_retries)
+    last_error: ExternalServiceError | None = None
+
+    for round_idx in range(total_rounds):
+        round_saw_transient = False
+
+        for model_idx, model_name in enumerate(models):
+            url = build_gemini_endpoint_url(model_name, action)
+            request_payload = payload(model_name) if callable(payload) else payload
+            try:
+                if http_client is not None:
+                    response = await http_client.post(
+                        url,
+                        json=request_payload,
+                        headers=headers,
+                        timeout=request_timeout,
+                    )
+                else:
+                    async with httpx.AsyncClient(
+                        timeout=request_timeout,
+                        follow_redirects=False,
+                    ) as client:
+                        response = await client.post(url, json=request_payload, headers=headers)
+            except httpx.TimeoutException:
+                logger.warning(
+                    "Gemini %s request timed out for model=%s (round=%d/%d).",
+                    operation,
+                    model_name,
+                    round_idx + 1,
+                    total_rounds,
+                )
+                last_error = ExternalServiceError(
+                    f"Gemini {operation} request timed out (model={model_name}).",
+                    code="GEMINI_TIMEOUT",
+                    status_code=503,
+                    details={"model": model_name},
+                    is_transient=True,
+                )
+                round_saw_transient = True
+                continue
+            except httpx.RequestError:
+                logger.warning(
+                    "Gemini %s network error for model=%s (round=%d/%d).",
+                    operation,
+                    model_name,
+                    round_idx + 1,
+                    total_rounds,
+                )
+                last_error = ExternalServiceError(
+                    f"Gemini {operation} network error (model={model_name}).",
+                    code="GEMINI_NETWORK_ERROR",
+                    status_code=503,
+                    details={"model": model_name},
+                    is_transient=True,
+                )
+                round_saw_transient = True
+                continue
+
+            if response.status_code >= 400:
+                err = _build_gemini_http_error(
+                    response=response,
+                    operation=operation,
+                    error_code=error_code,
+                    model_name=model_name,
+                    api_key=api_key,
+                )
+                last_error = err
+                if err.is_transient:
+                    round_saw_transient = True
+                    continue
+                if response.status_code == 404 and model_idx + 1 < len(models):
+                    continue
+                raise err
+
+            data = response.json()
+            if not isinstance(data, dict):
+                raise ExternalServiceError(
+                    f"Unexpected response format from Gemini {operation} API.",
+                    code="GEMINI_INVALID_RESPONSE",
+                    status_code=503,
+                    is_transient=False,
+                )
+            if round_idx > 0 or model_idx > 0:
+                logger.info(
+                    "Gemini %s succeeded on fallback/retry attempt %d using model=%s (primary=%s).",
+                    operation,
+                    round_idx + 1,
+                    model_name,
+                    models[0],
+                )
+            return data
+
+        if round_saw_transient and round_idx + 1 < total_rounds:
+            if retry_delay_seconds > 0:
+                await asyncio.sleep(min(retry_delay_seconds * (2**round_idx), 10.0))
+        else:
+            break
+
+    if last_error is not None:
+        raise last_error
+    raise ExternalServiceError(
+        f"Gemini {operation} request failed with no candidate models available.",
+        code=error_code,
+        status_code=503,
+        is_transient=True,
+    )
 
 
 class DeterministicStubEmbeddingProvider:
@@ -303,6 +552,8 @@ class GeminiEmbeddingProvider:
         dimension: int = EMBEDDING_VECTOR_DIM,
         timeout_seconds: float = 15.0,
         http_client: httpx.AsyncClient | None = None,
+        max_transient_retries: int = 0,
+        retry_delay_seconds: float = 1.0,
     ) -> None:
         cleaned_key = api_key.strip()
         if not cleaned_key:
@@ -317,6 +568,8 @@ class GeminiEmbeddingProvider:
         self._dimension = dimension
         self._timeout = httpx.Timeout(timeout_seconds)
         self._http_client = http_client
+        self._max_transient_retries = max(0, max_transient_retries)
+        self._retry_delay_seconds = max(0.0, retry_delay_seconds)
 
     @property
     def model_name(self) -> str:
@@ -326,59 +579,19 @@ class GeminiEmbeddingProvider:
     def dimension(self) -> int:
         return self._dimension
 
-    async def _post_json(self, url: str, payload: dict[str, Any]) -> dict[str, Any]:
-        headers = {
-            "x-goog-api-key": self._api_key,
-            "Content-Type": "application/json",
-        }
-        try:
-            if self._http_client is not None:
-                response = await self._http_client.post(
-                    url,
-                    json=payload,
-                    headers=headers,
-                    timeout=self._timeout,
-                )
-            else:
-                async with httpx.AsyncClient(
-                    timeout=self._timeout,
-                    follow_redirects=False,
-                ) as client:
-                    response = await client.post(url, json=payload, headers=headers)
-        except httpx.TimeoutException as exc:
-            raise ExternalServiceError(
-                "Gemini embedding request timed out.",
-                code="GEMINI_TIMEOUT",
-                status_code=503,
-                is_transient=True,
-            ) from exc
-        except httpx.RequestError as exc:
-            raise ExternalServiceError(
-                "Gemini embedding network error.",
-                code="GEMINI_NETWORK_ERROR",
-                status_code=503,
-                is_transient=True,
-            ) from exc
-
-        if response.status_code >= 400:
-            is_transient = response.status_code in {408, 429, 500, 502, 503, 504}
-            raise ExternalServiceError(
-                f"Gemini embedding API returned status {response.status_code}.",
-                code="GEMINI_EMBEDDING_ERROR",
-                status_code=503,
-                details={"upstream_status": response.status_code},
-                is_transient=is_transient,
-            )
-
-        data = response.json()
-        if not isinstance(data, dict):
-            raise ExternalServiceError(
-                "Unexpected response format from Gemini embedding API.",
-                code="GEMINI_INVALID_RESPONSE",
-                status_code=503,
-                is_transient=False,
-            )
-        return data
+    async def _post_json(self, action: str, payload: dict[str, Any]) -> dict[str, Any]:
+        return await _post_gemini_json(
+            candidate_models=(self._model_name,),
+            action=action,
+            payload=payload,
+            api_key=self._api_key,
+            request_timeout=self._timeout,
+            operation="embedding",
+            error_code="GEMINI_EMBEDDING_ERROR",
+            http_client=self._http_client,
+            max_transient_retries=self._max_transient_retries,
+            retry_delay_seconds=self._retry_delay_seconds,
+        )
 
     def _validate_and_normalize(self, raw_values: Any) -> list[float]:
         if not isinstance(raw_values, list) or len(raw_values) != self._dimension:
@@ -403,14 +616,13 @@ class GeminiEmbeddingProvider:
                 "Cannot embed blank text.",
                 code="BLANK_EMBEDDING_INPUT",
             )
-        url = f"{_GEMINI_API_BASE}/models/{self._model_name}:embedContent"
         payload = {
             "model": f"models/{self._model_name}",
             "content": {"parts": [{"text": cleaned}]},
             "taskType": task_type,
             "outputDimensionality": self._dimension,
         }
-        data = await self._post_json(url, payload)
+        data = await self._post_json("embedContent", payload)
         embedding_obj = data.get("embedding")
         raw_values = embedding_obj.get("values") if isinstance(embedding_obj, dict) else None
         return self._validate_and_normalize(raw_values)
@@ -431,7 +643,6 @@ class GeminiEmbeddingProvider:
             )
 
         results: list[list[float]] = []
-        url = f"{_GEMINI_API_BASE}/models/{self._model_name}:batchEmbedContents"
         batch_size = 50
         for offset in range(0, len(cleaned_texts), batch_size):
             chunk = cleaned_texts[offset : offset + batch_size]
@@ -446,7 +657,7 @@ class GeminiEmbeddingProvider:
                     for item in chunk
                 ]
             }
-            data = await self._post_json(url, payload)
+            data = await self._post_json("batchEmbedContents", payload)
             embeddings = data.get("embeddings")
             if not isinstance(embeddings, list) or len(embeddings) != len(chunk):
                 raise ExternalServiceError(
@@ -566,9 +777,12 @@ class GeminiRuleExtractor:
         self,
         *,
         api_key: str,
-        model_name: str = "gemini-2.5-flash",
-        timeout_seconds: float = 15.0,
+        model_name: str = _DEFAULT_GEMINI_FLASH_MODEL,
+        fallback_models: Sequence[str] = (),
+        timeout_seconds: float = 35.0,
         http_client: httpx.AsyncClient | None = None,
+        max_transient_retries: int = 0,
+        retry_delay_seconds: float = 1.0,
     ) -> None:
         cleaned_key = api_key.strip()
         if not cleaned_key:
@@ -579,9 +793,12 @@ class GeminiRuleExtractor:
                 is_transient=False,
             )
         self._api_key = cleaned_key
-        self._model_name = _validate_model_id(model_name)
+        self._candidate_models = _build_candidate_model_chain(model_name, fallback_models)
+        self._model_name = self._candidate_models[0]
         self._timeout = httpx.Timeout(timeout_seconds)
         self._http_client = http_client
+        self._max_transient_retries = max(0, max_transient_retries)
+        self._retry_delay_seconds = max(0.0, retry_delay_seconds)
 
     @property
     def extractor_name(self) -> str:
@@ -620,11 +837,6 @@ class GeminiRuleExtractor:
             f"Excerpt:\n{cleaned[:12000]}"
         )
 
-        url = f"{_GEMINI_API_BASE}/models/{self._model_name}:generateContent"
-        headers = {
-            "x-goog-api-key": self._api_key,
-            "Content-Type": "application/json",
-        }
         payload = {
             "contents": [{"role": "user", "parts": [{"text": prompt}]}],
             "generationConfig": {
@@ -633,46 +845,18 @@ class GeminiRuleExtractor:
             },
         }
 
-        try:
-            if self._http_client is not None:
-                response = await self._http_client.post(
-                    url,
-                    json=payload,
-                    headers=headers,
-                    timeout=self._timeout,
-                )
-            else:
-                async with httpx.AsyncClient(
-                    timeout=self._timeout,
-                    follow_redirects=False,
-                ) as client:
-                    response = await client.post(url, json=payload, headers=headers)
-        except httpx.TimeoutException as exc:
-            raise ExternalServiceError(
-                "Gemini extraction request timed out.",
-                code="GEMINI_TIMEOUT",
-                status_code=503,
-                is_transient=True,
-            ) from exc
-        except httpx.RequestError as exc:
-            raise ExternalServiceError(
-                "Gemini extraction network error.",
-                code="GEMINI_NETWORK_ERROR",
-                status_code=503,
-                is_transient=True,
-            ) from exc
-
-        if response.status_code >= 400:
-            is_transient = response.status_code in {408, 429, 500, 502, 503, 504}
-            raise ExternalServiceError(
-                f"Gemini extraction API returned status {response.status_code}.",
-                code="GEMINI_EXTRACTION_ERROR",
-                status_code=503,
-                details={"upstream_status": response.status_code},
-                is_transient=is_transient,
-            )
-
-        body = response.json()
+        body = await _post_gemini_json(
+            candidate_models=self._candidate_models,
+            action="generateContent",
+            payload=payload,
+            api_key=self._api_key,
+            request_timeout=self._timeout,
+            operation="extraction",
+            error_code="GEMINI_EXTRACTION_ERROR",
+            http_client=self._http_client,
+            max_transient_retries=self._max_transient_retries,
+            retry_delay_seconds=self._retry_delay_seconds,
+        )
         raw_json_text = _extract_candidate_text(body)
         if not raw_json_text:
             return []
@@ -759,6 +943,10 @@ def _extract_candidate_text(response_body: dict[str, Any]) -> str:
     return ""
 
 
+def _resolve_retry_delay(settings: Settings) -> float:
+    return 0.0 if settings.env == "test" else settings.gemini_transient_retry_delay_seconds
+
+
 def build_embedding_provider(
     settings: Settings,
     *,
@@ -773,6 +961,8 @@ def build_embedding_provider(
             dimension=settings.embedding_dimension,
             timeout_seconds=settings.gemini_timeout_seconds,
             http_client=http_client,
+            max_transient_retries=settings.gemini_transient_retry_attempts,
+            retry_delay_seconds=_resolve_retry_delay(settings),
         )
     if settings.env in ("development", "test"):
         return DeterministicStubEmbeddingProvider(dimension=settings.embedding_dimension)
@@ -795,8 +985,11 @@ def build_rule_extractor(
         return GeminiRuleExtractor(
             api_key=api_key,
             model_name=settings.gemini_extraction_model,
+            fallback_models=settings.gemini_fallback_models,
             timeout_seconds=settings.gemini_timeout_seconds,
             http_client=http_client,
+            max_transient_retries=settings.gemini_transient_retry_attempts,
+            retry_delay_seconds=_resolve_retry_delay(settings),
         )
     if settings.env in ("development", "test"):
         return DeterministicRuleExtractor()
@@ -841,9 +1034,12 @@ class GeminiLLMProvider:
         self,
         *,
         api_key: str,
-        model_name: str = "gemini-2.5-flash",
+        model_name: str = _DEFAULT_GEMINI_FLASH_MODEL,
+        fallback_models: Sequence[str] = (),
         timeout_seconds: float = 45.0,
         http_client: httpx.AsyncClient | None = None,
+        max_transient_retries: int = 0,
+        retry_delay_seconds: float = 1.0,
     ) -> None:
         cleaned_key = api_key.strip()
         if not cleaned_key:
@@ -854,9 +1050,12 @@ class GeminiLLMProvider:
                 is_transient=False,
             )
         self._api_key = cleaned_key
-        self._model_name = _validate_model_id(model_name)
+        self._candidate_models = _build_candidate_model_chain(model_name, fallback_models)
+        self._model_name = self._candidate_models[0]
         self._timeout = httpx.Timeout(timeout_seconds)
         self._http_client = http_client
+        self._max_transient_retries = max(0, max_transient_retries)
+        self._retry_delay_seconds = max(0.0, retry_delay_seconds)
 
     @property
     def model_name(self) -> str:
@@ -870,11 +1069,6 @@ class GeminiLLMProvider:
         temperature: float,
         json_mode: bool,
     ) -> str:
-        url = f"{_GEMINI_API_BASE}/models/{self._model_name}:generateContent"
-        headers = {
-            "x-goog-api-key": self._api_key,
-            "Content-Type": "application/json",
-        }
         generation_config: dict[str, Any] = {"temperature": temperature}
         if json_mode:
             generation_config["responseMimeType"] = "application/json"
@@ -884,46 +1078,20 @@ class GeminiLLMProvider:
             "contents": [{"role": "user", "parts": [{"text": user_prompt}]}],
             "generationConfig": generation_config,
         }
-        try:
-            if self._http_client is not None:
-                response = await self._http_client.post(
-                    url,
-                    json=payload,
-                    headers=headers,
-                    timeout=self._timeout,
-                )
-            else:
-                async with httpx.AsyncClient(
-                    timeout=self._timeout,
-                    follow_redirects=False,
-                ) as client:
-                    response = await client.post(url, json=payload, headers=headers)
-        except httpx.TimeoutException as exc:
-            raise ExternalServiceError(
-                "Gemini council request timed out.",
-                code="GEMINI_TIMEOUT",
-                status_code=503,
-                is_transient=True,
-            ) from exc
-        except httpx.RequestError as exc:
-            raise ExternalServiceError(
-                "Gemini council network error.",
-                code="GEMINI_NETWORK_ERROR",
-                status_code=503,
-                is_transient=True,
-            ) from exc
+        data = await _post_gemini_json(
+            candidate_models=self._candidate_models,
+            action="generateContent",
+            payload=payload,
+            api_key=self._api_key,
+            request_timeout=self._timeout,
+            operation="council",
+            error_code="GEMINI_CHAT_ERROR",
+            http_client=self._http_client,
+            max_transient_retries=self._max_transient_retries,
+            retry_delay_seconds=self._retry_delay_seconds,
+        )
 
-        if response.status_code >= 400:
-            is_transient = response.status_code in {408, 429, 500, 502, 503, 504}
-            raise ExternalServiceError(
-                f"Gemini council API returned status {response.status_code}.",
-                code="GEMINI_CHAT_ERROR",
-                status_code=503,
-                details={"upstream_status": response.status_code},
-                is_transient=is_transient,
-            )
-
-        text_out = _extract_candidate_text(response.json())
+        text_out = _extract_candidate_text(data)
         if not text_out:
             raise ExternalServiceError(
                 "Gemini council returned an empty response.",
@@ -1298,8 +1466,11 @@ def build_llm_provider(
         return GeminiLLMProvider(
             api_key=api_key,
             model_name=settings.gemini_chat_model,
+            fallback_models=settings.gemini_fallback_models,
             timeout_seconds=settings.gemini_council_timeout_seconds,
             http_client=http_client,
+            max_transient_retries=settings.gemini_transient_retry_attempts,
+            retry_delay_seconds=_resolve_retry_delay(settings),
         )
     if settings.env in ("development", "test"):
         return DeterministicStubLLMProvider()
@@ -1309,494 +1480,3 @@ def build_llm_provider(
         status_code=503,
         is_transient=False,
     )
-
-
-class LLMProvider(Protocol):
-    """Abstract async text/JSON generation backend for Multi-Agent Council nodes."""
-
-    @property
-    def model_name(self) -> str:
-        """Identifier of the backing chat model."""
-
-    async def generate_json(
-        self,
-        *,
-        system_prompt: str,
-        user_prompt: str,
-        temperature: float = 0.15,
-    ) -> dict[str, Any]:
-        """Generate structured JSON output constrained by prompt schema."""
-
-    async def generate_text(
-        self,
-        *,
-        system_prompt: str,
-        user_prompt: str,
-        temperature: float = 0.25,
-    ) -> str:
-        """Generate grounded archival prose response."""
-
-
-class GeminiLLMProvider:
-    """Async Gemini generateContent client sending keys exclusively in x-goog-api-key header."""
-
-    def __init__(
-        self,
-        *,
-        api_key: str,
-        model_name: str = "gemini-2.5-flash",
-        timeout_seconds: float = 45.0,
-        http_client: httpx.AsyncClient | None = None,
-    ) -> None:
-        cleaned_key = api_key.strip()
-        if not cleaned_key:
-            raise ExternalServiceError(
-                "Gemini API key is required for GeminiLLMProvider.",
-                code="GEMINI_API_KEY_MISSING",
-                status_code=503,
-                is_transient=False,
-            )
-        self._api_key = cleaned_key
-        self._model_name = _validate_model_id(model_name)
-        self._timeout = httpx.Timeout(timeout_seconds)
-        self._http_client = http_client
-
-    @property
-    def model_name(self) -> str:
-        return self._model_name
-
-    async def _invoke(
-        self,
-        *,
-        system_prompt: str,
-        user_prompt: str,
-        temperature: float,
-        json_mode: bool,
-    ) -> str:
-        url = f"{_GEMINI_API_BASE}/models/{self._model_name}:generateContent"
-        headers = {
-            "x-goog-api-key": self._api_key,
-            "Content-Type": "application/json",
-        }
-        generation_config: dict[str, Any] = {"temperature": temperature}
-        if json_mode:
-            generation_config["responseMimeType"] = "application/json"
-
-        payload = {
-            "systemInstruction": {"parts": [{"text": system_prompt}]},
-            "contents": [{"role": "user", "parts": [{"text": user_prompt}]}],
-            "generationConfig": generation_config,
-        }
-        try:
-            if self._http_client is not None:
-                response = await self._http_client.post(
-                    url,
-                    json=payload,
-                    headers=headers,
-                    timeout=self._timeout,
-                )
-            else:
-                async with httpx.AsyncClient(
-                    timeout=self._timeout,
-                    follow_redirects=False,
-                ) as client:
-                    response = await client.post(url, json=payload, headers=headers)
-        except httpx.TimeoutException as exc:
-            raise ExternalServiceError(
-                "Gemini council request timed out.",
-                code="GEMINI_TIMEOUT",
-                status_code=503,
-                is_transient=True,
-            ) from exc
-        except httpx.RequestError as exc:
-            raise ExternalServiceError(
-                "Gemini council network error.",
-                code="GEMINI_NETWORK_ERROR",
-                status_code=503,
-                is_transient=True,
-            ) from exc
-
-        if response.status_code >= 400:
-            is_transient = response.status_code in {408, 429, 500, 502, 503, 504}
-            raise ExternalServiceError(
-                f"Gemini council API returned status {response.status_code}.",
-                code="GEMINI_CHAT_ERROR",
-                status_code=503,
-                details={"upstream_status": response.status_code},
-                is_transient=is_transient,
-            )
-
-        text_out = _extract_candidate_text(response.json())
-        if not text_out:
-            raise ExternalServiceError(
-                "Gemini council returned an empty response.",
-                code="GEMINI_EMPTY_RESPONSE",
-                status_code=503,
-                is_transient=True,
-            )
-        return text_out
-
-    async def generate_json(
-        self,
-        *,
-        system_prompt: str,
-        user_prompt: str,
-        temperature: float = 0.15,
-    ) -> dict[str, Any]:
-        raw = await self._invoke(
-            system_prompt=system_prompt,
-            user_prompt=user_prompt,
-            temperature=temperature,
-            json_mode=True,
-        )
-        cleaned = raw.strip()
-        if cleaned.startswith("```"):
-            cleaned = re.sub(r"^```(?:json)?\s*|\s*```$", "", cleaned, flags=re.DOTALL).strip()
-        try:
-            parsed = json.loads(cleaned)
-        except json.JSONDecodeError as exc:
-            raise ExternalServiceError(
-                "Gemini council returned malformed JSON output.",
-                code="GEMINI_INVALID_JSON",
-                status_code=503,
-                is_transient=False,
-            ) from exc
-        if not isinstance(parsed, dict):
-            raise ExternalServiceError(
-                "Gemini council JSON output must be an object.",
-                code="GEMINI_INVALID_JSON",
-                status_code=503,
-                is_transient=False,
-            )
-        return parsed
-
-    async def generate_text(
-        self,
-        *,
-        system_prompt: str,
-        user_prompt: str,
-        temperature: float = 0.25,
-    ) -> str:
-        return await self._invoke(
-            system_prompt=system_prompt,
-            user_prompt=user_prompt,
-            temperature=temperature,
-            json_mode=False,
-        )
-
-
-def _extract_embedded_json(marker: str, text: str) -> dict[str, Any]:
-    pattern = re.compile(rf"<{re.escape(marker)}>\s*(\{{.*?\}})\s*</{re.escape(marker)}>", re.DOTALL)
-    match = pattern.search(text)
-    if not match:
-        return {}
-    try:
-        parsed = json.loads(match.group(1))
-        return parsed if isinstance(parsed, dict) else {}
-    except json.JSONDecodeError:
-        return {}
-
-
-class DeterministicStubLLMProvider:
-    """Offline development/test LLM provider synthesizing responses strictly from prompt Fact-Pack."""
-
-    def __init__(self, *, model_name: str = "stub-neuro-symbolic-council-v1") -> None:
-        self._model_name = model_name
-
-    @property
-    def model_name(self) -> str:
-        return self._model_name
-
-    async def generate_json(
-        self,
-        *,
-        system_prompt: str,
-        user_prompt: str,
-        temperature: float = 0.15,
-    ) -> dict[str, Any]:
-        _ = temperature
-        sys_upper = system_prompt.upper()
-        payload = _extract_embedded_json("COUNCIL_INPUT", user_prompt)
-        fact_pack = payload.get("fact_pack", {}) if isinstance(payload, dict) else {}
-        if not isinstance(fact_pack, dict):
-            fact_pack = {}
-
-        if "NODE0_ROUTER" in sys_upper:
-            msg = str(payload.get("user_message") or user_prompt).lower()
-            if any(
-                k in msg
-                for k in (
-                    "kill myself",
-                    "end my life",
-                    "suicide",
-                    "self harm",
-                    "self-harm",
-                    "want to die",
-                    "no reason to live",
-                )
-            ):
-                emotion = "severe_distress"
-            elif any(
-                k in msg
-                for k in ("fake", "nonsense", "scam", "prove", "garbage", "bs", "skeptic", "angry")
-            ):
-                emotion = "angry_skeptical"
-            elif any(
-                k in msg
-                for k in ("urgent", "today", "tomorrow", "right now", "deadline", "offer", "accept")
-            ):
-                emotion = "urgent_decision"
-            elif any(
-                k in msg
-                for k in ("worried", "anxious", "scared", "afraid", "stress", "suffering", "pain", "stuck")
-            ):
-                emotion = "worried_anxious"
-            else:
-                emotion = "calm_curious"
-
-            domain = "general"
-            for cand, kws in (
-                ("career", ("career", "job", "promotion", "work", "profession", "business")),
-                ("marriage", ("marriage", "spouse", "partner", "relationship", "love", "wedding")),
-                ("finance", ("money", "wealth", "finance", "income", "debt", "investment")),
-                ("health", ("health", "illness", "medical", "recovery", "disease", "vitality")),
-                ("remedies", ("remedy", "remedies", "gemstone", "ratna", "mantra", "puja", "daan")),
-                ("dosha", ("dosha", "kaal sarp", "pitru", "shrapit", "kemadruma", "manglik")),
-                ("timing", ("when", "dasha", "transit", "gochar", "timing", "year", "varshaphal")),
-            ):
-                if any(kw in msg for kw in kws):
-                    domain = cand
-                    break
-            return {"emotion_state": emotion, "domain": domain}
-
-        parashari = fact_pack.get("parashari", {})
-        kp = fact_pack.get("kp", {})
-        jaimini = fact_pack.get("jaimini", {})
-        gochar = fact_pack.get("gochar", {})
-        varshaphal = fact_pack.get("varshaphal", {})
-        dasha = parashari.get("active_dasha", {})
-        lagna = parashari.get("lagna_rashi", "Unknown")
-        moon = parashari.get("moon_rashi", "Unknown")
-        md = dasha.get("mahadasha", "Unknown")
-        ad = dasha.get("antardasha", "Unknown")
-        rules = payload.get("cited_rules", [])
-        cited_rule_ids = [
-            str(r.get("rule_code"))
-            for r in (rules if isinstance(rules, list) else [])
-            if isinstance(r, dict) and r.get("rule_code")
-        ][:3]
-
-        if "SPECIALIST_PARASHARI" in sys_upper:
-            yogas = parashari.get("key_yogas", [])
-            top_yoga = yogas[0]["name"] if isinstance(yogas, list) and yogas else "natal dignity balance"
-            sav_total = parashari.get("ashtakavarga", {}).get("sav_total", 337)
-            return {
-                "system": "parashari",
-                "stance": "favorable" if isinstance(yogas, list) and yogas else "mixed",
-                "key_findings": (
-                    f"{lagna} Lagna with {moon} Moon; active Vimshottari {md}-{ad} period; "
-                    f"notable yoga focus on {top_yoga} (SAV total {sav_total})."
-                ),
-                "timing_window": f"Vimshottari {md} MD / {ad} AD (ends {dasha.get('antardasha_end_utc', 'current cycle')})",
-                "cited_facts": [
-                    f"Lagna: {lagna}",
-                    f"Moon: {moon}",
-                    f"Active Dasha: {md}-{ad}",
-                ],
-                "cited_rule_ids": cited_rule_ids,
-                "confidence": 0.86,
-            }
-
-        if "SPECIALIST_KP" in sys_upper:
-            cusps = kp.get("cusp_sub_lords", {})
-            c10 = cusps.get("10", {}) if isinstance(cusps, dict) else {}
-            c7 = cusps.get("7", {}) if isinstance(cusps, dict) else {}
-            sigs = kp.get("house_significators", {})
-            s10 = sigs.get("10", []) if isinstance(sigs, dict) else []
-            return {
-                "system": "kp",
-                "stance": "favorable" if s10 else "mixed",
-                "key_findings": (
-                    f"10th cusp sub-lord {c10.get('sub_lord', 'n/a')} and 7th cusp sub-lord "
-                    f"{c7.get('sub_lord', 'n/a')} govern current promise via A-D significators."
-                ),
-                "timing_window": f"DBA aligned with {md}-{ad} Star/Sub lords",
-                "cited_facts": [
-                    f"10th Sub-Lord: {c10.get('sub_lord', 'n/a')}",
-                    f"7th Sub-Lord: {c7.get('sub_lord', 'n/a')}",
-                ],
-                "cited_rule_ids": cited_rule_ids,
-                "confidence": 0.84,
-            }
-
-        if "SPECIALIST_JAIMINI" in sys_upper:
-            ak = jaimini.get("atmakaraka", "n/a")
-            karakamsha = jaimini.get("karakamsha_rashi", "n/a")
-            chara = jaimini.get("active_chara_dasha", {})
-            return {
-                "system": "jaimini",
-                "stance": "favorable",
-                "key_findings": (
-                    f"Atmakaraka {ak} with Karakamsha in {karakamsha}, Arudha Lagna in "
-                    f"{jaimini.get('arudha_lagna_rashi', 'n/a')}, running Chara Dasha "
-                    f"{chara.get('mahadasha_rashi', 'n/a')}-{chara.get('antardasha_rashi', 'n/a')}."
-                ),
-                "timing_window": f"Chara Dasha {chara.get('mahadasha_rashi', 'n/a')}-{chara.get('antardasha_rashi', 'n/a')}",
-                "cited_facts": [
-                    f"Atmakaraka: {ak}",
-                    f"Karakamsha: {karakamsha}",
-                    f"Arudha Lagna: {jaimini.get('arudha_lagna_rashi', 'n/a')}",
-                ],
-                "cited_rule_ids": cited_rule_ids,
-                "confidence": 0.80,
-            }
-
-        if "SPECIALIST_GOCHAR_VARSHAPHAL" in sys_upper:
-            ss = gochar.get("sade_sati", {})
-            active_mudda = varshaphal.get("active_mudda_dasha", {})
-            return {
-                "system": "gochar_varshaphal",
-                "stance": "mixed" if ss.get("is_active") else "favorable",
-                "key_findings": (
-                    f"Sade Sati is {'active (' + str(ss.get('phase')) + ')' if ss.get('is_active') else 'inactive'}; "
-                    f"Annual Varsheshwar is {varshaphal.get('varsheshwar', 'n/a')} with Muntha in "
-                    f"house {varshaphal.get('muntha_house', 'n/a')} and Mudda Dasha "
-                    f"{active_mudda.get('lord', 'n/a')}."
-                ),
-                "timing_window": f"Mudda {active_mudda.get('lord', 'current')} period / live Gochar",
-                "cited_facts": [
-                    f"Sade Sati Active: {bool(ss.get('is_active'))}",
-                    f"Varsheshwar: {varshaphal.get('varsheshwar', 'n/a')}",
-                ],
-                "cited_rule_ids": cited_rule_ids,
-                "confidence": 0.85,
-            }
-
-        if "DEEP_RETHINK_CRITIQUE" in sys_upper:
-            return {
-                "critique_notes": (
-                    f"Verified alignment across {lagna} Lagna, {moon} Moon, Vimshottari {md}-{ad}, "
-                    f"Sade Sati active={bool(gochar.get('sade_sati', {}).get('is_active'))}, and safe remedies only."
-                ),
-                "confidence_adjustment": 0.02,
-            }
-
-        return {"status": "ok"}
-
-    async def generate_text(
-        self,
-        *,
-        system_prompt: str,
-        user_prompt: str,
-        temperature: float = 0.25,
-    ) -> str:
-        _ = (system_prompt, temperature)
-        payload = _extract_embedded_json("COUNCIL_INPUT", user_prompt)
-        fact_pack = payload.get("fact_pack", {}) if isinstance(payload, dict) else {}
-        if not isinstance(fact_pack, dict):
-            fact_pack = {}
-        parashari = fact_pack.get("parashari", {})
-        gochar = fact_pack.get("gochar", {})
-        varshaphal = fact_pack.get("varshaphal", {})
-        remedies = fact_pack.get("doshas_and_remedies", {}).get("remedies", {})
-        dasha = parashari.get("active_dasha", {})
-
-        lagna = parashari.get("lagna_rashi", "Unknown")
-        moon = parashari.get("moon_rashi", "Unknown")
-        md = dasha.get("mahadasha", "Unknown")
-        ad = dasha.get("antardasha", "Unknown")
-        ss_active = bool(gochar.get("sade_sati", {}).get("is_active", False))
-        ss_text = (
-            f"Sade Sati is currently active ({gochar.get('sade_sati', {}).get('phase', 'active')})"
-            if ss_active
-            else "Sade Sati is not active"
-        )
-
-        safe_gems = [
-            f"{item.get('gemstone_name')} ({item.get('planet')})"
-            for item in remedies.get("trikona_gemstones", [])
-            if isinstance(item, dict) and item.get("is_safe_to_recommend")
-        ]
-        planet_rems = remedies.get("planet_remedies", {})
-        md_key = str(md).lower()
-        md_remedy = planet_rems.get(md_key, {}) if isinstance(planet_rems, dict) else {}
-        mantra = md_remedy.get("mantra", "Om Shanti")
-        daan = md_remedy.get("daan_item", "charitable service")
-
-        domain = str(payload.get("domain", "general"))
-        deep_rethink = bool(payload.get("deep_rethink_mode", False))
-        compassionate = bool(payload.get("compassionate_remedy_mode", False))
-        opinions = payload.get("specialist_opinions", [])
-        cited_rules = payload.get("cited_rules", [])
-
-        lines: list[str] = []
-        if compassionate:
-            lines.append(
-                "Take a steady breath—challenging planetary periods are temporary chapters rather than permanent verdicts, "
-                "and your verified natal and transit indicators show concrete relief windows."
-            )
-        elif deep_rethink:
-            lines.append(
-                "Cross-Verified Multi-System Assessment (strictly anchored to computed ephemeris data and classical rules):"
-            )
-
-        lines.append(
-            f"**Core Verified Chart Baseline ({domain.title()} Focus):** "
-            f"Your natal Lagna is {lagna} and Moon sign is {moon}. You are currently in "
-            f"Vimshottari {md} Mahadasha and {ad} Antardasha. In Gochar transits, {ss_text}, "
-            f"and the active Varsheshwar for the year is {varshaphal.get('varsheshwar', 'n/a')}."
-        )
-
-        if isinstance(opinions, list) and opinions:
-            lines.append("**Multi-System Synthesis:**")
-            for op in opinions:
-                if isinstance(op, dict):
-                    lines.append(
-                        f"- **{str(op.get('system', 'system')).upper()} ({op.get('stance', 'neutral')}):** "
-                        f"{op.get('key_findings', '')} Timing: {op.get('timing_window', 'n/a')}."
-                    )
-
-        remedy_clause = (
-            f"**Safe Remedial Guidance:** Grounded Mantra (`{mantra}`) and Daan ({daan}) are safe and constructive."
-        )
-        if safe_gems:
-            remedy_clause += f" Eligible strengthening stone per safety audit: {', '.join(safe_gems[:1])}."
-        else:
-            remedy_clause += " No gemstones are recommended here because safety exclusions protect against amplifying dusthana or maraka lordships."
-        lines.append(remedy_clause)
-
-        if isinstance(cited_rules, list) and cited_rules:
-            refs = [
-                f"{r.get('title')} ({r.get('source_book')})"
-                for r in cited_rules[:3]
-                if isinstance(r, dict)
-            ]
-            if refs:
-                lines.append(f"**Classical References Grounded:** {'; '.join(refs)}.")
-
-        return "\n\n".join(lines)
-
-
-def build_llm_provider(
-    settings: Settings,
-    *,
-    http_client: httpx.AsyncClient | None = None,
-) -> LLMProvider:
-    """Resolve active LLMProvider enforcing non-dev secret requirements."""
-    api_key = (settings.gemini_api_key or "").strip()
-    if api_key:
-        return GeminiLLMProvider(
-            api_key=api_key,
-            model_name=settings.gemini_chat_model,
-            timeout_seconds=settings.gemini_council_timeout_seconds,
-            http_client=http_client,
-        )
-    if settings.env in ("development", "test"):
-        return DeterministicStubLLMProvider()
-    raise ExternalServiceError(
-        "TARAVYA_GEMINI_API_KEY is required when env is not development/test.",
-        code="GEMINI_API_KEY_MISSING",
-        status_code=503,
-        is_transient=False,
-    )
-

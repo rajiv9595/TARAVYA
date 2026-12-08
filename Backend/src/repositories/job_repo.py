@@ -33,14 +33,19 @@ class JobRepository:
         max_attempts: int = 3,
     ) -> BackgroundJob:
         """Create a new ``queued`` background job record."""
+        resolved_job_id = job_id or uuid4()
+        cleaned_key = idempotency_key.strip() if idempotency_key is not None else None
+        resolved_idempotency_key = (
+            cleaned_key if cleaned_key else f"{job_type}:{resolved_job_id}"
+        )[:128]
         job = BackgroundJob(
-            id=job_id or uuid4(),
+            id=resolved_job_id,
             job_type=job_type,
             status="queued",
             user_id=user_id,
             profile_id=profile_id,
             correlation_id=correlation_id,
-            idempotency_key=idempotency_key,
+            idempotency_key=resolved_idempotency_key,
             attempts=0,
             max_attempts=max_attempts,
         )

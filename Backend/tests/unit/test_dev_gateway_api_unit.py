@@ -166,6 +166,7 @@ async def test_dev_gateway_rules_ingestion_and_rag_endpoints(
             status="queued",
             user_id=kwargs.get("user_id"),
             correlation_id=kwargs.get("correlation_id"),
+            idempotency_key=kwargs.get("idempotency_key"),
             created_at=datetime.now(UTC),
             updated_at=datetime.now(UTC),
         )
@@ -247,7 +248,7 @@ async def test_dev_gateway_rules_ingestion_and_rag_endpoints(
     async def _create_inj(_self: Any, **kwargs: Any) -> IngestionJob:
         now = datetime.now(UTC)
         job = IngestionJob(
-            id=uuid.uuid4(),
+            id=kwargs.get("job_id") or uuid.uuid4(),
             background_job_id=kwargs.get("background_job_id"),
             created_by_user_id=kwargs.get("created_by_user_id"),
             source_type=kwargs["source_type"],
@@ -428,3 +429,163 @@ async def test_cors_allows_patch_method_for_dev_gateway() -> None:
     assert res.status_code == 200
     allowed = res.headers.get("access-control-allow-methods", "")
     assert "PATCH" in allowed
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_enqueue_ingestion_assigns_unique_non_null_idempotency_keys(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Consecutive /dev/ingest calls by the same developer pass distinct non-null idempotency keys."""
+    settings = _dev_settings(dev_emails=["dev@taravya.local"])
+    app = create_app(settings)
+    fake_db = _FakeSession()
+    fake_arq = _FakeArqPool()
+    developer = _make_user(role="developer", email="dev@taravya.local")
+
+    seen_constraints: set[tuple[uuid.UUID | None, str | None]] = set()
+    recorded_bg_calls: list[dict[str, Any]] = []
+
+    async def _strict_create_bg_job(_self: Any, **kwargs: Any) -> BackgroundJob:
+        user_id = kwargs.get("user_id")
+        idem_key = kwargs.get("idempotency_key")
+        constraint_pair = (user_id, idem_key)
+        # Simulate Postgres UNIQUE NULLS NOT DISTINCT constraint uq_background_jobs_user_idempotency_key
+        assert constraint_pair not in seen_constraints, (
+            f"Duplicate (user_id, idempotency_key)={constraint_pair!r} would violate unique constraint"
+        )
+        seen_constraints.add(constraint_pair)
+        recorded_bg_calls.append(kwargs)
+        now = datetime.now(UTC)
+        return BackgroundJob(
+            id=kwargs.get("job_id") or uuid.uuid4(),
+            job_type=kwargs["job_type"],
+            status="queued",
+            user_id=user_id,
+            correlation_id=kwargs.get("correlation_id"),
+            idempotency_key=idem_key,
+            created_at=now,
+            updated_at=now,
+        )
+
+    async def _fake_create_inj(_self: Any, **kwargs: Any) -> IngestionJob:
+        now = datetime.now(UTC)
+        return IngestionJob(
+            id=kwargs.get("job_id") or uuid.uuid4(),
+            background_job_id=kwargs.get("background_job_id"),
+            created_by_user_id=kwargs.get("created_by_user_id"),
+            source_type=kwargs["source_type"],
+            source_title=kwargs["source_title"],
+            source_book=kwargs["source_book"],
+            system=kwargs["system"],
+            default_domain=kwargs["default_domain"],
+            status="queued",
+            raw_text=kwargs["raw_text"],
+            chunk_count=0,
+            extracted_rules_count=0,
+            metadata_json=kwargs.get("metadata_json") or {},
+            created_at=now,
+            updated_at=now,
+        )
+
+    monkeypatch.setattr(JobRepository, "create", _strict_create_bg_job)
+    monkeypatch.setattr(IngestionJobRepository, "create", _fake_create_inj)
+
+    async def _db_override() -> AsyncIterator[Any]:
+        yield fake_db
+
+    app.dependency_overrides[get_app_settings] = lambda: settings
+    app.dependency_overrides[get_db_session] = _db_override
+    app.dependency_overrides[get_current_user] = lambda: developer
+    app.dependency_overrides[get_arq_pool] = lambda: fake_arq
+
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        # 1st upload (PDF without Idempotency-Key)
+        r1 = await client.post(
+            "/api/v1/dev/ingest",
+            data={
+                "source_title": "KP Reader Vol 1",
+                "source_book": "KP Reader",
+                "system": "kp",
+                "default_domain": "general",
+            },
+            files={"file": ("kp_vol1.pdf", _sample_pdf_bytes(), "application/pdf")},
+        )
+        # 2nd upload (PDF without Idempotency-Key by same developer)
+        r2 = await client.post(
+            "/api/v1/dev/ingest",
+            data={
+                "source_title": "KP Reader Vol 2",
+                "source_book": "KP Reader",
+                "system": "kp",
+                "default_domain": "general",
+            },
+            files={"file": ("kp_vol2.pdf", _sample_pdf_bytes(), "application/pdf")},
+        )
+        # 3rd upload (whitespace-only Idempotency-Key falls back cleanly to ingest:<id>)
+        r3 = await client.post(
+            "/api/v1/dev/ingest",
+            headers={"Idempotency-Key": "   "},
+            json={
+                "source_title": "BPHS Excerpt",
+                "source_book": "BPHS",
+                "system": "vedic",
+                "default_domain": "career",
+                "raw_text": "Sun in the 10th house grants authority.",
+            },
+        )
+        # 4th upload (explicit Idempotency-Key header preserved)
+        r4 = await client.post(
+            "/api/v1/dev/ingest",
+            headers={"Idempotency-Key": "dev-custom-ingest-42"},
+            json={
+                "source_title": "BPHS Excerpt 2",
+                "source_book": "BPHS",
+                "system": "vedic",
+                "default_domain": "general",
+                "raw_text": "Jupiter in Kendra protects the native.",
+            },
+        )
+
+    assert r1.status_code == 202
+    assert r2.status_code == 202
+    assert r3.status_code == 202
+    assert r4.status_code == 202
+    assert len(recorded_bg_calls) == 4
+
+    keys = [call["idempotency_key"] for call in recorded_bg_calls]
+    assert all(isinstance(k, str) and len(k) > 0 for k in keys)
+    assert len(set(keys)) == 4
+    assert keys[0] == f"ingest:{r1.json()['id']}"
+    assert keys[1] == f"ingest:{r2.json()['id']}"
+    assert keys[2] == f"ingest:{r3.json()['id']}"
+    assert keys[3] == "dev-custom-ingest-42"
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_job_repository_create_generates_unique_fallback_key_when_none() -> None:
+    """JobRepository.create supplies a unique fallback idempotency_key when callers omit it."""
+    added_rows: list[BackgroundJob] = []
+
+    class _CaptureSession:
+        def add(self, obj: BackgroundJob) -> None:
+            added_rows.append(obj)
+
+        async def flush(self) -> None:
+            return None
+
+    repo = JobRepository(_CaptureSession())  # type: ignore[arg-type]
+    same_user = uuid.uuid4()
+    job1 = await repo.create(job_type="ingest_knowledge_source", user_id=same_user)
+    job2 = await repo.create(
+        job_type="ingest_knowledge_source",
+        user_id=same_user,
+        idempotency_key="   ",
+    )
+
+    assert len(added_rows) == 2
+    assert job1.idempotency_key == f"ingest_knowledge_source:{job1.id}"
+    assert job2.idempotency_key == f"ingest_knowledge_source:{job2.id}"
+    assert job1.idempotency_key != job2.idempotency_key

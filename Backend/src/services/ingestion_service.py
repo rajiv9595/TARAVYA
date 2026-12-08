@@ -412,6 +412,7 @@ class DevKnowledgeService:
         self,
         session: AsyncSession,
         *,
+        ingestion_job_id: UUID | None = None,
         created_by_user_id: UUID | None,
         source_type: str,
         source_title: str,
@@ -465,6 +466,7 @@ class DevKnowledgeService:
 
         repo = IngestionJobRepository(session)
         return await repo.create(
+            job_id=ingestion_job_id,
             background_job_id=background_job_id,
             created_by_user_id=created_by_user_id,
             source_type=source_type,
