@@ -572,10 +572,7 @@ def _compute_lunar_calendar(
     amanta_idx = (sun_prev_sign + 1) % 12
     amanta_masa = _LUNAR_MASA_NAMES[amanta_idx]
 
-    if tithi_idx < 15:
-        purnimanta_masa = amanta_masa
-    else:
-        purnimanta_masa = _LUNAR_MASA_NAMES[(amanta_idx + 1) % 12]
+    purnimanta_masa = amanta_masa if tithi_idx < 15 else _LUNAR_MASA_NAMES[(amanta_idx + 1) % 12]
 
     sun_trop_lon = engine.calculate_planet_position(
         jd_ut,
@@ -885,7 +882,9 @@ def compute_panchang_almanac(
         sunrise_convention=SunriseConvention.APPARENT_UPPER_LIMB,
     )
 
-    local_sunrise_date = jd_ut_to_datetime_utc(sunrise_jd).astimezone(ZoneInfo(iana_timezone)).date()
+    local_sunrise_date = (
+        jd_ut_to_datetime_utc(sunrise_jd).astimezone(ZoneInfo(iana_timezone)).date()
+    )
     lunar_calendar = _compute_lunar_calendar(
         jd_ut,
         local_sunrise_year=local_sunrise_date.year,
@@ -928,4 +927,3 @@ def compute_panchang_almanac(
         horas=tuple(horas),
         lunar_calendar=lunar_calendar,
     )
-

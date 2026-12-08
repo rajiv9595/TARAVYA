@@ -306,6 +306,97 @@ class EphemerisEngine:
             equatorial_ascendant=normalize_degrees(float(ascmc_raw[4])),
         )
 
+    def calculate_houses_for_ascendant_ut(
+        self,
+        jd_ut: float,
+        location: GeoLocation,
+        *,
+        target_ascendant_deg: float,
+        house_system: HouseSystem,
+        ayanamsa: Ayanamsa,
+    ) -> HouseCuspsResult:
+        """Derive full house cusps for an explicit Ascendant degree at ``jd_ut`` & ``location``.
+
+        Used by KP 1-249 Horary: converts the target Ascendant via true obliquity into the
+        exact rising ARMC and evaluates ``swe.houses_armc`` under ``_SWISSEPH_LOCK``.
+        """
+        self.validate_jd_range(jd_ut)
+        norm_target = normalize_degrees(target_ascendant_deg)
+
+        with _SWISSEPH_LOCK:
+            self._prepare_locked(ayanamsa if ayanamsa.is_sidereal else None)
+            try:
+                if ayanamsa.is_sidereal:
+                    ret_aya, aya_val = swe.get_ayanamsa_ex_ut(jd_ut, swe.FLG_SWIEPH)
+                    self._assert_swieph_flags(ret_aya, require_sidereal=False)
+                    aya_deg = float(aya_val)
+                else:
+                    aya_deg = 0.0
+
+                ecl_nut, ret_nut = swe.calc_ut(jd_ut, swe.ECL_NUT, swe.FLG_SWIEPH)
+                self._assert_swieph_flags(ret_nut, require_sidereal=False)
+                true_eps = float(ecl_nut[0])
+            except swe.Error as exc:
+                swe.close()
+                raise EphemerisCalculationError(
+                    f"Swiss Ephemeris obliquity/ayanamsa failed at JD {jd_ut}: {exc}"
+                ) from exc
+
+            lam_trop = normalize_degrees(norm_target + aya_deg)
+            lam_rad = math.radians(lam_trop)
+            eps_rad = math.radians(true_eps)
+            phi_rad = math.radians(location.latitude)
+
+            sin_dec = math.sin(eps_rad) * math.sin(lam_rad)
+            cos_dec = math.sqrt(max(0.0, 1.0 - sin_dec * sin_dec))
+            x_ad = math.tan(phi_rad) * (sin_dec / cos_dec) if cos_dec > 1e-12 else 2.0
+            if not (-1.0 <= x_ad <= 1.0):
+                raise HouseCalculationError(
+                    f"Target Ascendant {norm_target:.4f} deg does not rise/culminate for "
+                    f"{house_system.value} at latitude {location.latitude}"
+                )
+
+            ra_deg = math.degrees(
+                math.atan2(math.sin(lam_rad) * math.cos(eps_rad), math.cos(lam_rad))
+            )
+            ad_deg = math.degrees(math.asin(x_ad))
+            armc = normalize_degrees(ra_deg - ad_deg - 90.0)
+
+            try:
+                cusps_trop, ascmc_raw = swe.houses_armc(
+                    armc,
+                    location.latitude,
+                    true_eps,
+                    house_system.swe_code,
+                )
+            except swe.Error as exc:
+                swe.close()
+                raise HouseCalculationError(
+                    f"Swiss Ephemeris houses_armc failed ({house_system.value}) at "
+                    f"lat={location.latitude}, ARMC={armc}: {exc}"
+                ) from exc
+
+        if not all(math.isfinite(float(c)) for c in cusps_trop) or not math.isfinite(
+            float(ascmc_raw[0])
+        ):
+            raise HouseCalculationError(
+                f"Non-finite house cusps returned from houses_armc at lat={location.latitude}"
+            )
+
+        cusps = tuple(normalize_degrees(float(c) - aya_deg) for c in cusps_trop)
+        # Preserve exact target_ascendant_deg as Cusp 1 against sub-ulps rounding.
+        cusps = (norm_target, *cusps[1:])
+        return HouseCuspsResult(
+            house_system=house_system,
+            ayanamsa=ayanamsa,
+            cusps=cusps,
+            ascendant=norm_target,
+            midheaven=normalize_degrees(float(ascmc_raw[1]) - aya_deg),
+            armc=normalize_degrees(float(ascmc_raw[2])),
+            vertex=normalize_degrees(float(ascmc_raw[3]) - aya_deg),
+            equatorial_ascendant=normalize_degrees(float(ascmc_raw[4]) - aya_deg),
+        )
+
     def calculate_equatorial_position(
         self,
         jd_ut: float,
