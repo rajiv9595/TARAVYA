@@ -1,3 +1,4 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { extractApiErrorMessage } from "@taravya/shared/helpers/api-errors";
 import {
   buildDefaultJaiminiRequest,
@@ -52,8 +53,15 @@ import { ArchivalBadge } from "@/components/ui/ArchivalBadge";
 import { ArchivalButton } from "@/components/ui/ArchivalButton";
 import { ArchivalCard } from "@/components/ui/ArchivalCard";
 import { ArchivalScreen } from "@/components/ui/ArchivalScreen";
+import { useAuth } from "@/context/AuthContext";
 import { useProfiles } from "@/context/ProfileContext";
 import { mobileApi } from "@/lib/api";
+import {
+  buildOfflineStorageKey,
+  CHARTS_OFFLINE_TTL_MS,
+  readCachedEntry,
+  writeCachedEntry,
+} from "@/lib/offline-cache";
 import {
   buildMobileChartCacheKey,
   CHART_SYSTEM_TABS,
@@ -95,7 +103,9 @@ interface VarshaphalConfig {
 }
 
 export default function ChartsWorkspaceScreen() {
+  const { user } = useAuth();
   const { activeProfile, preferences, setChartStyle, setSwitcherOpen } = useProfiles();
+  const userId = user?.id ?? "anon";
   const { system: routeSystemParam } = useLocalSearchParams<{ system?: string }>();
 
   const [selectedSystem, setSelectedSystem] = useState<ChartSystemKey>("vedic");
@@ -103,6 +113,9 @@ export default function ChartsWorkspaceScreen() {
     "taurus_scorpio_exaltation",
   );
   const [chartCache, setChartCache] = useState<Record<string, CachedChartData>>({});
+  const [cacheSourceByKey, setCacheSourceByKey] = useState<
+    Record<string, "revalidating" | "live" | "offline">
+  >({});
   const [varshaphalConfigByProfile, setVarshaphalConfigByProfile] = useState<
     Record<string, VarshaphalConfig>
   >({});
@@ -336,6 +349,7 @@ export default function ChartsWorkspaceScreen() {
   );
 
   const activeEntry = activeCacheKey ? chartCache[activeCacheKey] ?? null : null;
+  const activeCacheSource = activeCacheKey ? cacheSourceByKey[activeCacheKey] : undefined;
   const activeError =
     activeCacheKey && errorState?.key === activeCacheKey ? errorState.message : null;
   const needsAutoFetch = Boolean(activeProfile && activeCacheKey && !activeEntry && !activeError);
@@ -354,8 +368,22 @@ export default function ChartsWorkspaceScreen() {
     const targetDate = numerologyTargetDate;
     const varshaConfigSnapshot = currentVarshaphalConfig;
     const dignityRuleSnapshot = nodeDignityRule;
+    const storageKey = buildOfflineStorageKey({
+      userId,
+      profileId: profileSnapshot.id,
+      cacheKey: targetKey,
+    });
 
     void (async () => {
+      const stored = await readCachedEntry<CachedChartData>(
+        AsyncStorage,
+        storageKey,
+        { ttlMs: CHARTS_OFFLINE_TTL_MS },
+      );
+      if (!cancelled && stored) {
+        setChartCache((prev) => ({ ...prev, [targetKey]: stored.payload }));
+        setCacheSourceByKey((prev) => ({ ...prev, [targetKey]: "revalidating" }));
+      }
       try {
         const fetched = await fetchSystemData(
           profileSnapshot,
@@ -367,9 +395,19 @@ export default function ChartsWorkspaceScreen() {
         );
         if (!cancelled) {
           setChartCache((prev) => ({ ...prev, [targetKey]: fetched }));
+          setCacheSourceByKey((prev) => ({ ...prev, [targetKey]: "live" }));
+          void writeCachedEntry(
+            AsyncStorage,
+            storageKey,
+            { userId, profileId: profileSnapshot.id },
+            fetched,
+          );
         }
       } catch (err) {
         if (!cancelled) {
+          if (stored) {
+            setCacheSourceByKey((prev) => ({ ...prev, [targetKey]: "offline" }));
+          }
           setErrorState({
             key: targetKey,
             message: extractApiErrorMessage(err, "Unable to compute chart right now."),
@@ -382,6 +420,7 @@ export default function ChartsWorkspaceScreen() {
       cancelled = true;
     };
   }, [
+    userId,
     activeProfile,
     activeCacheKey,
     activeEntry,
@@ -399,6 +438,9 @@ export default function ChartsWorkspaceScreen() {
       return;
     }
     setManualRefreshing(true);
+    if (chartCache[activeCacheKey]) {
+      setCacheSourceByKey((prev) => ({ ...prev, [activeCacheKey]: "revalidating" }));
+    }
     setErrorState((prev) => (prev?.key === activeCacheKey ? null : prev));
     try {
       const fetched = await fetchSystemData(
@@ -410,7 +452,22 @@ export default function ChartsWorkspaceScreen() {
         nodeDignityRule,
       );
       setChartCache((prev) => ({ ...prev, [activeCacheKey]: fetched }));
+      setCacheSourceByKey((prev) => ({ ...prev, [activeCacheKey]: "live" }));
+      const storageKey = buildOfflineStorageKey({
+        userId,
+        profileId: activeProfile.id,
+        cacheKey: activeCacheKey,
+      });
+      void writeCachedEntry(
+        AsyncStorage,
+        storageKey,
+        { userId, profileId: activeProfile.id },
+        fetched,
+      );
     } catch (err) {
+      if (chartCache[activeCacheKey]) {
+        setCacheSourceByKey((prev) => ({ ...prev, [activeCacheKey]: "offline" }));
+      }
       setErrorState({
         key: activeCacheKey,
         message: extractApiErrorMessage(err, "Unable to refresh chart right now."),
@@ -419,6 +476,8 @@ export default function ChartsWorkspaceScreen() {
       setManualRefreshing(false);
     }
   }, [
+    userId,
+    chartCache,
     activeProfile,
     activeCacheKey,
     activeSystem,
@@ -479,6 +538,18 @@ export default function ChartsWorkspaceScreen() {
                 onPress={() => setSwitcherOpen(true)}
               />
             </View>
+
+            {activeCacheSource === "revalidating" ||
+            activeCacheSource === "offline" ||
+            (activeEntry && activeError) ? (
+              <View style={styles.cacheStatusRow}>
+                {activeCacheSource === "revalidating" ? (
+                  <ArchivalBadge label="Cached · Refreshing" tone="gold" />
+                ) : (
+                  <ArchivalBadge label="Offline Snapshot" tone="gold" />
+                )}
+              </View>
+            ) : null}
 
             <ScrollView
               horizontal
@@ -669,6 +740,11 @@ const styles = StyleSheet.create({
   railContent: {
     gap: ARCHIVAL_SPACING.xs,
     paddingTop: 2,
+  },
+  cacheStatusRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 6,
   },
   systemPill: {
     paddingHorizontal: 11,

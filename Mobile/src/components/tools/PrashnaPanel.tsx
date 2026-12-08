@@ -39,6 +39,7 @@ import { ArchivalCard } from "@/components/ui/ArchivalCard";
 import { ArchivalInput } from "@/components/ui/ArchivalInput";
 import { LocationAutocompleteField } from "@/components/vault/LocationAutocompleteField";
 import { mobileApi } from "@/lib/api";
+import { resolveCurrentDeviceLocation } from "@/lib/device-location";
 import {
   buildPrashnaToAiParams,
   validatePrashnaCustomMoment,
@@ -109,6 +110,8 @@ export function PrashnaPanel({
 
   const [cityOpen, setCityOpen] = useState(false);
   const [cityQuery, setCityQuery] = useState("");
+  const [gpsLoading, setGpsLoading] = useState(false);
+  const [gpsNotice, setGpsNotice] = useState<string | null>(null);
   const [placeLabel, setPlaceLabel] = useState(
     activeProfile?.place_name || "New Delhi, India (Default)",
   );
@@ -356,13 +359,39 @@ export function PrashnaPanel({
               {latitude.toFixed(4)}°, {longitude.toFixed(4)}° · {ianaTimezone}
             </Text>
           </View>
-          <ArchivalButton
-            label={cityOpen ? "Close" : "City"}
-            variant="secondary"
-            compact
-            onPress={() => setCityOpen((prev) => !prev)}
-          />
+          <View style={styles.locationActions}>
+            <ArchivalButton
+              label={gpsLoading ? "Locating…" : "Use My Location"}
+              variant="ghost"
+              compact
+              disabled={gpsLoading}
+              onPress={() => {
+                setGpsLoading(true);
+                setGpsNotice(null);
+                void resolveCurrentDeviceLocation()
+                  .then((res) => {
+                    if (res.ok) {
+                      setPlaceLabel(res.label);
+                      setLatitude(res.latitude);
+                      setLongitude(res.longitude);
+                      setIanaTimezone(res.ianaTimezone);
+                      setCityOpen(false);
+                    } else {
+                      setGpsNotice(res.message);
+                    }
+                  })
+                  .finally(() => setGpsLoading(false));
+              }}
+            />
+            <ArchivalButton
+              label={cityOpen ? "Close" : "City"}
+              variant="secondary"
+              compact
+              onPress={() => setCityOpen((prev) => !prev)}
+            />
+          </View>
         </View>
+        {gpsNotice ? <Text style={styles.fieldError}>{gpsNotice}</Text> : null}
 
         {cityOpen ? (
           <LocationAutocompleteField
@@ -833,6 +862,11 @@ const styles = StyleSheet.create({
     fontSize: 10.5,
     fontVariant: ["tabular-nums"],
     color: ARCHIVAL_COLORS.inkMuted,
+  },
+  locationActions: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
   },
   loadingRow: {
     flexDirection: "row",

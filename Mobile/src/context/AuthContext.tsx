@@ -1,3 +1,4 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { extractApiErrorMessage } from "@taravya/shared/helpers/api-errors";
 import type { HealthLiveResponse, UserResponse } from "@taravya/shared/types/taravya";
 import Constants from "expo-constants";
@@ -7,6 +8,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -16,6 +18,7 @@ import {
   mobileTokenStorage,
   registerAuthFailureListener,
 } from "@/lib/api";
+import { clearUserOfflineCache } from "@/lib/offline-cache";
 import { isClientOutdated } from "@/lib/semver";
 
 export type AuthStatus = "hydrating" | "authenticated" | "unauthenticated";
@@ -44,6 +47,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const [status, setStatus] = useState<AuthStatus>("hydrating");
   const [user, setUser] = useState<UserResponse | null>(null);
+  const userIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    userIdRef.current = user?.id ?? null;
+  }, [user]);
   const [healthLive, setHealthLive] = useState<HealthLiveResponse | null>(null);
   const [lastHealthError, setLastHealthError] = useState<string | null>(null);
 
@@ -114,6 +121,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     registerAuthFailureListener(() => {
+      const currentUid = userIdRef.current;
+      if (currentUid) {
+        void clearUserOfflineCache(AsyncStorage, currentUid);
+      }
+      userIdRef.current = null;
       setUser(null);
       setStatus("unauthenticated");
     });
@@ -163,9 +175,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const signOut = useCallback(async () => {
-    await mobileApi.logout();
-    setUser(null);
-    setStatus("unauthenticated");
+    const currentUid = userIdRef.current;
+    try {
+      await mobileApi.logout();
+    } finally {
+      if (currentUid) {
+        await clearUserOfflineCache(AsyncStorage, currentUid);
+      }
+      userIdRef.current = null;
+      setUser(null);
+      setStatus("unauthenticated");
+    }
   }, []);
 
   const updateRequired = useMemo(

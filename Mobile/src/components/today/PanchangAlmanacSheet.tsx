@@ -29,6 +29,7 @@ import { ArchivalBadge, type ArchivalBadgeTone } from "@/components/ui/ArchivalB
 import { ArchivalButton } from "@/components/ui/ArchivalButton";
 import { ArchivalCard } from "@/components/ui/ArchivalCard";
 import { LocationAutocompleteField } from "@/components/vault/LocationAutocompleteField";
+import { resolveCurrentDeviceLocation } from "@/lib/device-location";
 import type { TodayLocationState } from "@/lib/today-helpers";
 import {
   ARCHIVAL_COLORS,
@@ -60,6 +61,12 @@ export interface PanchangAlmanacSheetProps {
   location: TodayLocationState;
   isLocationOverridden: boolean;
   onSelectLocation: (suggestion: LocationSuggestion) => void;
+  onSelectDeviceLocation: (loc: {
+    latitude: number;
+    longitude: number;
+    ianaTimezone: string;
+    label: string;
+  }) => void;
   onResetLocation: () => void;
 }
 
@@ -171,11 +178,14 @@ export function PanchangAlmanacSheet({
   location,
   isLocationOverridden,
   onSelectLocation,
+  onSelectDeviceLocation,
   onResetLocation,
 }: PanchangAlmanacSheetProps) {
   const [activeTab, setActiveTab] = useState<AlmanacTabKey>("core");
   const [cityPickerOpen, setCityPickerOpen] = useState(false);
   const [cityQuery, setCityQuery] = useState("");
+  const [gpsLoading, setGpsLoading] = useState(false);
+  const [gpsNotice, setGpsNotice] = useState<string | null>(null);
   const [cyclePeriod, setCyclePeriod] = useState<"day" | "night">("day");
 
   const [clockMs, setClockMs] = useState<number>(() => Date.now());
@@ -259,10 +269,36 @@ export function PanchangAlmanacSheet({
                       onPress={() => {
                         setCityPickerOpen(false);
                         setCityQuery("");
+                        setGpsNotice(null);
                         onResetLocation();
                       }}
                     />
                   ) : null}
+                  <ArchivalButton
+                    label={gpsLoading ? "Locating…" : "GPS"}
+                    variant="ghost"
+                    compact
+                    disabled={gpsLoading}
+                    onPress={() => {
+                      setGpsLoading(true);
+                      setGpsNotice(null);
+                      void resolveCurrentDeviceLocation()
+                        .then((res) => {
+                          if (res.ok) {
+                            setCityPickerOpen(false);
+                            onSelectDeviceLocation({
+                              latitude: res.latitude,
+                              longitude: res.longitude,
+                              ianaTimezone: res.ianaTimezone,
+                              label: res.label,
+                            });
+                          } else {
+                            setGpsNotice(res.message);
+                          }
+                        })
+                        .finally(() => setGpsLoading(false));
+                    }}
+                  />
                   <ArchivalButton
                     label={cityPickerOpen ? "Close" : "City"}
                     variant="secondary"
@@ -271,6 +307,8 @@ export function PanchangAlmanacSheet({
                   />
                 </View>
               </View>
+
+              {gpsNotice ? <Text style={styles.gpsNoticeText}>{gpsNotice}</Text> : null}
 
               {cityPickerOpen ? (
                 <View style={styles.cityPickerBox}>
@@ -915,6 +953,11 @@ const styles = StyleSheet.create({
   errorText: {
     fontFamily: ARCHIVAL_FONT_FAMILIES.sansMedium,
     fontSize: 13,
+    color: ARCHIVAL_COLORS.crimson,
+  },
+  gpsNoticeText: {
+    fontFamily: ARCHIVAL_FONT_FAMILIES.sansMedium,
+    fontSize: 11.5,
     color: ARCHIVAL_COLORS.crimson,
   },
   tileGrid: {

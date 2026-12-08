@@ -1,3 +1,4 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { extractApiErrorMessage } from "@taravya/shared/helpers/api-errors";
 import { buildPanchangRequestPayload } from "@taravya/shared/helpers/milestone4-helpers";
 import {
@@ -33,6 +34,13 @@ import { useAuth } from "@/context/AuthContext";
 import { useProfiles } from "@/context/ProfileContext";
 import { mobileApi } from "@/lib/api";
 import {
+  buildOfflineStorageKey,
+  CHARTS_OFFLINE_TTL_MS,
+  readCachedEntry,
+  TODAY_OFFLINE_TTL_MS,
+  writeCachedEntry,
+} from "@/lib/offline-cache";
+import {
   buildTodayCacheKey,
   extractActiveVimshottariTriad,
   shiftIsoDate,
@@ -49,7 +57,7 @@ import {
 } from "@/theme/archival";
 
 export default function TodayScreen() {
-  const { healthLive } = useAuth();
+  const { user, healthLive } = useAuth();
   const {
     activeProfile,
     preferences,
@@ -58,6 +66,7 @@ export default function TodayScreen() {
     setChartStyle,
     setSwitcherOpen,
   } = useProfiles();
+  const userId = user?.id ?? "anon";
 
   const [locationOverride, setLocationOverride] = useState<TodayLocationState | null>(null);
   const activeLocation: TodayLocationState = useMemo(() => {
@@ -113,12 +122,21 @@ export default function TodayScreen() {
   const [manualRefreshing, setManualRefreshing] = useState(false);
 
   const [panchangCache, setPanchangCache] = useState<Record<string, PanchangPayload>>({});
+  const [panchangOrigin, setPanchangOrigin] = useState<
+    Record<string, "revalidating" | "live" | "offline">
+  >({});
   const [panchangErrors, setPanchangErrors] = useState<Record<string, string>>({});
 
   const [gocharCache, setGocharCache] = useState<Record<string, TransitSnapshotPayload>>({});
+  const [gocharOrigin, setGocharOrigin] = useState<
+    Record<string, "revalidating" | "live" | "offline">
+  >({});
   const [gocharErrors, setGocharErrors] = useState<Record<string, string>>({});
 
   const [vedicCache, setVedicCache] = useState<Record<string, VedicChartPayload>>({});
+  const [vedicOrigin, setVedicOrigin] = useState<
+    Record<string, "revalidating" | "live" | "offline">
+  >({});
   const [vedicErrors, setVedicErrors] = useState<Record<string, string>>({});
 
   const profileKey = activeProfile?.id ?? "fallback";
@@ -199,8 +217,22 @@ export default function TodayScreen() {
       }),
     );
     setPanchangCache((prev) => ({ ...prev, [key]: res.chart.payload }));
+    setPanchangOrigin((prev) => ({ ...prev, [key]: "live" }));
+    const storageKey = buildOfflineStorageKey({
+      userId,
+      profileId: profileKey,
+      cacheKey: key,
+    });
+    void writeCachedEntry(
+      AsyncStorage,
+      storageKey,
+      { userId, profileId: profileKey },
+      res.chart.payload,
+    );
   }, [
     panchangCacheKey,
+    userId,
+    profileKey,
     activeProfile,
     panchangDate,
     panchangToday.localDate,
@@ -227,7 +259,20 @@ export default function TodayScreen() {
       ayanamsa: preferences.ayanamsa,
     });
     setGocharCache((prev) => ({ ...prev, [key]: res.chart.payload }));
+    setGocharOrigin((prev) => ({ ...prev, [key]: "live" }));
+    const storageKey = buildOfflineStorageKey({
+      userId,
+      profileId: activeProfile.id,
+      cacheKey: key,
+    });
+    void writeCachedEntry(
+      AsyncStorage,
+      storageKey,
+      { userId, profileId: activeProfile.id },
+      res.chart.payload,
+    );
   }, [
+    userId,
     activeProfile,
     gocharCacheKey,
     gocharDate,
@@ -247,18 +292,47 @@ export default function TodayScreen() {
       vimshottari_max_level: 3,
     });
     setVedicCache((prev) => ({ ...prev, [key]: res.chart.payload }));
-  }, [activeProfile, vedicCacheKey, preferences.ayanamsa]);
+    setVedicOrigin((prev) => ({ ...prev, [key]: "live" }));
+    const storageKey = buildOfflineStorageKey({
+      userId,
+      profileId: activeProfile.id,
+      cacheKey: key,
+    });
+    void writeCachedEntry(
+      AsyncStorage,
+      storageKey,
+      { userId, profileId: activeProfile.id },
+      res.chart.payload,
+    );
+  }, [userId, activeProfile, vedicCacheKey, preferences.ayanamsa]);
 
   useEffect(() => {
     if (activePanchang || activePanchangError) {
       return;
     }
     let cancelled = false;
+    const storageKey = buildOfflineStorageKey({
+      userId,
+      profileId: profileKey,
+      cacheKey: panchangCacheKey,
+    });
     void (async () => {
+      const stored = await readCachedEntry<PanchangPayload>(
+        AsyncStorage,
+        storageKey,
+        { ttlMs: TODAY_OFFLINE_TTL_MS },
+      );
+      if (!cancelled && stored) {
+        setPanchangCache((prev) => ({ ...prev, [panchangCacheKey]: stored.payload }));
+        setPanchangOrigin((prev) => ({ ...prev, [panchangCacheKey]: "revalidating" }));
+      }
       try {
         await fetchPanchangForCurrent();
       } catch (err) {
         if (!cancelled) {
+          if (stored) {
+            setPanchangOrigin((prev) => ({ ...prev, [panchangCacheKey]: "offline" }));
+          }
           setPanchangErrors((prev) => ({
             ...prev,
             [panchangCacheKey]: extractApiErrorMessage(err, "Unable to compute Panchang."),
@@ -269,18 +343,42 @@ export default function TodayScreen() {
     return () => {
       cancelled = true;
     };
-  }, [activePanchang, activePanchangError, panchangCacheKey, fetchPanchangForCurrent]);
+  }, [
+    userId,
+    profileKey,
+    activePanchang,
+    activePanchangError,
+    panchangCacheKey,
+    fetchPanchangForCurrent,
+  ]);
 
   useEffect(() => {
-    if (!gocharCacheKey || activeGochar || activeGocharError) {
+    if (!activeProfile || !gocharCacheKey || activeGochar || activeGocharError) {
       return;
     }
     let cancelled = false;
+    const storageKey = buildOfflineStorageKey({
+      userId,
+      profileId: activeProfile.id,
+      cacheKey: gocharCacheKey,
+    });
     void (async () => {
+      const stored = await readCachedEntry<TransitSnapshotPayload>(
+        AsyncStorage,
+        storageKey,
+        { ttlMs: TODAY_OFFLINE_TTL_MS },
+      );
+      if (!cancelled && stored) {
+        setGocharCache((prev) => ({ ...prev, [gocharCacheKey]: stored.payload }));
+        setGocharOrigin((prev) => ({ ...prev, [gocharCacheKey]: "revalidating" }));
+      }
       try {
         await fetchGocharForCurrent();
       } catch (err) {
         if (!cancelled) {
+          if (stored) {
+            setGocharOrigin((prev) => ({ ...prev, [gocharCacheKey]: "offline" }));
+          }
           setGocharErrors((prev) => ({
             ...prev,
             [gocharCacheKey]: extractApiErrorMessage(err, "Unable to compute Gochar transits."),
@@ -291,18 +389,42 @@ export default function TodayScreen() {
     return () => {
       cancelled = true;
     };
-  }, [gocharCacheKey, activeGochar, activeGocharError, fetchGocharForCurrent]);
+  }, [
+    userId,
+    activeProfile,
+    gocharCacheKey,
+    activeGochar,
+    activeGocharError,
+    fetchGocharForCurrent,
+  ]);
 
   useEffect(() => {
-    if (!vedicCacheKey || activeVedic || activeVedicError) {
+    if (!activeProfile || !vedicCacheKey || activeVedic || activeVedicError) {
       return;
     }
     let cancelled = false;
+    const storageKey = buildOfflineStorageKey({
+      userId,
+      profileId: activeProfile.id,
+      cacheKey: vedicCacheKey,
+    });
     void (async () => {
+      const stored = await readCachedEntry<VedicChartPayload>(
+        AsyncStorage,
+        storageKey,
+        { ttlMs: CHARTS_OFFLINE_TTL_MS },
+      );
+      if (!cancelled && stored) {
+        setVedicCache((prev) => ({ ...prev, [vedicCacheKey]: stored.payload }));
+        setVedicOrigin((prev) => ({ ...prev, [vedicCacheKey]: "revalidating" }));
+      }
       try {
         await fetchVedicForCurrent();
       } catch (err) {
         if (!cancelled) {
+          if (stored) {
+            setVedicOrigin((prev) => ({ ...prev, [vedicCacheKey]: "offline" }));
+          }
           setVedicErrors((prev) => ({
             ...prev,
             [vedicCacheKey]: extractApiErrorMessage(err, "Unable to load Vimshottari Dasha."),
@@ -313,10 +435,27 @@ export default function TodayScreen() {
     return () => {
       cancelled = true;
     };
-  }, [vedicCacheKey, activeVedic, activeVedicError, fetchVedicForCurrent]);
+  }, [
+    userId,
+    activeProfile,
+    vedicCacheKey,
+    activeVedic,
+    activeVedicError,
+    fetchVedicForCurrent,
+  ]);
 
   const handleRefreshAll = useCallback(async () => {
     setManualRefreshing(true);
+    if (activePanchang) {
+      setPanchangOrigin((prev) => ({ ...prev, [panchangCacheKey]: "revalidating" }));
+    }
+    if (gocharCacheKey && activeGochar) {
+      setGocharOrigin((prev) => ({ ...prev, [gocharCacheKey]: "revalidating" }));
+    }
+    if (vedicCacheKey && activeVedic) {
+      setVedicOrigin((prev) => ({ ...prev, [vedicCacheKey]: "revalidating" }));
+    }
+
     setPanchangErrors((prev) => {
       const next = { ...prev };
       delete next[panchangCacheKey];
@@ -341,6 +480,9 @@ export default function TodayScreen() {
       await Promise.all([
         refreshProfiles(),
         fetchPanchangForCurrent().catch((err) => {
+          if (activePanchang) {
+            setPanchangOrigin((prev) => ({ ...prev, [panchangCacheKey]: "offline" }));
+          }
           setPanchangErrors((prev) => ({
             ...prev,
             [panchangCacheKey]: extractApiErrorMessage(err, "Unable to refresh Panchang."),
@@ -349,6 +491,9 @@ export default function TodayScreen() {
         activeProfile
           ? fetchGocharForCurrent().catch((err) => {
               if (gocharCacheKey) {
+                if (activeGochar) {
+                  setGocharOrigin((prev) => ({ ...prev, [gocharCacheKey]: "offline" }));
+                }
                 setGocharErrors((prev) => ({
                   ...prev,
                   [gocharCacheKey]: extractApiErrorMessage(err, "Unable to refresh Gochar."),
@@ -359,6 +504,9 @@ export default function TodayScreen() {
         activeProfile
           ? fetchVedicForCurrent().catch((err) => {
               if (vedicCacheKey) {
+                if (activeVedic) {
+                  setVedicOrigin((prev) => ({ ...prev, [vedicCacheKey]: "offline" }));
+                }
                 setVedicErrors((prev) => ({
                   ...prev,
                   [vedicCacheKey]: extractApiErrorMessage(err, "Unable to refresh Dasha."),
@@ -374,6 +522,9 @@ export default function TodayScreen() {
     panchangCacheKey,
     gocharCacheKey,
     vedicCacheKey,
+    activePanchang,
+    activeGochar,
+    activeVedic,
     refreshProfiles,
     fetchPanchangForCurrent,
     fetchGocharForCurrent,
@@ -387,7 +538,17 @@ export default function TodayScreen() {
       delete next[panchangCacheKey];
       return next;
     });
-  }, [panchangCacheKey]);
+    if (activePanchang) {
+      setPanchangOrigin((prev) => ({ ...prev, [panchangCacheKey]: "revalidating" }));
+      void fetchPanchangForCurrent().catch((err) => {
+        setPanchangOrigin((prev) => ({ ...prev, [panchangCacheKey]: "offline" }));
+        setPanchangErrors((prev) => ({
+          ...prev,
+          [panchangCacheKey]: extractApiErrorMessage(err, "Unable to compute Panchang."),
+        }));
+      });
+    }
+  }, [panchangCacheKey, activePanchang, fetchPanchangForCurrent]);
 
   const retryGochar = useCallback(() => {
     if (!gocharCacheKey) {
@@ -398,7 +559,21 @@ export default function TodayScreen() {
       delete next[gocharCacheKey];
       return next;
     });
-  }, [gocharCacheKey]);
+    if (activeGochar) {
+      setGocharOrigin((prev) => ({ ...prev, [gocharCacheKey]: "revalidating" }));
+      void fetchGocharForCurrent().catch((err) => {
+        setGocharOrigin((prev) => ({ ...prev, [gocharCacheKey]: "offline" }));
+        setGocharErrors((prev) => ({
+          ...prev,
+          [gocharCacheKey]: extractApiErrorMessage(err, "Unable to compute Gochar transits."),
+        }));
+      });
+    }
+  }, [gocharCacheKey, activeGochar, fetchGocharForCurrent]);
+
+  const activePanchangOrigin = panchangOrigin[panchangCacheKey];
+  const activeGocharOrigin = gocharCacheKey ? gocharOrigin[gocharCacheKey] : undefined;
+  const activeVedicOrigin = vedicCacheKey ? vedicOrigin[vedicCacheKey] : undefined;
 
   const dashaTriad = useMemo(
     () => (activeVedic ? extractActiveVimshottariTriad(activeVedic.vimshottari.mahadashas) : null),
@@ -504,17 +679,31 @@ export default function TodayScreen() {
           />
         </View>
 
+        {activePanchangOrigin === "revalidating" ||
+        activePanchangOrigin === "offline" ||
+        (activePanchang && activePanchangError) ? (
+          <View style={styles.badgeWrap}>
+            {activePanchangOrigin === "revalidating" ? (
+              <ArchivalBadge label="Cached · Refreshing" tone="gold" />
+            ) : (
+              <ArchivalBadge label="Offline Snapshot" tone="gold" />
+            )}
+          </View>
+        ) : null}
+
         {activePanchangError ? (
           <View style={styles.inlineError}>
             <Text style={styles.errorText}>{activePanchangError}</Text>
             <ArchivalButton label="Retry" variant="secondary" compact onPress={retryPanchang} />
           </View>
-        ) : !activePanchang ? (
+        ) : null}
+
+        {!activePanchang && !activePanchangError ? (
           <View style={styles.loadingRow}>
             <ActivityIndicator size="small" color={ARCHIVAL_COLORS.crimson} />
             <Text style={ARCHIVAL_TYPOGRAPHY.bodyMuted}>Computing Panchang limbs…</Text>
           </View>
-        ) : (
+        ) : activePanchang ? (
           <>
             <ArchivalDivider verticalSpace="sm" />
             <View style={styles.twoColGrid}>
@@ -587,7 +776,7 @@ export default function TodayScreen() {
               </View>
             ) : null}
           </>
-        )}
+        ) : null}
       </ArchivalCard>
 
       {/* 2. Active Vimshottari Dasha Card */}
@@ -606,6 +795,18 @@ export default function TodayScreen() {
             />
           </View>
 
+          {activeVedicOrigin === "revalidating" ||
+          activeVedicOrigin === "offline" ||
+          (dashaTriad && activeVedicError) ? (
+            <View style={styles.badgeWrap}>
+              {activeVedicOrigin === "revalidating" ? (
+                <ArchivalBadge label="Cached · Refreshing" tone="gold" />
+              ) : (
+                <ArchivalBadge label="Offline Snapshot" tone="gold" />
+              )}
+            </View>
+          ) : null}
+
           {activeVedicError ? (
             <View style={styles.inlineError}>
               <Text style={styles.errorText}>{activeVedicError}</Text>
@@ -622,15 +823,33 @@ export default function TodayScreen() {
                     delete next[vedicCacheKey];
                     return next;
                   });
+                  if (activeVedic) {
+                    setVedicOrigin((prev) => ({
+                      ...prev,
+                      [vedicCacheKey]: "revalidating",
+                    }));
+                    void fetchVedicForCurrent().catch((err) => {
+                      setVedicOrigin((prev) => ({ ...prev, [vedicCacheKey]: "offline" }));
+                      setVedicErrors((prev) => ({
+                        ...prev,
+                        [vedicCacheKey]: extractApiErrorMessage(
+                          err,
+                          "Unable to load Vimshottari Dasha.",
+                        ),
+                      }));
+                    });
+                  }
                 }}
               />
             </View>
-          ) : !dashaTriad ? (
+          ) : null}
+
+          {!dashaTriad && !activeVedicError ? (
             <View style={styles.loadingRow}>
               <ActivityIndicator size="small" color={ARCHIVAL_COLORS.crimson} />
               <Text style={ARCHIVAL_TYPOGRAPHY.bodyMuted}>Resolving active Dasha branch…</Text>
             </View>
-          ) : (
+          ) : dashaTriad ? (
             <View style={styles.dashaList}>
               <View style={styles.dashaRow}>
                 <ArchivalBadge label="Mahadasha" tone="crimson" />
@@ -668,7 +887,7 @@ export default function TodayScreen() {
                 </Text>
               </View>
             </View>
-          )}
+          ) : null}
         </ArchivalCard>
       ) : (
         <ArchivalCard variant="inset" style={styles.cardGap}>
@@ -701,17 +920,31 @@ export default function TodayScreen() {
             />
           </View>
 
+          {activeGocharOrigin === "revalidating" ||
+          activeGocharOrigin === "offline" ||
+          (activeGochar && activeGocharError) ? (
+            <View style={styles.badgeWrap}>
+              {activeGocharOrigin === "revalidating" ? (
+                <ArchivalBadge label="Cached · Refreshing" tone="gold" />
+              ) : (
+                <ArchivalBadge label="Offline Snapshot" tone="gold" />
+              )}
+            </View>
+          ) : null}
+
           {activeGocharError ? (
             <View style={styles.inlineError}>
               <Text style={styles.errorText}>{activeGocharError}</Text>
               <ArchivalButton label="Retry" variant="secondary" compact onPress={retryGochar} />
             </View>
-          ) : !activeGochar || !gocharHighlights ? (
+          ) : null}
+
+          {(!activeGochar || !gocharHighlights) && !activeGocharError ? (
             <View style={styles.loadingRow}>
               <ActivityIndicator size="small" color={ARCHIVAL_COLORS.crimson} />
               <Text style={ARCHIVAL_TYPOGRAPHY.bodyMuted}>Evaluating Gochar transits & Vedha…</Text>
             </View>
-          ) : (
+          ) : activeGochar && gocharHighlights ? (
             <>
               <View style={styles.badgeWrap}>
                 <ArchivalBadge
@@ -761,7 +994,7 @@ export default function TodayScreen() {
                 </Text>
               </View>
             </>
-          )}
+          ) : null}
         </ArchivalCard>
       ) : (
         <ArchivalCard variant="inset" style={styles.cardGap}>
@@ -837,6 +1070,16 @@ export default function TodayScreen() {
         location={activeLocation}
         isLocationOverridden={locationOverride !== null}
         onSelectLocation={handleSelectPanchangCity}
+        onSelectDeviceLocation={(loc) => {
+          setLocationOverride({
+            latitude: loc.latitude,
+            longitude: loc.longitude,
+            ianaTimezone: loc.ianaTimezone,
+            label: loc.label,
+            isFallbackDefault: false,
+          });
+          setPanchangDateState(null);
+        }}
         onResetLocation={handleResetPanchangCity}
       />
 

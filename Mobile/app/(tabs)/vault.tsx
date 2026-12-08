@@ -8,6 +8,7 @@ import { ArchivalCard } from "@/components/ui/ArchivalCard";
 import { ArchivalDivider } from "@/components/ui/ArchivalDivider";
 import { ArchivalScreen } from "@/components/ui/ArchivalScreen";
 import { BirthProfileCreateModal } from "@/components/vault/BirthProfileCreateModal";
+import { KundliPdfExportCard } from "@/components/vault/KundliPdfExportCard";
 import { useAuth } from "@/context/AuthContext";
 import { useProfiles } from "@/context/ProfileContext";
 import {
@@ -218,6 +219,11 @@ export default function VaultScreen() {
       ) : null}
 
       <ArchivalDivider verticalSpace="md" />
+
+      <KundliPdfExportCard
+        activeProfile={activeProfile}
+        ayanamsa={preferences.ayanamsa}
+      />
 
       <ArchivalCard style={styles.cardGap}>
         <Text style={ARCHIVAL_TYPOGRAPHY.eyebrow}>Chart Calculation Defaults</Text>
