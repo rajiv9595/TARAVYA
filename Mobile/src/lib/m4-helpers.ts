@@ -1,7 +1,7 @@
 import { validateKpHoraryInput } from "@taravya/shared/helpers/ai-helpers";
 import type { ProfileResponse } from "@taravya/shared/types/taravya";
 
-export type ToolsModeKey = "prashna" | "matchmaking";
+export type ToolsModeKey = "prashna" | "matchmaking" | "muhurta";
 
 export interface AiRouteHandoff {
   kpHorary: number | null;
@@ -58,7 +58,7 @@ export function parseToolsRouteMode(
   toolParam: string | string[] | undefined,
 ): ToolsModeKey | null {
   const scalar = firstScalarParam(toolParam).trim().toLowerCase();
-  if (scalar === "matchmaking" || scalar === "prashna") {
+  if (scalar === "matchmaking" || scalar === "prashna" || scalar === "muhurta") {
     return scalar;
   }
   return null;

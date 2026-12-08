@@ -32,6 +32,8 @@ describe("m4-helpers deep-link parsing, matchmaking pairing, and Prashna validat
   it("parses Tools deep-link mode cleanly", () => {
     assert.equal(parseToolsRouteMode("matchmaking"), "matchmaking");
     assert.equal(parseToolsRouteMode(["prashna"]), "prashna");
+    assert.equal(parseToolsRouteMode("muhurta"), "muhurta");
+    assert.equal(parseToolsRouteMode(["  MUHURTA  "]), "muhurta");
     assert.equal(parseToolsRouteMode("unknown"), null);
   });
 

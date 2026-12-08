@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ComponentRef, ReactNode, RefObject } from "react";
 import {
   KeyboardAvoidingView,
   Platform,
@@ -17,6 +17,8 @@ import {
 import { FLOATING_TAB_BAR_CLEARANCE } from "@/components/layout/FloatingGlassTabBar";
 import { ARCHIVAL_COLORS, ARCHIVAL_SPACING } from "@/theme/archival";
 
+export type ArchivalScrollRef = RefObject<ComponentRef<typeof ScrollView> | null>;
+
 export interface ArchivalScreenProps {
   children: ReactNode;
   scroll?: boolean;
@@ -27,6 +29,7 @@ export interface ArchivalScreenProps {
   contentContainerStyle?: StyleProp<ViewStyle>;
   refreshing?: boolean;
   onRefresh?: () => void;
+  scrollRef?: ArchivalScrollRef;
 }
 
 export function ArchivalScreen({
@@ -39,6 +42,7 @@ export function ArchivalScreen({
   contentContainerStyle,
   refreshing = false,
   onRefresh,
+  scrollRef,
 }: ArchivalScreenProps) {
   const insets = useSafeAreaInsets();
   const extraBottomPadding =
@@ -48,6 +52,7 @@ export function ArchivalScreen({
 
   const inner = scroll ? (
     <ScrollView
+      ref={scrollRef}
       style={styles.flex}
       contentContainerStyle={[
         styles.scrollContent,

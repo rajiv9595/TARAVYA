@@ -1,0 +1,303 @@
+import { formatLabelToken, getRashiMeta, PLANET_DISPLAY } from "@taravya/shared/helpers/vedic-helpers";
+import type { MuhurtaWindowPayload } from "@taravya/shared/types/muhurta";
+import type { VedicPlanetKey } from "@taravya/shared/types/vedic";
+import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { ArchivalBadge } from "@/components/ui/ArchivalBadge";
+import { ArchivalButton } from "@/components/ui/ArchivalButton";
+import { ArchivalCard } from "@/components/ui/ArchivalCard";
+import {
+  ARCHIVAL_COLORS,
+  ARCHIVAL_FONT_FAMILIES,
+  ARCHIVAL_RADII,
+  ARCHIVAL_SPACING,
+  ARCHIVAL_TYPOGRAPHY,
+} from "@/theme/archival";
+
+export interface MuhurtaAuditSheetProps {
+  visible: boolean;
+  slot: MuhurtaWindowPayload | null;
+  onClose: () => void;
+}
+
+function formatPlanetList(bodies: readonly VedicPlanetKey[]): string {
+  if (bodies.length === 0) {
+    return "Clean (Empty)";
+  }
+  return bodies.map((b) => PLANET_DISPLAY[b].name).join(", ");
+}
+
+export function MuhurtaAuditSheet({ visible, slot, onClose }: MuhurtaAuditSheetProps) {
+  if (!slot) {
+    return null;
+  }
+
+  const { scorecard } = slot;
+  const l1 = scorecard.layer_1_macro;
+  const l2 = scorecard.layer_2_panchanga;
+  const l3 = scorecard.layer_3_compatibility;
+  const l4 = scorecard.layer_4_lagna;
+  const l5 = scorecard.layer_5_mahadosha;
+  const l6 = scorecard.layer_6_boosters;
+  const pr = l4.panchaka_rahita;
+
+  return (
+    <Modal
+      visible={visible}
+      animationType="slide"
+      presentationStyle="pageSheet"
+      onRequestClose={onClose}
+    >
+      <SafeAreaView style={styles.container} edges={["top", "bottom", "left", "right"]}>
+        <View style={styles.header}>
+          <View style={styles.headerText}>
+            <Text style={ARCHIVAL_TYPOGRAPHY.eyebrow}>Six-Layer Sumuhurtam Proof</Text>
+            <Text style={ARCHIVAL_TYPOGRAPHY.sectionTitle}>Classical Audit Ledger</Text>
+          </View>
+          <Pressable onPress={onClose} style={styles.closeBtn} accessibilityRole="button">
+            <Text style={styles.closeBtnText}>Close</Text>
+          </Pressable>
+        </View>
+
+        <ScrollView contentContainerStyle={styles.scrollBody}>
+          {/* Layer 1 */}
+          <ArchivalCard style={styles.card}>
+            <View style={styles.rowBetween}>
+              <Text style={styles.layerTitle}>Layer 1 · Macro Calendar</Text>
+              <ArchivalBadge
+                label={l1.fatal_reasons.length > 0 ? "FAIL" : "PASS"}
+                tone={l1.fatal_reasons.length > 0 ? "crimson" : "sage"}
+              />
+            </View>
+            <Text style={styles.body}>
+              {l1.amanta_masa} (Amanta) / {l1.purnimanta_masa} (Purnimanta) · Sun in{" "}
+              {getRashiMeta(l1.sun_rashi).english}
+            </Text>
+            <Text style={styles.monoSmall}>
+              Guru–Sun: {l1.guru_sun_distance_deg.toFixed(1)}° · Shukra–Sun:{" "}
+              {l1.shukra_sun_distance_deg.toFixed(1)}°
+            </Text>
+            {l1.active_flags.length > 0 ? (
+              <Text style={styles.crimsonNote}>
+                Flags: {l1.active_flags.map((f) => formatLabelToken(f)).join(", ")}
+              </Text>
+            ) : null}
+          </ArchivalCard>
+
+          {/* Layer 2 */}
+          <ArchivalCard style={styles.card}>
+            <View style={styles.rowBetween}>
+              <Text style={styles.layerTitle}>Layer 2 · Panchanga Shuddhi</Text>
+              <ArchivalBadge
+                label={l2.fatal_reasons.length > 0 ? "FAIL" : "PASS"}
+                tone={l2.fatal_reasons.length > 0 ? "crimson" : "sage"}
+              />
+            </View>
+            <Text style={styles.body}>
+              {l2.vara_name} · {formatLabelToken(l2.paksha)} {l2.tithi_name} (
+              {formatLabelToken(l2.tithi_class)}) · {l2.nakshatra_name} (
+              {formatLabelToken(l2.nakshatra_nature)})
+            </Text>
+            <Text style={styles.monoSmall}>
+              Yoga: {l2.yoga_name} · Karana: {l2.karana_name}
+            </Text>
+            {l2.special_yogas.length > 0 ? (
+              <Text style={styles.sageNote}>Siddhi Yogas: {l2.special_yogas.join(", ")}</Text>
+            ) : null}
+          </ArchivalCard>
+
+          {/* Layer 3 */}
+          {l3.length > 0 ? (
+            <ArchivalCard style={styles.card}>
+              <Text style={styles.layerTitle}>Layer 3 · Tarabala & Chandrabala</Text>
+              {l3.map((partner) => (
+                <View key={partner.label} style={styles.partnerRow}>
+                  <Text style={styles.partnerName}>{partner.label}</Text>
+                  <Text style={styles.monoSmall}>
+                    Tara #{partner.tara_number} ({partner.tara_name}) [{partner.tara_status}] ·
+                    Chandra H{partner.moon_house_from_natal_moon} [{partner.chandrabala_status}]
+                  </Text>
+                  {partner.is_ashtama_lagna_from_natal_lagna ||
+                  partner.is_ashtama_lagna_from_natal_moon ? (
+                    <Text style={styles.crimsonNote}>Ashtama Lagna warning active</Text>
+                  ) : null}
+                </View>
+              ))}
+            </ArchivalCard>
+          ) : null}
+
+          {/* Layer 4 */}
+          <ArchivalCard style={styles.card}>
+            <View style={styles.rowBetween}>
+              <Text style={styles.layerTitle}>Layer 4 · Lagna & Panchaka Rahita</Text>
+              <ArchivalBadge
+                label={l4.fatal_reasons.length > 0 ? "FAIL" : "PASS"}
+                tone={l4.fatal_reasons.length > 0 ? "crimson" : "sage"}
+              />
+            </View>
+            <Text style={styles.body}>
+              D1: {getRashiMeta(l4.lagna_rashi).english} ({formatLabelToken(l4.lagna_modality)}) ·
+              D9: {getRashiMeta(l4.d9_lagna_rashi).english}
+            </Text>
+            <Text style={styles.body}>
+              8th House: {formatPlanetList(l4.eighth_house_planets)} · 7th House:{" "}
+              {formatPlanetList(l4.seventh_house_planets)}
+            </Text>
+            <Text style={styles.monoSmall}>
+              Panchaka Rahita: ({pr.tithi_number}+{pr.weekday_number}+{pr.nakshatra_number}+
+              {pr.lagna_rashi_number}) = {pr.total} mod 9 = {pr.remainder} ({pr.label})
+            </Text>
+          </ArchivalCard>
+
+          {/* Layer 5 */}
+          <ArchivalCard style={styles.card}>
+            <View style={styles.rowBetween}>
+              <Text style={styles.layerTitle}>Layer 5 · Ekavimshati Mahadosha</Text>
+              <ArchivalBadge
+                label={l5.detected_doshas.length > 0 ? `${l5.detected_doshas.length} FOUND` : "CLEAN"}
+                tone={l5.detected_doshas.length > 0 ? "crimson" : "sage"}
+              />
+            </View>
+            {l5.detected_doshas.length > 0 ? (
+              l5.detected_doshas.map((d) => (
+                <Text key={d} style={styles.crimsonNote}>
+                  • {d}
+                </Text>
+              ))
+            ) : (
+              <Text style={styles.sageNote}>
+                Free of Kartari, Kuja Ashtama, Bhrigu Shatka, Gandanta, Sankranti & Kunavamsha.
+              </Text>
+            )}
+          </ArchivalCard>
+
+          {/* Layer 6 */}
+          <ArchivalCard style={styles.card}>
+            <Text style={styles.layerTitle}>Layer 6 · Micro-Timing Boosters</Text>
+            <Text style={styles.body}>
+              Choghadiya: {l6.choghadiya_name} ({formatLabelToken(l6.choghadiya_quality)}) · Hora:{" "}
+              {PLANET_DISPLAY[l6.hora_lord].name} {l6.hora_aligned ? "(Aligned)" : ""}
+            </Text>
+            <Text style={styles.monoSmall}>
+              Pushkara Navamsha: {l6.pushkara_navamsha.is_active ? "Yes" : "No"} · Pushkara Bhaga:{" "}
+              {l6.pushkara_bhaga.is_active ? "Yes" : "No"} · Abhijit:{" "}
+              {l6.abhijit_overlap ? "Yes" : "No"}
+            </Text>
+          </ArchivalCard>
+
+          {/* Cautions & Disqualifiers */}
+          {slot.disqualifiers.length > 0 || slot.cautions.length > 0 ? (
+            <ArchivalCard variant="inset" style={styles.card}>
+              <Text style={styles.layerTitle}>Disqualifiers & Cautions</Text>
+              {slot.disqualifiers.map((d) => (
+                <Text key={d} style={styles.crimsonNote}>
+                  • Disqualifier: {d}
+                </Text>
+              ))}
+              {slot.cautions.map((c) => (
+                <Text key={c} style={styles.goldNote}>
+                  • Caution: {c}
+                </Text>
+              ))}
+            </ArchivalCard>
+          ) : null}
+
+          <ArchivalButton label="Done" variant="secondary" onPress={onClose} />
+        </ScrollView>
+      </SafeAreaView>
+    </Modal>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: ARCHIVAL_COLORS.parchment,
+  },
+  header: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: ARCHIVAL_SPACING.md,
+    paddingVertical: ARCHIVAL_SPACING.sm,
+    borderBottomWidth: 1,
+    borderBottomColor: ARCHIVAL_COLORS.border,
+    backgroundColor: ARCHIVAL_COLORS.surface,
+  },
+  headerText: {
+    flex: 1,
+    gap: 2,
+  },
+  closeBtn: {
+    borderWidth: 1,
+    borderColor: ARCHIVAL_COLORS.border,
+    backgroundColor: ARCHIVAL_COLORS.parchment,
+    borderRadius: ARCHIVAL_RADII.sm,
+    paddingHorizontal: ARCHIVAL_SPACING.sm,
+    paddingVertical: 6,
+  },
+  closeBtnText: {
+    fontFamily: ARCHIVAL_FONT_FAMILIES.sansSemiBold,
+    fontSize: 12.5,
+    color: ARCHIVAL_COLORS.crimson,
+  },
+  scrollBody: {
+    padding: ARCHIVAL_SPACING.md,
+    gap: ARCHIVAL_SPACING.sm,
+    paddingBottom: ARCHIVAL_SPACING.xxl,
+  },
+  card: {
+    gap: 6,
+  },
+  rowBetween: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: ARCHIVAL_SPACING.sm,
+  },
+  layerTitle: {
+    flex: 1,
+    fontFamily: ARCHIVAL_FONT_FAMILIES.serifSemiBold,
+    fontSize: 14.5,
+    color: ARCHIVAL_COLORS.ink,
+  },
+  body: {
+    fontFamily: ARCHIVAL_FONT_FAMILIES.sansRegular,
+    fontSize: 12.5,
+    lineHeight: 18,
+    color: ARCHIVAL_COLORS.ink,
+  },
+  monoSmall: {
+    fontFamily: ARCHIVAL_FONT_FAMILIES.monoRegular,
+    fontSize: 11,
+    lineHeight: 16,
+    fontVariant: ["tabular-nums"],
+    color: ARCHIVAL_COLORS.inkMuted,
+  },
+  partnerRow: {
+    borderTopWidth: 1,
+    borderTopColor: ARCHIVAL_COLORS.border,
+    paddingTop: 6,
+    gap: 2,
+  },
+  partnerName: {
+    fontFamily: ARCHIVAL_FONT_FAMILIES.sansSemiBold,
+    fontSize: 12.5,
+    color: ARCHIVAL_COLORS.ink,
+  },
+  crimsonNote: {
+    fontFamily: ARCHIVAL_FONT_FAMILIES.sansMedium,
+    fontSize: 12,
+    color: "#9E1B1B",
+  },
+  sageNote: {
+    fontFamily: ARCHIVAL_FONT_FAMILIES.sansMedium,
+    fontSize: 12,
+    color: "#1F6E4A",
+  },
+  goldNote: {
+    fontFamily: ARCHIVAL_FONT_FAMILIES.sansRegular,
+    fontSize: 12,
+    color: "#8C5A12",
+  },
+});

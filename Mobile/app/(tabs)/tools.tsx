@@ -1,7 +1,8 @@
 import { router, useLocalSearchParams } from "expo-router";
-import { useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { type ComponentRef, useRef, useState } from "react";
+import { Pressable, type ScrollView, StyleSheet, Text, View } from "react-native";
 import { MatchmakingPanel } from "@/components/tools/MatchmakingPanel";
+import { MuhurtaPanel } from "@/components/tools/MuhurtaPanel";
 import { PrashnaPanel } from "@/components/tools/PrashnaPanel";
 import { ArchivalScreen } from "@/components/ui/ArchivalScreen";
 import { useProfiles } from "@/context/ProfileContext";
@@ -19,6 +20,7 @@ export default function HoraryAndMatchScreen() {
   const { tool: routeToolParam } = useLocalSearchParams<{ tool?: string }>();
 
   const [selectedMode, setSelectedMode] = useState<ToolsModeKey>("prashna");
+  const toolsScrollRef = useRef<ComponentRef<typeof ScrollView> | null>(null);
   const paramMode = parseToolsRouteMode(routeToolParam);
   const activeMode = paramMode ?? selectedMode;
 
@@ -30,17 +32,18 @@ export default function HoraryAndMatchScreen() {
   };
 
   return (
-    <ArchivalScreen edges={["left", "right"]} bottomPadding="floatingTab">
+    <ArchivalScreen edges={["left", "right"]} bottomPadding="floatingTab" scrollRef={toolsScrollRef}>
       <View style={styles.headerBlock}>
-        <Text style={ARCHIVAL_TYPOGRAPHY.eyebrow}>Applied Horary & Synastry</Text>
-        <Text style={ARCHIVAL_TYPOGRAPHY.pageTitle}>Horary & Matchmaking</Text>
+        <Text style={ARCHIVAL_TYPOGRAPHY.eyebrow}>Applied Horary, Synastry & Electional</Text>
+        <Text style={ARCHIVAL_TYPOGRAPHY.pageTitle}>Horary, Match & Sumuhurtam</Text>
       </View>
 
       <View style={styles.segmentRow}>
         {(
           [
-            { key: "prashna", label: "Prashna & KP-249" },
-            { key: "matchmaking", label: "Ashtakoota Match" },
+            { key: "prashna", label: "Prashna" },
+            { key: "matchmaking", label: "Matchmaking" },
+            { key: "muhurta", label: "Sumuhurtam" },
           ] as const
         ).map((tab) => {
           const active = activeMode === tab.key;
@@ -50,7 +53,12 @@ export default function HoraryAndMatchScreen() {
               onPress={() => switchMode(tab.key)}
               style={[styles.segmentPill, active && styles.segmentPillActive]}
             >
-              <Text style={[styles.segmentText, active && styles.segmentTextActive]}>
+              <Text
+                style={[styles.segmentText, active && styles.segmentTextActive]}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.85}
+              >
                 {tab.label}
               </Text>
             </Pressable>
@@ -64,11 +72,18 @@ export default function HoraryAndMatchScreen() {
           chartStyle={preferences.chartStyle}
           onChangeChartStyle={(style) => void setChartStyle(style)}
         />
-      ) : (
+      ) : activeMode === "matchmaking" ? (
         <MatchmakingPanel
           visibleProfiles={visibleProfiles}
           activeProfile={activeProfile}
           ayanamsa={preferences.ayanamsa}
+        />
+      ) : (
+        <MuhurtaPanel
+          visibleProfiles={visibleProfiles}
+          activeProfile={activeProfile}
+          ayanamsa={preferences.ayanamsa}
+          scrollRef={toolsScrollRef}
         />
       )}
     </ArchivalScreen>
@@ -87,6 +102,7 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: "center",
     paddingVertical: 9,
+    paddingHorizontal: 4,
     borderWidth: 1,
     borderColor: ARCHIVAL_COLORS.border,
     borderRadius: ARCHIVAL_RADII.sm,
@@ -98,7 +114,7 @@ const styles = StyleSheet.create({
   },
   segmentText: {
     fontFamily: ARCHIVAL_FONT_FAMILIES.sansMedium,
-    fontSize: 13,
+    fontSize: 12,
     color: ARCHIVAL_COLORS.inkMuted,
   },
   segmentTextActive: {

@@ -1049,6 +1049,20 @@ export default function TodayScreen() {
           <Text style={styles.quickTitle}>Horary & Match</Text>
           <Text style={styles.quickDesc}>KP 1–249 Prashna, Ashtakoota & Doshas.</Text>
         </Pressable>
+
+        <Pressable
+          style={({ pressed }) => [
+            styles.quickTileFeatured,
+            pressed && styles.quickPressed,
+          ]}
+          onPress={() => router.push("/(tabs)/tools?tool=muhurta")}
+        >
+          <Text style={ARCHIVAL_TYPOGRAPHY.eyebrow}>Electional · 6-Layer Patrika</Text>
+          <Text style={styles.quickTitle}>Sumuhurtam & Patrika</Text>
+          <Text style={styles.quickDesc}>
+            Auspicious windows, Red Varjya blocks, Pasupu Patrika & 1-tap WhatsApp PDF Share.
+          </Text>
+        </Pressable>
       </View>
 
       <PanchangAlmanacSheet
@@ -1269,6 +1283,15 @@ const styles = StyleSheet.create({
     borderColor: ARCHIVAL_COLORS.border,
     borderRadius: ARCHIVAL_RADII.md,
     backgroundColor: ARCHIVAL_COLORS.surface,
+    padding: ARCHIVAL_SPACING.md,
+    gap: 4,
+  },
+  quickTileFeatured: {
+    flexBasis: "100%",
+    borderWidth: 1,
+    borderColor: ARCHIVAL_COLORS.gold,
+    borderRadius: ARCHIVAL_RADII.md,
+    backgroundColor: "#FDF6E7",
     padding: ARCHIVAL_SPACING.md,
     gap: 4,
   },
