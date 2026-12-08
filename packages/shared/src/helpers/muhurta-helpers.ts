@@ -1,4 +1,7 @@
 import type {
+  BalaTrayaSummaryPayload,
+  BhadraVasaLocation,
+  DoshaBhangaEntryPayload,
   MuhurtaEventType,
   MuhurtaKundliSnapshotPayload,
   MuhurtaSearchRequestPayload,
@@ -7,6 +10,7 @@ import type {
   PatrikaChartStyle,
   PatrikaPdfRequestPayload,
   PatrikaScript,
+  PrimaryPartnerRole,
 } from "../types/muhurta.ts";
 import type {
   AyanamsaOption,
@@ -241,6 +245,7 @@ export function buildDefaultMuhurtaRequest(params?: {
   daytime_only?: boolean;
   include_caution_windows?: boolean;
   include_rejected_windows?: boolean;
+  primary_partner_role?: PrimaryPartnerRole;
 }): MuhurtaSearchRequestPayload {
   const fromDate = params?.from_date ?? new Date().toISOString().slice(0, 10);
   const spanDays = Math.max(
@@ -264,6 +269,7 @@ export function buildDefaultMuhurtaRequest(params?: {
     min_window_minutes: DEFAULT_MIN_WINDOW_MINUTES,
     include_caution_windows: params?.include_caution_windows ?? true,
     include_rejected_windows: params?.include_rejected_windows ?? false,
+    primary_partner_role: params?.primary_partner_role ?? "bride",
   };
 }
 
@@ -279,6 +285,7 @@ export function buildPatrikaPdfRequestFromWindow(params: {
     | "iana_timezone"
     | "location_name"
     | "ayanamsa"
+    | "primary_partner_role"
   >;
   script?: PatrikaScript;
   chart_style?: PatrikaChartStyle;
@@ -296,7 +303,63 @@ export function buildPatrikaPdfRequestFromWindow(params: {
     ayanamsa: params.searchRequest.ayanamsa ?? "lahiri",
     script: params.script ?? "en",
     chart_style: params.chart_style ?? "south",
+    primary_partner_role: params.searchRequest.primary_partner_role ?? "bride",
   };
+}
+
+export function formatTarabalaParyayaBadge(paryaya?: number | null): string | null {
+  if (paryaya === 1) {
+    return "1st Paryaya (Strict)";
+  }
+  if (paryaya === 2) {
+    return "2nd Paryaya";
+  }
+  if (paryaya === 3) {
+    return "3rd Paryaya";
+  }
+  return null;
+}
+
+export function formatBhadraVasaLabel(vasa?: BhadraVasaLocation): string | null {
+  if (vasa === "mrityuloka") {
+    return "Mrityuloka Bhadra (Earth - Fatal)";
+  }
+  if (vasa === "swarga") {
+    return "Swarga Bhadra (Heaven)";
+  }
+  if (vasa === "patala") {
+    return "Patala Bhadra (Nether)";
+  }
+  return null;
+}
+
+export function summarizeBalaTraya(balaTraya?: BalaTrayaSummaryPayload | null): string[] {
+  if (!balaTraya) {
+    return [];
+  }
+  const lines: string[] = [...balaTraya.notes];
+  if (lines.length === 0) {
+    if (balaTraya.guru_bala_partner && balaTraya.guru_bala_house !== null) {
+      lines.push(
+        `Guru Bala (${balaTraya.guru_bala_partner}): H${balaTraya.guru_bala_house} (${balaTraya.guru_bala_status ?? "moderate"})`,
+      );
+    }
+    if (balaTraya.surya_bala_partner && balaTraya.surya_bala_house !== null) {
+      lines.push(
+        `Surya Bala (${balaTraya.surya_bala_partner}): H${balaTraya.surya_bala_house} (${balaTraya.surya_bala_status ?? "moderate"})`,
+      );
+    }
+  }
+  return lines;
+}
+
+export function summarizeDoshaBhangas(
+  entries?: readonly DoshaBhangaEntryPayload[] | null,
+): string[] {
+  if (!entries || entries.length === 0) {
+    return [];
+  }
+  return entries.map((item) => `${item.rule_name}: ${item.mitigated_issue}`);
 }
 
 export function formatMuhurtaDuration(durationMinutes: number): string {

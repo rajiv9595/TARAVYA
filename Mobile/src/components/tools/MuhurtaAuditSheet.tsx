@@ -1,3 +1,7 @@
+import {
+  formatBhadraVasaLabel,
+  summarizeBalaTraya,
+} from "@taravya/shared/helpers/muhurta-helpers";
 import { formatLabelToken, getRashiMeta, PLANET_DISPLAY } from "@taravya/shared/helpers/vedic-helpers";
 import type { MuhurtaWindowPayload } from "@taravya/shared/types/muhurta";
 import type { VedicPlanetKey } from "@taravya/shared/types/vedic";
@@ -40,6 +44,10 @@ export function MuhurtaAuditSheet({ visible, slot, onClose }: MuhurtaAuditSheetP
   const l5 = scorecard.layer_5_mahadosha;
   const l6 = scorecard.layer_6_boosters;
   const pr = l4.panchaka_rahita;
+  const balaLines = summarizeBalaTraya(slot.bala_traya ?? scorecard.bala_traya ?? null);
+  const bhadraLabel = formatBhadraVasaLabel(l2.bhadra_vasa ?? slot.bhadra_vasa);
+  const doshaBhangas = slot.dosha_bhangas ?? scorecard.dosha_bhangas ?? [];
+  const mahadoshaFlags = l5.mahadosha_flags ?? slot.mahadosha_flags ?? [];
 
   return (
     <Modal
@@ -100,7 +108,26 @@ export function MuhurtaAuditSheet({ visible, slot, onClose }: MuhurtaAuditSheetP
             </Text>
             <Text style={styles.monoSmall}>
               Yoga: {l2.yoga_name} · Karana: {l2.karana_name}
+              {bhadraLabel ? ` · ${bhadraLabel}` : ""}
             </Text>
+            {l2.is_dagdha_yoga ||
+            l2.is_visha_yoga ||
+            l2.is_avama_tithi ||
+            l2.is_yugadi_manvadi ||
+            l2.is_dhanishta_panchaka ? (
+              <Text style={styles.goldNote}>
+                Calendar checks:{" "}
+                {[
+                  l2.is_dagdha_yoga ? "Dagdha Yoga" : null,
+                  l2.is_visha_yoga ? "Visha Yoga" : null,
+                  l2.is_avama_tithi ? "Avama Tithi" : null,
+                  l2.is_yugadi_manvadi ? "Yugadi/Manvadi" : null,
+                  l2.is_dhanishta_panchaka ? "Dhanishta Panchaka" : null,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </Text>
+            ) : null}
             {l2.special_yogas.length > 0 ? (
               <Text style={styles.sageNote}>Siddhi Yogas: {l2.special_yogas.join(", ")}</Text>
             ) : null}
@@ -114,15 +141,30 @@ export function MuhurtaAuditSheet({ visible, slot, onClose }: MuhurtaAuditSheetP
                 <View key={partner.label} style={styles.partnerRow}>
                   <Text style={styles.partnerName}>{partner.label}</Text>
                   <Text style={styles.monoSmall}>
-                    Tara #{partner.tara_number} ({partner.tara_name}) [{partner.tara_status}] ·
-                    Chandra H{partner.moon_house_from_natal_moon} [{partner.chandrabala_status}]
+                    Tara #{partner.tara_number} P{partner.tarabala_paryaya ?? 1} ({partner.tara_name}) [
+                    {partner.tara_status}] · Chandra H{partner.moon_house_from_natal_moon} [
+                    {partner.chandrabala_status}]
                   </Text>
+                  {partner.guru_bala_house || partner.surya_bala_house ? (
+                    <Text style={styles.monoSmall}>
+                      {partner.guru_bala_house
+                        ? `Guru Bala H${partner.guru_bala_house} (${partner.guru_bala_status ?? ""})`
+                        : ""}
+                      {partner.guru_bala_house && partner.surya_bala_house ? " · " : ""}
+                      {partner.surya_bala_house
+                        ? `Surya Bala H${partner.surya_bala_house} (${partner.surya_bala_status ?? ""})`
+                        : ""}
+                    </Text>
+                  ) : null}
                   {partner.is_ashtama_lagna_from_natal_lagna ||
                   partner.is_ashtama_lagna_from_natal_moon ? (
                     <Text style={styles.crimsonNote}>Ashtama Lagna warning active</Text>
                   ) : null}
                 </View>
               ))}
+              {balaLines.length > 0 ? (
+                <Text style={styles.goldNote}>Bala Traya: {balaLines.join(" · ")}</Text>
+              ) : null}
             </ArchivalCard>
           ) : null}
 
@@ -147,6 +189,14 @@ export function MuhurtaAuditSheet({ visible, slot, onClose }: MuhurtaAuditSheetP
               Panchaka Rahita: ({pr.tithi_number}+{pr.weekday_number}+{pr.nakshatra_number}+
               {pr.lagna_rashi_number}) = {pr.total} mod 9 = {pr.remainder} ({pr.label})
             </Text>
+            {l4.udayasta_note ? (
+              <Text style={l4.udayasta_shuddhi_ok === false ? styles.crimsonNote : styles.monoSmall}>
+                Udayasta: {l4.udayasta_note}
+              </Text>
+            ) : null}
+            {l4.lagna_tyajya_band ? (
+              <Text style={styles.crimsonNote}>Rasi Visha Ghatika: {l4.lagna_tyajya_band}</Text>
+            ) : null}
           </ArchivalCard>
 
           {/* Layer 5 */}
@@ -158,6 +208,9 @@ export function MuhurtaAuditSheet({ visible, slot, onClose }: MuhurtaAuditSheetP
                 tone={l5.detected_doshas.length > 0 ? "crimson" : "sage"}
               />
             </View>
+            {mahadoshaFlags.length > 0 ? (
+              <Text style={styles.monoSmall}>Flags: {mahadoshaFlags.join(" · ")}</Text>
+            ) : null}
             {l5.detected_doshas.length > 0 ? (
               l5.detected_doshas.map((d) => (
                 <Text key={d} style={styles.crimsonNote}>
@@ -166,7 +219,7 @@ export function MuhurtaAuditSheet({ visible, slot, onClose }: MuhurtaAuditSheetP
               ))
             ) : (
               <Text style={styles.sageNote}>
-                Free of Kartari, Kuja Ashtama, Bhrigu Shatka, Gandanta, Sankranti & Kunavamsha.
+                Zero of 20 mathematical Mahadoshas active (#19 Akalagarjita unmodeled weather note).
               </Text>
             )}
           </ArchivalCard>
@@ -184,6 +237,21 @@ export function MuhurtaAuditSheet({ visible, slot, onClose }: MuhurtaAuditSheetP
               {l6.abhijit_overlap ? "Yes" : "No"}
             </Text>
           </ArchivalCard>
+
+          {/* Dosha Bhanga Neutralizations */}
+          {doshaBhangas.length > 0 ? (
+            <ArchivalCard style={styles.card}>
+              <View style={styles.rowBetween}>
+                <Text style={styles.layerTitle}>Dosha Bhanga Neutralizations</Text>
+                <ArchivalBadge label={`${doshaBhangas.length} APPLIED`} tone="sage" />
+              </View>
+              {doshaBhangas.map((db) => (
+                <Text key={`${db.code}-${db.mitigated_issue}`} style={styles.sageNote}>
+                  • {db.rule_name}: {db.mitigated_issue} — {db.reason}
+                </Text>
+              ))}
+            </ArchivalCard>
+          ) : null}
 
           {/* Cautions & Disqualifiers */}
           {slot.disqualifiers.length > 0 || slot.cautions.length > 0 ? (

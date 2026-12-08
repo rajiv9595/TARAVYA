@@ -30,6 +30,7 @@ from src.astro_engine.core.versioning import ENGINE_VERSION
 from src.astro_engine.muhurta.events import (
     MUHURTA_EVENT_RULES,
     VARA_DISPLAY_NAMES,
+    EclipseBlackoutRecord,
     MacroCalendarAudit,
     MuhurtaDailyOverview,
     MuhurtaEventRule,
@@ -45,7 +46,8 @@ from src.astro_engine.muhurta.events import (
     NatalCompatibilityInput,
 )
 from src.astro_engine.muhurta.layers import (
-    classify_window_verdict,
+    classify_window_verdict_with_bhanga,
+    evaluate_bala_traya,
     evaluate_lagna_shuddhi_layer,
     evaluate_macro_calendar_layer,
     evaluate_mahadosha_layer,
@@ -78,6 +80,7 @@ from src.astro_engine.vedic.panchang import (
     TITHI_NAMES,
     YOGA_NAMES,
     KaranaInfo,
+    Paksha,
     PanchangResult,
     TithiInfo,
     Vara,
@@ -248,6 +251,83 @@ def _light_lunar_info_at(
     )
 
 
+def build_eclipse_records(
+    *,
+    start_jd_ut: float,
+    end_jd_ut: float,
+    ayanamsa: Ayanamsa,
+    node_type: NodeType,
+    engine: EphemerisEngine,
+) -> tuple[EclipseBlackoutRecord, ...]:
+    """Query global eclipses across ``[start - 186d, end + 4d]`` and resolve Nakshatra."""
+    instants = engine.find_eclipses_between(start_jd_ut - 186.0, end_jd_ut + 4.0)
+    records: list[EclipseBlackoutRecord] = []
+    for item in instants:
+        body = PlanetBody.MOON if item.kind == "lunar" else PlanetBody.SUN
+        lon = engine.calculate_planet_position(
+            item.max_jd_ut, body, ayanamsa=ayanamsa, node_type=node_type
+        ).longitude
+        nak_meta, _, _ = nakshatra_and_pada_from_longitude(lon)
+        records.append(
+            EclipseBlackoutRecord(
+                kind=item.kind,
+                max_jd_ut=item.max_jd_ut,
+                nakshatra_number=nak_meta.number,
+                nakshatra_name=nak_meta.name,
+            )
+        )
+    return tuple(records)
+
+
+def assess_planetary_balatva_vriddhatva(
+    *,
+    jd_ut: float,
+    sun_lon: float,
+    jup_lon: float,
+    ven_lon: float,
+    ven_retro: bool,
+    ayanamsa: Ayanamsa,
+    node_type: NodeType,
+    engine: EphemerisEngine,
+) -> tuple[bool, bool, bool, bool]:
+    """Detect 3-day Balatva (post-exit infancy) & Vriddhatva (pre-combustion decline)."""
+
+    def _planet_state(
+        body: PlanetBody,
+        cur_lon: float,
+        is_retro_now: bool,
+    ) -> tuple[bool, bool]:
+        cur_orb = _DEFAULT_ORBS.orb_for(body, is_retrograde=is_retro_now) or 11.0
+        cur_dist = circular_distance_deg(cur_lon, sun_lon)
+        if cur_dist <= cur_orb or cur_dist > cur_orb + 7.5:
+            return False, False
+
+        past_jd = jd_ut - 3.0
+        p_past = engine.calculate_planet_position(
+            past_jd, body, ayanamsa=ayanamsa, node_type=node_type
+        )
+        s_past = engine.calculate_planet_position(
+            past_jd, PlanetBody.SUN, ayanamsa=ayanamsa, node_type=node_type
+        )
+        orb_past = _DEFAULT_ORBS.orb_for(body, is_retrograde=p_past.is_retrograde) or cur_orb
+        balatva = circular_distance_deg(p_past.longitude, s_past.longitude) <= orb_past
+
+        fut_jd = jd_ut + 3.0
+        p_fut = engine.calculate_planet_position(
+            fut_jd, body, ayanamsa=ayanamsa, node_type=node_type
+        )
+        s_fut = engine.calculate_planet_position(
+            fut_jd, PlanetBody.SUN, ayanamsa=ayanamsa, node_type=node_type
+        )
+        orb_fut = _DEFAULT_ORBS.orb_for(body, is_retrograde=p_fut.is_retrograde) or cur_orb
+        vriddhatva = circular_distance_deg(p_fut.longitude, s_fut.longitude) <= orb_fut
+        return balatva, vriddhatva
+
+    g_bal, g_vrid = _planet_state(PlanetBody.JUPITER, jup_lon, False)
+    v_bal, v_vrid = _planet_state(PlanetBody.VENUS, ven_lon, ven_retro)
+    return g_bal, g_vrid, v_bal, v_vrid
+
+
 def _macro_at_instant(
     *,
     jd_ut: float,
@@ -257,6 +337,7 @@ def _macro_at_instant(
     node_type: NodeType,
     engine: EphemerisEngine,
     cache: list[_SynodicBracket],
+    eclipses: tuple[EclipseBlackoutRecord, ...] = (),
 ) -> tuple[MacroCalendarAudit, TithiInfo, float, int, str, YogaInfo, KaranaInfo]:
     sun_p = engine.calculate_planet_position(
         jd_ut, PlanetBody.SUN, ayanamsa=ayanamsa, node_type=node_type
@@ -283,6 +364,16 @@ def _macro_at_instant(
         engine=engine,
         cache=cache,
     )
+    g_bal, g_vrid, v_bal, v_vrid = assess_planetary_balatva_vriddhatva(
+        jd_ut=jd_ut,
+        sun_lon=sun_p.longitude,
+        jup_lon=jup_p.longitude,
+        ven_lon=ven_p.longitude,
+        ven_retro=ven_p.is_retrograde,
+        ayanamsa=ayanamsa,
+        node_type=node_type,
+        engine=engine,
+    )
     macro = evaluate_macro_calendar_layer(
         rule=rule,
         lunar_info=lunar_info,
@@ -291,6 +382,13 @@ def _macro_at_instant(
         jupiter_longitude=jup_p.longitude,
         venus_longitude=ven_p.longitude,
         venus_is_retrograde=ven_p.is_retrograde,
+        moon_nakshatra_number=nak.number,
+        jd_ut=jd_ut,
+        eclipses=eclipses,
+        guru_balatva=g_bal,
+        guru_vriddhatva=g_vrid,
+        shukra_balatva=v_bal,
+        shukra_vriddhatva=v_vrid,
     )
     return macro, tithi, moon_p.longitude, nak.number, nak.name, yoga, karana
 
@@ -313,11 +411,12 @@ def _check_full_day_blockers(
     config: MuhurtaSearchConfig,
     engine: EphemerisEngine,
     cache: list[_SynodicBracket],
+    eclipses: tuple[EclipseBlackoutRecord, ...] = (),
 ) -> tuple[bool, MacroCalendarAudit, tuple[str, ...], _SunriseLimbs]:
     """Determine if a fatal blocker holds across the ENTIRE ``[sunrise, next_sunrise)`` span.
 
     Guard 4 compliance: Never skips a day when Tithi, Nakshatra, Moon Rashi, or Macro state
-    transitions mid-day out of an adverse state.
+    transitions mid-day out of an adverse state, or when Shukla Chandrashtama Parihara can apply.
     """
     macro_sr, tithi_sr_info, moon_sr, nak_sr, nak_sr_name, yoga_sr, karana_sr = _macro_at_instant(
         jd_ut=day_panchang.sunrise_jd_ut + 1e-4,
@@ -327,6 +426,7 @@ def _check_full_day_blockers(
         node_type=config.node_type,
         engine=engine,
         cache=cache,
+        eclipses=eclipses,
     )
     sunrise_limbs = _SunriseLimbs(
         tithi=tithi_sr_info,
@@ -346,6 +446,7 @@ def _check_full_day_blockers(
         node_type=config.node_type,
         engine=engine,
         cache=cache,
+        eclipses=eclipses,
     )
     tithi_sr = tithi_sr_info.number
     tithi_nsr = tithi_nsr_info.number
@@ -366,7 +467,7 @@ def _check_full_day_blockers(
         if tc in rule.blocked_tithi_classes or tithi_sr in rule.blocked_tithis:
             reasons.append(f"Full-day blocked Tithi ({tc.value})")
 
-    # Constant-day Nakshatra check (event suitability & Tarabala).
+    # Constant-day Nakshatra check (event suitability & 1st-Paryaya Tarabala).
     if nak_sr == nak_nsr:
         if nak_sr not in rule.allowed_nakshatras:
             reasons.append(f"Full-day unsuitable Nakshatra (#{nak_sr})")
@@ -381,17 +482,22 @@ def _check_full_day_blockers(
                     reasons.append(msg)
 
     # Constant-day Moon Rashi check (Chandrashtama & Sagraha Chandra all day).
+    # Allow Shukla non-Marriage Chandrashtama days to proceed for Benefic-D9 Dosha Bhanga check.
     moon_rashi_sr = rashi_from_longitude(moon_sr)
     if moon_rashi_sr == rashi_from_longitude(moon_nsr):
-        for partner in partners:
-            c_res = evaluate_partner_compatibility(
-                natal=partner,
-                muhurta_moon_longitude=moon_sr,
-                muhurta_lagna_rashi=None,
-            )
-            for msg in c_res.fatal_reasons:
-                if "Chandrashtama" in msg:
-                    reasons.append(msg)
+        may_apply_shukla_parihara = rule.event_type != MuhurtaEventType.MARRIAGE and (
+            tithi_sr_info.paksha == Paksha.SHUKLA or tithi_nsr_info.paksha == Paksha.SHUKLA
+        )
+        if not may_apply_shukla_parihara:
+            for partner in partners:
+                c_res = evaluate_partner_compatibility(
+                    natal=partner,
+                    muhurta_moon_longitude=moon_sr,
+                    muhurta_lagna_rashi=None,
+                )
+                for msg in c_res.fatal_reasons:
+                    if "Chandrashtama" in msg:
+                        reasons.append(msg)
 
         sr_jd = day_panchang.sunrise_jd_ut + 1e-4
         nsr_jd = day_panchang.next_sunrise_jd_ut - 1e-4
@@ -441,6 +547,26 @@ def _degree_within_slice_lagna(
     return min(30.0, prog)
 
 
+def _detect_avama_tithi(almanac: PanchangAlmanac, next_sunrise_jd: float) -> bool:
+    """Return True if 3 Tithis touch the Vedic day (Avama / Kshaya Tithi day)."""
+    return bool(
+        almanac.next_tithi_window is not None
+        and almanac.next_tithi_window.end_jd_ut < next_sunrise_jd - 1e-4
+    )
+
+
+def _yoga_elapsed_minutes(
+    mid_jd: float, yoga_number: int, almanac: PanchangAlmanac
+) -> float | None:
+    """Compute elapsed minutes inside the active Nitya Yoga at ``mid_jd``."""
+    for span in (almanac.yoga_window, almanac.next_yoga_window):
+        if span is not None and span.index_number == yoga_number:
+            return max(0.0, (mid_jd - span.start_jd_ut) * 1440.0)
+    if almanac.next_yoga_window is not None and mid_jd >= almanac.next_yoga_window.end_jd_ut:
+        return max(0.0, (mid_jd - almanac.next_yoga_window.end_jd_ut) * 1440.0)
+    return None
+
+
 def _evaluate_candidate_slice(
     *,
     cand: CandidateSlice,
@@ -454,6 +580,8 @@ def _evaluate_candidate_slice(
     tz: ZoneInfo,
     config: MuhurtaSearchConfig,
     engine: EphemerisEngine,
+    eclipses: tuple[EclipseBlackoutRecord, ...] = (),
+    is_avama_tithi: bool = False,
 ) -> MuhurtaWindow:
     mid_jd = cand.midpoint_jd
     lagna_lon = calculate_houses(
@@ -486,10 +614,38 @@ def _evaluate_candidate_slice(
     ven_lon = planet_longitudes[PlanetBody.VENUS]
     ven_retro = raw_positions[PlanetBody.VENUS].is_retrograde
 
+    combust_map: dict[PlanetBody, bool] = {}
+    for body in VEDIC_NINE_PLANETS:
+        pos = raw_positions[body]
+        orb = _DEFAULT_ORBS.orb_for(body, is_retrograde=pos.is_retrograde)
+        combust_map[body] = (
+            (circular_distance_deg(pos.longitude, sun_lon) <= orb) if orb is not None else False
+        )
+
     tithi_info = compute_tithi(sun_lon, moon_lon)
     nak_meta, _, _ = nakshatra_and_pada_from_longitude(moon_lon)
     yoga_info = compute_yoga(sun_lon, moon_lon)
     karana_info = compute_karana(sun_lon, moon_lon)
+    moon_rashi = rashi_from_longitude(moon_lon)
+    period: Literal["day", "night"] = "day" if mid_jd < sunset_jd_ut else "night"
+
+    sun_dec = engine.calculate_equatorial_position(
+        mid_jd, PlanetBody.SUN, node_type=config.node_type
+    ).declination_deg
+    moon_dec = engine.calculate_equatorial_position(
+        mid_jd, PlanetBody.MOON, node_type=config.node_type
+    ).declination_deg
+
+    g_bal, g_vrid, v_bal, v_vrid = assess_planetary_balatva_vriddhatva(
+        jd_ut=mid_jd,
+        sun_lon=sun_lon,
+        jup_lon=jup_lon,
+        ven_lon=ven_lon,
+        ven_retro=ven_retro,
+        ayanamsa=config.ayanamsa,
+        node_type=config.node_type,
+        engine=engine,
+    )
 
     macro_audit = evaluate_macro_calendar_layer(
         rule=rule,
@@ -499,7 +655,15 @@ def _evaluate_candidate_slice(
         jupiter_longitude=jup_lon,
         venus_longitude=ven_lon,
         venus_is_retrograde=ven_retro,
+        moon_nakshatra_number=nak_meta.number,
+        jd_ut=mid_jd,
+        eclipses=eclipses,
+        guru_balatva=g_bal,
+        guru_vriddhatva=g_vrid,
+        shukra_balatva=v_bal,
+        shukra_vriddhatva=v_vrid,
     )
+    yoga_elapsed_min = _yoga_elapsed_minutes(mid_jd, yoga_info.number, almanac)
     panchanga_audit = evaluate_panchanga_shuddhi_layer(
         rule=rule,
         vara=vara,
@@ -510,14 +674,26 @@ def _evaluate_candidate_slice(
         yoga_number=yoga_info.number,
         yoga_name=yoga_info.name,
         karana_name=karana_info.name,
+        moon_rashi=moon_rashi,
+        moon_longitude=moon_lon,
+        amanta_masa=almanac.lunar_calendar.amanta_masa,
+        yoga_elapsed_minutes=yoga_elapsed_min,
+        is_avama_tithi=is_avama_tithi,
     )
     compat_audits = tuple(
         evaluate_partner_compatibility(
             natal=partner,
             muhurta_moon_longitude=moon_lon,
             muhurta_lagna_rashi=lagna_rashi,
+            jupiter_longitude=jup_lon,
+            sun_longitude=sun_lon,
         )
         for partner in partners
+    )
+    bala_traya_summary, bala_traya_fatal, bala_traya_caution = evaluate_bala_traya(
+        rule=rule,
+        compatibilities=compat_audits,
+        primary_partner_role=config.primary_partner_role,
     )
     lagna_audit = evaluate_lagna_shuddhi_layer(
         rule=rule,
@@ -526,10 +702,27 @@ def _evaluate_candidate_slice(
         vara=vara,
         tithi_number=tithi_info.number,
         nakshatra_number=nak_meta.number,
+        amanta_masa=almanac.lunar_calendar.amanta_masa,
+        sun_longitude=sun_lon,
+        moon_longitude=moon_lon,
+        planet_combust_map=combust_map,
     )
     mahadosha_audit = evaluate_mahadosha_layer(
         lagna_longitude=lagna_lon,
         planet_longitudes=planet_longitudes,
+        eclipse_nakshatra_taint=macro_audit.eclipse_nakshatra_taint,
+        eclipse_blackout=macro_audit.eclipse_blackout,
+        vara=vara,
+        yoga_name=yoga_info.name,
+        period=period,
+        equatorial_declinations={
+            PlanetBody.SUN: sun_dec,
+            PlanetBody.MOON: moon_dec,
+        },
+        udayasta_shuddhi_ok=lagna_audit.udayasta_shuddhi_ok,
+        sankranti_min_dist_days=cand.sankranti_min_dist_days,
+        in_tithi_gandanta=cand.in_tithi_gandanta,
+        lagna_tyajya_band=cand.lagna_tyajya_band or lagna_audit.lagna_tyajya_band,
     )
     bhaga_bounds = (
         (cand.pushkara_bhaga_span.start_utc, cand.pushkara_bhaga_span.end_utc)
@@ -548,20 +741,27 @@ def _evaluate_candidate_slice(
         pushkara_bhaga_window=bhaga_bounds,
     )
 
-    verdict, cautions, disqualifiers, all_boosters = classify_window_verdict(
-        macro=macro_audit,
-        panchanga=panchanga_audit,
-        compatibilities=compat_audits,
-        lagna=lagna_audit,
-        mahadosha=mahadosha_audit,
-        boosters=boosters_audit,
-        timing_blockers=cand.timing_blockers,
+    verdict, cautions, disqualifiers, all_boosters, dosha_bhangas = (
+        classify_window_verdict_with_bhanga(
+            macro=macro_audit,
+            panchanga=panchanga_audit,
+            compatibilities=compat_audits,
+            lagna=lagna_audit,
+            mahadosha=mahadosha_audit,
+            boosters=boosters_audit,
+            timing_blockers=cand.timing_blockers,
+            rule=rule,
+            bala_traya_fatal=bala_traya_fatal,
+            bala_traya_caution=bala_traya_caution,
+            planet_longitudes=planet_longitudes,
+            midpoint_jd=mid_jd,
+            solar_midday_jd=cand.solar_midday_jd,
+        )
     )
 
     start_utc = jd_ut_to_datetime_utc(cand.start_jd)
     end_utc = jd_ut_to_datetime_utc(cand.end_jd)
     mid_utc = jd_ut_to_datetime_utc(mid_jd)
-    period: Literal["day", "night"] = "day" if mid_jd < sunset_jd_ut else "night"
 
     # Skip extra start/end ascendant and Kundli snapshot calculations on slices omitted from output.
     omit_from_output = (
@@ -597,10 +797,6 @@ def _evaluate_candidate_slice(
             pos = raw_positions[body]
             p_sign = rashi_from_longitude(pos.longitude)
             p_nak, p_pada, _ = nakshatra_and_pada_from_longitude(pos.longitude)
-            orb = _DEFAULT_ORBS.orb_for(body, is_retrograde=pos.is_retrograde)
-            is_comb = (
-                (circular_distance_deg(pos.longitude, sun_lon) <= orb) if orb is not None else False
-            )
             snaps.append(
                 MuhurtaPlanetSnapshot(
                     body=body,
@@ -610,10 +806,12 @@ def _evaluate_candidate_slice(
                     nakshatra_name=p_nak.name,
                     pada=p_pada,
                     is_retrograde=pos.is_retrograde,
-                    is_combust=is_comb,
+                    is_combust=combust_map[body],
                 )
             )
         planet_snaps = tuple(snaps)
+
+    primary_paryaya = compat_audits[0].tarabala_paryaya if compat_audits else None
 
     return MuhurtaWindow(
         start_utc=start_utc,
@@ -641,6 +839,8 @@ def _evaluate_candidate_slice(
             layer_4_lagna=lagna_audit,
             layer_5_mahadosha=mahadosha_audit,
             layer_6_boosters=boosters_audit,
+            bala_traya=bala_traya_summary,
+            dosha_bhangas=dosha_bhangas,
         ),
         kundli_snapshot=MuhurtaKundliSnapshot(
             midpoint_utc=mid_utc,
@@ -650,6 +850,12 @@ def _evaluate_candidate_slice(
             d9_lagna_rashi=d9_lagna_rashi,
             planets=planet_snaps,
         ),
+        tarabala_paryaya=primary_paryaya,
+        bala_traya=bala_traya_summary,
+        bhadra_vasa=panchanga_audit.bhadra_vasa,
+        special_yogas=panchanga_audit.special_yogas,
+        mahadosha_flags=mahadosha_audit.mahadosha_flags,
+        dosha_bhangas=dosha_bhangas,
     )
 
 
@@ -691,6 +897,28 @@ def find_sumuhurtam(
         partner_list.append(secondary_natal)
     partners = tuple(partner_list)
 
+    first_noon = local_to_utc(
+        from_date,
+        time(12, 0),
+        zone_name,
+        ambiguity_policy=DstAmbiguityPolicy.EARLIER,
+    )
+    last_noon = local_to_utc(
+        to_date,
+        time(12, 0),
+        zone_name,
+        ambiguity_policy=DstAmbiguityPolicy.EARLIER,
+    )
+    first_jd = engine.compute_julian_day_info(first_noon.utc_datetime).jd_ut
+    last_jd = engine.compute_julian_day_info(last_noon.utc_datetime).jd_ut
+    eclipse_records = build_eclipse_records(
+        start_jd_ut=first_jd - 1.0,
+        end_jd_ut=last_jd + 2.0,
+        ayanamsa=runtime_cfg.ayanamsa,
+        node_type=runtime_cfg.node_type,
+        engine=engine,
+    )
+
     synodic_cache: list[_SynodicBracket] = []
     all_returned_windows: list[MuhurtaWindow] = []
     daily_overviews: list[MuhurtaDailyOverview] = []
@@ -725,6 +953,7 @@ def find_sumuhurtam(
             config=runtime_cfg,
             engine=engine,
             cache=synodic_cache,
+            eclipses=eclipse_records,
         )
 
         if skip_day:
@@ -769,6 +998,7 @@ def find_sumuhurtam(
             tithi_names=TITHI_NAMES,
             yoga_names=YOGA_NAMES,
         )
+        avama_flag = _detect_avama_tithi(almanac, day_panchang.next_sunrise_jd_ut)
 
         candidates = slice_day_candidate_windows(
             sunrise_jd=day_panchang.sunrise_jd_ut,
@@ -798,6 +1028,8 @@ def find_sumuhurtam(
                 tz=tz,
                 config=runtime_cfg,
                 engine=engine,
+                eclipses=eclipse_records,
+                is_avama_tithi=avama_flag,
             )
             for cand in candidates
         ]

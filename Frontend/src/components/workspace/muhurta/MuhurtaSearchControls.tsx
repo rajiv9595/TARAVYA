@@ -12,7 +12,7 @@ import {
   validateMuhurtaDateRange,
 } from "@/lib/muhurta-ui-helpers";
 import { SIDEREAL_AYANAMSA_OPTIONS } from "@/lib/vedic-helpers";
-import type { MuhurtaEventType } from "@/types/muhurta";
+import type { MuhurtaEventType, PrimaryPartnerRole } from "@/types/muhurta";
 import type { ProfileResponse } from "@/types/taravya";
 import type { AyanamsaOption } from "@/types/vedic";
 
@@ -30,6 +30,7 @@ interface MuhurtaSearchControlsProps {
   fromDate: string;
   toDate: string;
   secondaryProfileId: string | null;
+  primaryPartnerRole: PrimaryPartnerRole;
   ayanamsa: AyanamsaOption;
   daytimeOnly: boolean;
   includeCautionWindows: boolean;
@@ -39,6 +40,7 @@ interface MuhurtaSearchControlsProps {
   onChangeEventType: (next: MuhurtaEventType) => void;
   onChangeDateRange: (nextFrom: string, nextTo: string) => void;
   onChangeSecondaryProfileId: (nextId: string | null) => void;
+  onChangePrimaryPartnerRole: (next: PrimaryPartnerRole) => void;
   onChangeAyanamsa: (next: AyanamsaOption) => void;
   onChangeDaytimeOnly: (next: boolean) => void;
   onChangeIncludeCautionWindows: (next: boolean) => void;
@@ -60,6 +62,7 @@ export function MuhurtaSearchControls({
   fromDate,
   toDate,
   secondaryProfileId,
+  primaryPartnerRole,
   ayanamsa,
   daytimeOnly,
   includeCautionWindows,
@@ -69,6 +72,7 @@ export function MuhurtaSearchControls({
   onChangeEventType,
   onChangeDateRange,
   onChangeSecondaryProfileId,
+  onChangePrimaryPartnerRole,
   onChangeAyanamsa,
   onChangeDaytimeOnly,
   onChangeIncludeCautionWindows,
@@ -226,27 +230,62 @@ export function MuhurtaSearchControls({
           </div>
 
           {showPartnerField && (
-            <label className="block space-y-1">
-              <span className="text-[11px] font-medium text-[#7C241D]">
-                {eventType === "marriage"
-                  ? "Partner 2 · Bride / Groom (Optional)"
-                  : "Secondary Co-Participant (Optional)"}
-              </span>
-              <select
-                value={secondaryProfileId ?? ""}
-                onChange={(e) =>
-                  onChangeSecondaryProfileId(e.target.value ? e.target.value : null)
-                }
-                className="w-full border border-[#D8CFC0] bg-[#F5F0E6] px-2.5 py-1.5 text-[12px] text-[#1E1B18] rounded-[2px] focus:border-[#7C241D] focus:outline-none"
-              >
-                <option value="">Single Native Only</option>
-                {partnerCandidates.map((candidate) => (
-                  <option key={candidate.id} value={candidate.id}>
-                    {candidate.name} ({candidate.birth_date})
-                  </option>
-                ))}
-              </select>
-            </label>
+            <div className="space-y-2">
+              {eventType === "marriage" && (
+                <div className="space-y-1">
+                  <span className="font-mono text-[10px] uppercase tracking-[0.08em] text-[#5C5449] block">
+                    Active Profile Role (Bala Traya)
+                  </span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {(
+                      [
+                        { id: "bride", label: "Bride (Guru Bala)" },
+                        { id: "groom", label: "Groom (Surya Bala)" },
+                      ] as const
+                    ).map((roleOpt) => {
+                      const selected = primaryPartnerRole === roleOpt.id;
+                      return (
+                        <button
+                          key={roleOpt.id}
+                          type="button"
+                          onClick={() => onChangePrimaryPartnerRole(roleOpt.id)}
+                          aria-pressed={selected}
+                          className={`border px-2.5 py-1 font-mono text-[11px] rounded-[2px] cursor-pointer ${
+                            selected
+                              ? "border-[#7C241D] bg-[#F5F0E6] text-[#7C241D] font-semibold"
+                              : "border-[#D8CFC0] bg-[#FAF7F0] text-[#5C5449] hover:border-[#9A6B26]"
+                          }`}
+                        >
+                          {roleOpt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              <label className="block space-y-1">
+                <span className="text-[11px] font-medium text-[#7C241D]">
+                  {eventType === "marriage"
+                    ? `Partner 2 · ${primaryPartnerRole === "bride" ? "Groom" : "Bride"} (Optional)`
+                    : "Secondary Co-Participant (Optional)"}
+                </span>
+                <select
+                  value={secondaryProfileId ?? ""}
+                  onChange={(e) =>
+                    onChangeSecondaryProfileId(e.target.value ? e.target.value : null)
+                  }
+                  className="w-full border border-[#D8CFC0] bg-[#F5F0E6] px-2.5 py-1.5 text-[12px] text-[#1E1B18] rounded-[2px] focus:border-[#7C241D] focus:outline-none"
+                >
+                  <option value="">Single Native Only</option>
+                  {partnerCandidates.map((candidate) => (
+                    <option key={candidate.id} value={candidate.id}>
+                      {candidate.name} ({candidate.birth_date})
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
           )}
         </div>
 

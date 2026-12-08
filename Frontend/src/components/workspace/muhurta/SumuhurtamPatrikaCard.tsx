@@ -13,6 +13,8 @@ import {
   formatMuhurtaLocalTimeRange,
   MUHURTA_VERDICT_STYLES,
   PATRIKA_SCRIPT_OPTIONS,
+  summarizeBalaTraya,
+  summarizeDoshaBhangas,
 } from "@/lib/muhurta-helpers";
 import {
   getLayer6BoosterChips,
@@ -106,6 +108,10 @@ export function SumuhurtamPatrikaCard({
   const l1 = slot.scorecard.layer_1_macro;
   const l3 = slot.scorecard.layer_3_compatibility;
   const l4 = slot.scorecard.layer_4_lagna;
+  const balaLines = summarizeBalaTraya(slot.bala_traya ?? slot.scorecard.bala_traya);
+  const doshaBhangaLines = summarizeDoshaBhangas(
+    slot.dosha_bhangas ?? slot.scorecard.dosha_bhangas,
+  );
 
   const formatBodies = (bodies: readonly VedicPlanetKey[]) =>
     bodies.length === 0 ? "Clean (Empty)" : bodies.map((b) => PLANET_DISPLAY[b].abbr).join(", ");
@@ -448,11 +454,16 @@ export function SumuhurtamPatrikaCard({
                       <div key={row.label} className="flex flex-wrap justify-between gap-2">
                         <span className="font-semibold">{row.label}:</span>
                         <span>
-                          Tara {row.tara_name} ({row.tara_status}) · Chandra H
-                          {row.moon_house_from_natal_moon} ({row.chandrabala_status})
+                          Tara {row.tara_name} P{row.tarabala_paryaya ?? 1} ({row.tara_status}) ·
+                          Chandra H{row.moon_house_from_natal_moon} ({row.chandrabala_status})
                         </span>
                       </div>
                     ))}
+                    {balaLines.length > 0 && (
+                      <div className="pt-1 border-t border-[#D8CFC0]/70 text-[#7C241D]">
+                        Bala Traya: {balaLines.join(" · ")}
+                      </div>
+                    )}
                   </div>
                 </div>
               )}
@@ -495,6 +506,11 @@ export function SumuhurtamPatrikaCard({
                         {chip}
                       </span>
                     ))}
+                  </div>
+                )}
+                {doshaBhangaLines.length > 0 && (
+                  <div className="pt-1 text-[11px] font-mono text-[#1F6E4A]">
+                    Dosha Bhanga: {doshaBhangaLines.join(" · ")}
                   </div>
                 )}
               </div>

@@ -39,6 +39,7 @@ from src.astro_engine.core.types import (
 from src.astro_engine.core.versioning import ENGINE_VERSION, canonical_rule_fingerprint
 from src.astro_engine.muhurta import (
     MUHURTA_EVENT_RULES,
+    TITHI_GANDANTA_MINUTES,
     MuhurtaEventType,
     MuhurtaKundliSnapshot,
     MuhurtaPlanetSnapshot,
@@ -47,15 +48,21 @@ from src.astro_engine.muhurta import (
     MuhurtaVerdict,
     MuhurtaWindow,
     NatalCompatibilityInput,
-    classify_window_verdict,
+    assess_planetary_balatva_vriddhatva,
+    build_eclipse_records,
+    classify_window_verdict_with_bhanga,
+    evaluate_bala_traya,
     evaluate_lagna_shuddhi_layer,
     evaluate_macro_calendar_layer,
     evaluate_mahadosha_layer,
     evaluate_micro_boosters_layer,
     evaluate_panchanga_shuddhi_layer,
     evaluate_partner_compatibility,
+    find_lagna_tyajya_band,
     find_sumuhurtam,
 )
+from src.astro_engine.muhurta.engine import _detect_avama_tithi, _yoga_elapsed_minutes
+from src.astro_engine.muhurta.slicer import _surya_sankramana_instants
 from src.astro_engine.vedic.config import CombustionOrbs, HoraRule
 from src.astro_engine.vedic.constants import (
     VEDIC_NINE_PLANETS,
@@ -115,15 +122,27 @@ class _ResolvedNative:
 def compute_window_score(window: MuhurtaWindow) -> int:
     """Compute a deterministic 0..100 auspiciousness score aligned with the 4-tier verdict."""
     if window.verdict == MuhurtaVerdict.MOST_FAVOURABLE:
+        special_bonus = (
+            1
+            if any(
+                y.startswith("Tripushkara") or y.startswith("Dwipushkara")
+                for y in window.special_yogas
+            )
+            else 0
+        )
         raw = (
-            86 + min(len(window.boosters), 4) * 3 + (2 if window.pushkara_navamsha.is_active else 0)
+            86
+            + min(len(window.boosters), 4) * 3
+            + (2 if window.pushkara_navamsha.is_active else 0)
+            + special_bonus
         )
         return min(100, raw)
     if window.verdict == MuhurtaVerdict.FAVOURABLE:
         notes = len(window.scorecard.layer_4_lagna.strength_notes)
         return min(84, 74 + min(notes, 3) * 3)
     if window.verdict == MuhurtaVerdict.CAUTION:
-        return max(50, 68 - len(window.cautions) * 6)
+        adhama_penalty = 4 if any("Adhama " in c for c in window.cautions) else 0
+        return max(46, 68 - len(window.cautions) * 6 - adhama_penalty)
     return max(5, 38 - len(window.disqualifiers) * 7)
 
 
@@ -257,6 +276,7 @@ class MuhurtaService:
         iana_timezone: str | None,
         location_name: str | None,
         ayanamsa: Ayanamsa,
+        primary_partner_role: Literal["bride", "groom"] = "bride",
         owner_user_id: UUID | None,
     ) -> tuple[
         GeoLocation,
@@ -282,14 +302,18 @@ class MuhurtaService:
         def _resolve_sync() -> tuple[
             GeoLocation, str, str, _ResolvedNative | None, _ResolvedNative | None
         ]:
-            primary_label = (
-                "Bride / Partner 1"
-                if (event_type == MuhurtaEventType.MARRIAGE and secondary_profile is not None)
-                else "Primary"
-            )
-            secondary_label = (
-                "Groom / Partner 2" if event_type == MuhurtaEventType.MARRIAGE else "Partner 2"
-            )
+            if event_type == MuhurtaEventType.MARRIAGE and secondary_profile is not None:
+                primary_label = (
+                    "Bride / Partner 1" if primary_partner_role == "bride" else "Groom / Partner 1"
+                )
+                secondary_label = (
+                    "Groom / Partner 2" if primary_partner_role == "bride" else "Bride / Partner 2"
+                )
+            else:
+                primary_label = "Primary"
+                secondary_label = (
+                    "Groom / Partner 2" if event_type == MuhurtaEventType.MARRIAGE else "Partner 2"
+                )
             resolved_primary = (
                 self._compute_natal_anchor(primary_profile, ayanamsa=ayanamsa, label=primary_label)
                 if primary_profile is not None
@@ -378,6 +402,7 @@ class MuhurtaService:
         min_window_minutes: int,
         include_caution_windows: bool,
         include_rejected_windows: bool,
+        primary_partner_role: Literal["bride", "groom"] = "bride",
         owner_user_id: UUID | None,
     ) -> dict[str, Any]:
         """Run 6-layer Sumuhurtam search with IDOR profile validation & graceful Redis caching."""
@@ -396,6 +421,7 @@ class MuhurtaService:
             iana_timezone=iana_timezone,
             location_name=location_name,
             ayanamsa=ayanamsa,
+            primary_partner_role=primary_partner_role,
             owner_user_id=owner_user_id,
         )
 
@@ -413,6 +439,7 @@ class MuhurtaService:
             "inc_rejected": include_rejected_windows,
             "p1_id": str(profile_id) if profile_id else "none",
             "p2_id": str(secondary_profile_id) if secondary_profile_id else "none",
+            "p_role": primary_partner_role,
         }
         rule_fp = canonical_rule_fingerprint("muhurta_search", fp_inputs)
         cache_key = f"taravya:muhurta:search:v1:{ENGINE_VERSION}:{rule_fp}"
@@ -432,6 +459,7 @@ class MuhurtaService:
             daytime_only=daytime_only,
             include_caution_windows=include_caution_windows,
             include_rejected_windows=include_rejected_windows,
+            primary_partner_role=primary_partner_role,
         )
 
         def _compute_sync() -> dict[str, Any]:
@@ -506,6 +534,7 @@ class MuhurtaService:
         iana_timezone: str,
         ayanamsa: Ayanamsa,
         partners: tuple[NatalCompatibilityInput, ...],
+        primary_partner_role: Literal["bride", "groom"] = "bride",
     ) -> tuple[MuhurtaWindow, int]:
         """Server-side re-verification of an exact requested Muhurta window for Patrika PDF."""
         tz = ZoneInfo(iana_timezone)
@@ -577,20 +606,92 @@ class MuhurtaService:
         planet_lons = {body: raw_positions[body].longitude for body in VEDIC_NINE_PLANETS}
         sun_lon = planet_lons[PlanetBody.SUN]
         moon_lon = planet_lons[PlanetBody.MOON]
+        jup_lon = planet_lons[PlanetBody.JUPITER]
+        ven_lon = planet_lons[PlanetBody.VENUS]
+        ven_retro = raw_positions[PlanetBody.VENUS].is_retrograde
+
+        combust_map: dict[PlanetBody, bool] = {}
+        for body in VEDIC_NINE_PLANETS:
+            pos = raw_positions[body]
+            orb = _DEFAULT_ORBS.orb_for(body, is_retrograde=pos.is_retrograde)
+            combust_map[body] = (
+                (circular_distance_deg(pos.longitude, sun_lon) <= orb) if orb is not None else False
+            )
 
         tithi_info = compute_tithi(sun_lon, moon_lon)
         nak_meta, _, _ = nakshatra_and_pada_from_longitude(moon_lon)
         yoga_info = compute_yoga(sun_lon, moon_lon)
         karana_info = compute_karana(sun_lon, moon_lon)
+        moon_rashi = rashi_from_longitude(moon_lon)
+        period: Literal["day", "night"] = "day" if mid_jd < panchang.sunset_jd_ut else "night"
+
+        eclipses = build_eclipse_records(
+            start_jd_ut=start_jd,
+            end_jd_ut=end_jd,
+            ayanamsa=ayanamsa,
+            node_type=NodeType.TRUE,
+            engine=self._ephemeris,
+        )
+        g_bal, g_vrid, v_bal, v_vrid = assess_planetary_balatva_vriddhatva(
+            jd_ut=mid_jd,
+            sun_lon=sun_lon,
+            jup_lon=jup_lon,
+            ven_lon=ven_lon,
+            ven_retro=ven_retro,
+            ayanamsa=ayanamsa,
+            node_type=NodeType.TRUE,
+            engine=self._ephemeris,
+        )
+        sun_dec = self._ephemeris.calculate_equatorial_position(
+            mid_jd, PlanetBody.SUN, node_type=NodeType.TRUE
+        ).declination_deg
+        moon_dec = self._ephemeris.calculate_equatorial_position(
+            mid_jd, PlanetBody.MOON, node_type=NodeType.TRUE
+        ).declination_deg
+
+        tg_days = TITHI_GANDANTA_MINUTES / 1440.0
+        in_tithi_gandanta = False
+        for span in (almanac.tithi_window, almanac.next_tithi_window):
+            if span is not None:
+                if (
+                    span.index_number in (5, 10, 15, 20, 25, 30)
+                    and (span.end_jd_ut - tg_days) <= mid_jd <= span.end_jd_ut
+                ):
+                    in_tithi_gandanta = True
+                if span.index_number in (1, 6, 11, 16, 21, 26) and span.start_jd_ut <= mid_jd <= (
+                    span.start_jd_ut + tg_days
+                ):
+                    in_tithi_gandanta = True
+
+        sankranti_instants = _surya_sankramana_instants(
+            start_jd=start_jd,
+            end_jd=end_jd,
+            ayanamsa=ayanamsa,
+            node_type=NodeType.TRUE,
+            engine=self._ephemeris,
+        )
+        sankranti_min_dist = (
+            min(abs(mid_jd - sk) for sk in sankranti_instants) if sankranti_instants else None
+        )
+        avama_flag = _detect_avama_tithi(almanac, panchang.next_sunrise_jd_ut)
+        yoga_elapsed_min = _yoga_elapsed_minutes(mid_jd, yoga_info.number, almanac)
+        solar_midday_jd = 0.5 * (panchang.sunrise_jd_ut + panchang.sunset_jd_ut)
 
         macro_audit = evaluate_macro_calendar_layer(
             rule=rule,
             lunar_info=almanac.lunar_calendar,
             tithi_number=tithi_info.number,
             sun_longitude=sun_lon,
-            jupiter_longitude=planet_lons[PlanetBody.JUPITER],
-            venus_longitude=planet_lons[PlanetBody.VENUS],
-            venus_is_retrograde=raw_positions[PlanetBody.VENUS].is_retrograde,
+            jupiter_longitude=jup_lon,
+            venus_longitude=ven_lon,
+            venus_is_retrograde=ven_retro,
+            moon_nakshatra_number=nak_meta.number,
+            jd_ut=mid_jd,
+            eclipses=eclipses,
+            guru_balatva=g_bal,
+            guru_vriddhatva=g_vrid,
+            shukra_balatva=v_bal,
+            shukra_vriddhatva=v_vrid,
         )
         panchanga_audit = evaluate_panchanga_shuddhi_layer(
             rule=rule,
@@ -602,14 +703,26 @@ class MuhurtaService:
             yoga_number=yoga_info.number,
             yoga_name=yoga_info.name,
             karana_name=karana_info.name,
+            moon_rashi=moon_rashi,
+            moon_longitude=moon_lon,
+            amanta_masa=almanac.lunar_calendar.amanta_masa,
+            yoga_elapsed_minutes=yoga_elapsed_min,
+            is_avama_tithi=avama_flag,
         )
         compat_audits = tuple(
             evaluate_partner_compatibility(
                 natal=partner,
                 muhurta_moon_longitude=moon_lon,
                 muhurta_lagna_rashi=lagna_rashi,
+                jupiter_longitude=jup_lon,
+                sun_longitude=sun_lon,
             )
             for partner in partners
+        )
+        bala_traya_summary, bala_traya_fatal, bala_traya_caution = evaluate_bala_traya(
+            rule=rule,
+            compatibilities=compat_audits,
+            primary_partner_role=primary_partner_role,
         )
         lagna_audit = evaluate_lagna_shuddhi_layer(
             rule=rule,
@@ -618,10 +731,24 @@ class MuhurtaService:
             vara=panchang.vara,
             tithi_number=tithi_info.number,
             nakshatra_number=nak_meta.number,
+            amanta_masa=almanac.lunar_calendar.amanta_masa,
+            sun_longitude=sun_lon,
+            moon_longitude=moon_lon,
+            planet_combust_map=combust_map,
         )
         mahadosha_audit = evaluate_mahadosha_layer(
             lagna_longitude=lagna_lon,
             planet_longitudes=planet_lons,
+            eclipse_nakshatra_taint=macro_audit.eclipse_nakshatra_taint,
+            eclipse_blackout=macro_audit.eclipse_blackout,
+            vara=panchang.vara,
+            yoga_name=yoga_info.name,
+            period=period,
+            equatorial_declinations={PlanetBody.SUN: sun_dec, PlanetBody.MOON: moon_dec},
+            udayasta_shuddhi_ok=lagna_audit.udayasta_shuddhi_ok,
+            sankranti_min_dist_days=sankranti_min_dist,
+            in_tithi_gandanta=in_tithi_gandanta,
+            lagna_tyajya_band=find_lagna_tyajya_band(lagna_lon),
         )
         boosters_audit = evaluate_micro_boosters_layer(
             rule=rule,
@@ -634,14 +761,22 @@ class MuhurtaService:
             horas=almanac.horas,
         )
 
-        verdict, cautions, disqualifiers, all_boosters = classify_window_verdict(
-            macro=macro_audit,
-            panchanga=panchanga_audit,
-            compatibilities=compat_audits,
-            lagna=lagna_audit,
-            mahadosha=mahadosha_audit,
-            boosters=boosters_audit,
-            timing_blockers=tuple(timing_blockers),
+        verdict, cautions, disqualifiers, all_boosters, dosha_bhangas = (
+            classify_window_verdict_with_bhanga(
+                macro=macro_audit,
+                panchanga=panchanga_audit,
+                compatibilities=compat_audits,
+                lagna=lagna_audit,
+                mahadosha=mahadosha_audit,
+                boosters=boosters_audit,
+                timing_blockers=tuple(timing_blockers),
+                rule=rule,
+                bala_traya_fatal=bala_traya_fatal,
+                bala_traya_caution=bala_traya_caution,
+                planet_longitudes=planet_lons,
+                midpoint_jd=mid_jd,
+                solar_midday_jd=solar_midday_jd,
+            )
         )
 
         start_deg = _degree_in_slice_lagna(
@@ -661,17 +796,11 @@ class MuhurtaService:
         if end_deg < start_deg and abs(30.0 - end_deg) < 1.0:
             end_deg = 30.0
 
-        period: Literal["day", "night"] = "day" if mid_jd < panchang.sunset_jd_ut else "night"
-
         snaps: list[MuhurtaPlanetSnapshot] = []
         for body in VEDIC_NINE_PLANETS:
             pos = raw_positions[body]
             p_sign = rashi_from_longitude(pos.longitude)
             p_nak, p_pada, _ = nakshatra_and_pada_from_longitude(pos.longitude)
-            orb = _DEFAULT_ORBS.orb_for(body, is_retrograde=pos.is_retrograde)
-            is_comb = (
-                (circular_distance_deg(pos.longitude, sun_lon) <= orb) if orb is not None else False
-            )
             snaps.append(
                 MuhurtaPlanetSnapshot(
                     body=body,
@@ -681,9 +810,11 @@ class MuhurtaService:
                     nakshatra_name=p_nak.name,
                     pada=p_pada,
                     is_retrograde=pos.is_retrograde,
-                    is_combust=is_comb,
+                    is_combust=combust_map[body],
                 )
             )
+
+        primary_paryaya = compat_audits[0].tarabala_paryaya if compat_audits else None
 
         window = MuhurtaWindow(
             start_utc=start_utc.astimezone(UTC),
@@ -711,6 +842,8 @@ class MuhurtaService:
                 layer_4_lagna=lagna_audit,
                 layer_5_mahadosha=mahadosha_audit,
                 layer_6_boosters=boosters_audit,
+                bala_traya=bala_traya_summary,
+                dosha_bhangas=dosha_bhangas,
             ),
             kundli_snapshot=MuhurtaKundliSnapshot(
                 midpoint_utc=mid_utc,
@@ -720,6 +853,12 @@ class MuhurtaService:
                 d9_lagna_rashi=d9_lagna_rashi,
                 planets=tuple(snaps),
             ),
+            tarabala_paryaya=primary_paryaya,
+            bala_traya=bala_traya_summary,
+            bhadra_vasa=panchanga_audit.bhadra_vasa,
+            special_yogas=panchanga_audit.special_yogas,
+            mahadosha_flags=mahadosha_audit.mahadosha_flags,
+            dosha_bhangas=dosha_bhangas,
         )
         return window, compute_window_score(window)
 
@@ -738,6 +877,7 @@ class MuhurtaService:
         ayanamsa: Ayanamsa,
         script: PatrikaScript,
         chart_style: PatrikaChartStyle,
+        primary_partner_role: Literal["bride", "groom"] = "bride",
         owner_user_id: UUID | None,
     ) -> tuple[bytes, str]:
         """Re-verify exact window server-side and render the Turmeric-Cornered Patrika PDF."""
@@ -756,6 +896,7 @@ class MuhurtaService:
             iana_timezone=iana_timezone,
             location_name=location_name,
             ayanamsa=ayanamsa,
+            primary_partner_role=primary_partner_role,
             owner_user_id=owner_user_id,
         )
 
@@ -770,6 +911,7 @@ class MuhurtaService:
                 iana_timezone=eff_tz,
                 ayanamsa=ayanamsa,
                 partners=partners,
+                primary_partner_role=primary_partner_role,
             )
             pdf_bytes = self._pdf_generator.render(
                 window=window,

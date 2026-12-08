@@ -19,6 +19,7 @@ import type {
   MuhurtaSearchResponsePayload,
   MuhurtaVerdict,
   MuhurtaWindowPayload,
+  PrimaryPartnerRole,
 } from "@/types/muhurta";
 import type { ProfileResponse } from "@/types/taravya";
 import type { AyanamsaOption } from "@/types/vedic";
@@ -53,6 +54,7 @@ export function MuhurtaWorkspace({ profiles, activeProfile }: MuhurtaWorkspacePr
   const [fromDate, setFromDate] = useState<string>(initialDefaults.from_date);
   const [toDate, setToDate] = useState<string>(initialDefaults.to_date);
   const [secondaryProfileId, setSecondaryProfileId] = useState<string | null>(null);
+  const [primaryPartnerRole, setPrimaryPartnerRole] = useState<PrimaryPartnerRole>("bride");
   const [ayanamsa, setAyanamsa] = useState<AyanamsaOption>(initialDefaults.ayanamsa ?? "lahiri");
   const [daytimeOnly, setDaytimeOnly] = useState<boolean>(false);
   const [includeCautionWindows, setIncludeCautionWindows] = useState<boolean>(true);
@@ -87,6 +89,7 @@ export function MuhurtaWorkspace({ profiles, activeProfile }: MuhurtaWorkspacePr
       min_window_minutes: 10,
       include_caution_windows: includeCautionWindows,
       include_rejected_windows: showRejectedWindows,
+      primary_partner_role: eventType === "marriage" ? primaryPartnerRole : "bride",
     };
 
     setIsSearching(true);
@@ -169,6 +172,7 @@ export function MuhurtaWorkspace({ profiles, activeProfile }: MuhurtaWorkspacePr
         fromDate={fromDate}
         toDate={toDate}
         secondaryProfileId={effectiveSecondaryProfileId}
+        primaryPartnerRole={primaryPartnerRole}
         ayanamsa={ayanamsa}
         daytimeOnly={daytimeOnly}
         includeCautionWindows={includeCautionWindows}
@@ -181,6 +185,7 @@ export function MuhurtaWorkspace({ profiles, activeProfile }: MuhurtaWorkspacePr
           setToDate(nextTo);
         }}
         onChangeSecondaryProfileId={setSecondaryProfileId}
+        onChangePrimaryPartnerRole={setPrimaryPartnerRole}
         onChangeAyanamsa={setAyanamsa}
         onChangeDaytimeOnly={setDaytimeOnly}
         onChangeIncludeCautionWindows={setIncludeCautionWindows}

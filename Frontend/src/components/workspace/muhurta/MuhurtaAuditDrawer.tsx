@@ -1,5 +1,6 @@
 "use client";
 
+import { formatBhadraVasaLabel, summarizeBalaTraya } from "@/lib/muhurta-helpers";
 import { formatLabelToken, getRashiMeta, PLANET_DISPLAY } from "@/lib/vedic-helpers";
 import type { MuhurtaWindowPayload } from "@/types/muhurta";
 
@@ -16,6 +17,11 @@ export function MuhurtaAuditDrawer({ slot }: MuhurtaAuditDrawerProps) {
   const l5 = scorecard.layer_5_mahadosha;
   const l6 = scorecard.layer_6_boosters;
   const pr = l4.panchaka_rahita;
+  const balaTraya = slot.bala_traya ?? scorecard.bala_traya ?? null;
+  const balaLines = summarizeBalaTraya(balaTraya);
+  const bhadraLabel = formatBhadraVasaLabel(l2.bhadra_vasa ?? slot.bhadra_vasa);
+  const doshaBhangas = slot.dosha_bhangas ?? scorecard.dosha_bhangas ?? [];
+  const mahadoshaFlags = l5.mahadosha_flags ?? slot.mahadosha_flags ?? [];
 
   const formatPlanetList = (bodies: readonly (keyof typeof PLANET_DISPLAY)[]): string =>
     bodies.length === 0 ? "Clean (Empty)" : bodies.map((b) => PLANET_DISPLAY[b].name).join(", ");
@@ -63,7 +69,26 @@ export function MuhurtaAuditDrawer({ slot }: MuhurtaAuditDrawerProps) {
           </div>
           <div className="font-mono text-[11px] text-[#5C5449]">
             Yoga: {l2.yoga_name} · Karana: {l2.karana_name}
+            {bhadraLabel ? ` · ${bhadraLabel}` : ""}
           </div>
+          {(l2.is_dagdha_yoga ||
+            l2.is_visha_yoga ||
+            l2.is_avama_tithi ||
+            l2.is_yugadi_manvadi ||
+            l2.is_dhanishta_panchaka) && (
+            <div className="font-mono text-[10px] text-[#8C5A12]">
+              Blemishes:{" "}
+              {[
+                l2.is_dagdha_yoga ? "Dagdha Yoga" : null,
+                l2.is_visha_yoga ? "Visha Yoga" : null,
+                l2.is_avama_tithi ? "Avama Tithi" : null,
+                l2.is_yugadi_manvadi ? "Yugadi/Manvadi" : null,
+                l2.is_dhanishta_panchaka ? "Dhanishta Panchaka" : null,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </div>
+          )}
           {l2.special_yogas.length > 0 && (
             <div className="text-[11px] text-[#1F6E4A] font-medium">
               Siddhi Yogas: {l2.special_yogas.join(", ")}
@@ -86,9 +111,21 @@ export function MuhurtaAuditDrawer({ slot }: MuhurtaAuditDrawerProps) {
               >
                 <div className="font-semibold text-[#1E1B18]">{partner.label}</div>
                 <div className="font-mono tabular-nums text-[#5C5449]">
-                  Tara #{partner.tara_number} ({partner.tara_name}) [{partner.tara_status}] ·
-                  Chandra House {partner.moon_house_from_natal_moon} [{partner.chandrabala_status}]
+                  Tara #{partner.tara_number} P{partner.tarabala_paryaya ?? 1} ({partner.tara_name}) [
+                  {partner.tara_status}] · Chandra House {partner.moon_house_from_natal_moon} [
+                  {partner.chandrabala_status}]
                 </div>
+                {(partner.guru_bala_house || partner.surya_bala_house) && (
+                  <div className="font-mono text-[10px] text-[#5C5449] tabular-nums">
+                    {partner.guru_bala_house
+                      ? `Guru Bala H${partner.guru_bala_house} (${partner.guru_bala_status ?? ""})`
+                      : ""}
+                    {partner.guru_bala_house && partner.surya_bala_house ? " · " : ""}
+                    {partner.surya_bala_house
+                      ? `Surya Bala H${partner.surya_bala_house} (${partner.surya_bala_status ?? ""})`
+                      : ""}
+                  </div>
+                )}
                 {(partner.is_ashtama_lagna_from_natal_lagna ||
                   partner.is_ashtama_lagna_from_natal_moon) && (
                   <div className="text-[#9E1B1B] font-medium">
@@ -98,6 +135,11 @@ export function MuhurtaAuditDrawer({ slot }: MuhurtaAuditDrawerProps) {
               </div>
             ))}
           </div>
+          {balaLines.length > 0 && (
+            <div className="border-t border-[#D8CFC0] pt-1.5 font-mono text-[11px] text-[#1E1B18] tabular-nums">
+              <strong className="text-[#9A6B26]">Bala Traya:</strong> {balaLines.join(" · ")}
+            </div>
+          )}
         </div>
       )}
 
@@ -122,6 +164,20 @@ export function MuhurtaAuditDrawer({ slot }: MuhurtaAuditDrawerProps) {
             Panchaka: ({pr.tithi_number}+{pr.weekday_number}+{pr.nakshatra_number}+
             {pr.lagna_rashi_number})={pr.total} mod 9 = {pr.remainder} ({pr.label})
           </div>
+          {l4.udayasta_note && (
+            <div
+              className={`text-[11px] ${
+                l4.udayasta_shuddhi_ok === false ? "text-[#9E1B1B]" : "text-[#5C5449]"
+              }`}
+            >
+              Udayasta: {l4.udayasta_note}
+            </div>
+          )}
+          {l4.lagna_tyajya_band && (
+            <div className="text-[11px] text-[#9E1B1B]">
+              Rasi Visha Ghatika: {l4.lagna_tyajya_band}
+            </div>
+          )}
         </div>
 
         <div className="border border-[#D8CFC0] bg-[#FAF7F0] rounded-[2px] p-2.5 space-y-1">
@@ -131,6 +187,11 @@ export function MuhurtaAuditDrawer({ slot }: MuhurtaAuditDrawerProps) {
               {l5.detected_doshas.length > 0 ? `${l5.detected_doshas.length} DETECTED` : "CLEAN"}
             </span>
           </div>
+          {mahadoshaFlags.length > 0 && (
+            <div className="font-mono text-[10px] text-[#7C241D]">
+              Flags: {mahadoshaFlags.join(" · ")}
+            </div>
+          )}
           {l5.detected_doshas.length > 0 ? (
             <ul className="list-disc pl-4 text-[11px] text-[#7C241D]">
               {l5.detected_doshas.map((dosha) => (
@@ -139,7 +200,7 @@ export function MuhurtaAuditDrawer({ slot }: MuhurtaAuditDrawerProps) {
             </ul>
           ) : (
             <p className="text-[11px] text-[#1F6E4A]">
-              Zero Kartari, Kuja Ashtama, Bhrigu Shatka, Gandanta, Sankranti, or Kunavamsha defects.
+              Zero of 20 mathematical Mahadoshas triggered (Akalagarjita #19 unmodeled weather note).
             </p>
           )}
         </div>
@@ -159,6 +220,21 @@ export function MuhurtaAuditDrawer({ slot }: MuhurtaAuditDrawerProps) {
           </div>
         </div>
       </div>
+
+      {/* Auditable Dosha Bhanga Neutralizations */}
+      {doshaBhangas.length > 0 && (
+        <div className="border border-[#1F6E4A]/45 bg-[#EDF6F0] rounded-[2px] p-2.5 space-y-1 text-[11px]">
+          <div className="font-mono text-[10px] uppercase tracking-[0.08em] text-[#1F6E4A] font-semibold">
+            Dosha Bhanga Neutralizations Applied
+          </div>
+          {doshaBhangas.map((db) => (
+            <div key={`${db.code}-${db.mitigated_issue}`} className="text-[#1E1B18]">
+              <strong className="text-[#1F6E4A]">{db.rule_name}:</strong> Mitigated &ldquo;
+              {db.mitigated_issue}&rdquo; — {db.reason}
+            </div>
+          ))}
+        </div>
+      )}
 
       {/* Explicit Cautions & Disqualifiers */}
       {(slot.disqualifiers.length > 0 || slot.cautions.length > 0) && (

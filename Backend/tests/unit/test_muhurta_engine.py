@@ -13,10 +13,18 @@ from src.astro_engine.core.julian import datetime_utc_to_jd_ut
 from src.astro_engine.core.types import Ayanamsa, GeoLocation, NodeType, PlanetBody
 from src.astro_engine.core.versioning import ENGINE_VERSION
 from src.astro_engine.muhurta import (
+    DAGDHA_YOGA_TITHIS,
+    MASA_SHUNYA_LAGNAS,
+    MASA_SHUNYA_NAKSHATRAS,
+    MASA_SHUNYA_TITHIS,
     MUHURTA_EVENT_RULES,
     NAKSHATRA_NATURE_MAP,
     PUSHKARA_BHAGA_DEGREES,
     PUSHKARA_NAVAMSHA_ARCS,
+    RASI_VISHA_GHATIKA_BANDS,
+    SIDDHA_YOGA_TITHIS,
+    VISHA_YOGA_TITHIS,
+    EclipseBlackoutRecord,
     LagnaShuddhiAudit,
     MacroCalendarAudit,
     MahadoshaAudit,
@@ -30,14 +38,21 @@ from src.astro_engine.muhurta import (
     PushkaraBhagaInfo,
     PushkaraNavamshaInfo,
     TithiClass,
+    assess_planetary_balatva_vriddhatva,
+    classify_bhadra_vasa,
     classify_window_verdict,
+    classify_window_verdict_with_bhanga,
     compute_panchaka_rahita,
+    detect_special_panchang_yogas,
+    evaluate_bala_traya,
     evaluate_lagna_shuddhi_layer,
     evaluate_macro_calendar_layer,
     evaluate_mahadosha_layer,
+    evaluate_panchanga_shuddhi_layer,
     evaluate_partner_compatibility,
     evaluate_pushkara_bhaga,
     evaluate_pushkara_navamsha,
+    find_lagna_tyajya_band,
     find_sumuhurtam,
     get_event_rule,
     is_chaturmas_period,
@@ -134,7 +149,7 @@ def test_event_registry_covers_all_7_profiles_and_27_nakshatras() -> None:
 
     general = get_event_rule(MuhurtaEventType.GENERAL_AUSPICIOUS)
     assert TithiClass.RIKTA in general.blocked_tithi_classes
-    assert ENGINE_VERSION == "1.5.0"
+    assert ENGINE_VERSION == "1.6.0"
 
 
 @pytest.mark.unit
@@ -700,7 +715,7 @@ def test_30_day_search_end_to_end_benchmark_two_partners_and_kundli_snapshot() -
         label="Bride",
     )
     groom = NatalCompatibilityInput(
-        natal_moon_longitude=58.0,  # Mrigashira (5), Taurus
+        natal_moon_longitude=108.0,  # Ashlesha (9), Cancer (Sun in Aries H10 = good Surya Bala)
         natal_lagna_rashi=Rashi.VIRGO,
         label="Groom",
     )
@@ -734,6 +749,8 @@ def test_30_day_search_end_to_end_benchmark_two_partners_and_kundli_snapshot() -
     assert sample.kundli_snapshot.d9_lagna_rashi == sample.d9_lagna_rashi
     assert len(sample.kundli_snapshot.planets) == 9
     assert sample.panchaka_rahita.remainder in range(9)
+    assert sample.bala_traya is not None
+    assert sample.tarabala_paryaya in (1, 2, 3)
 
     # Confirm windows within the same calendar date do not overlap each other
     by_day: dict[date, list[tuple[datetime, datetime]]] = {}
@@ -743,3 +760,577 @@ def test_30_day_search_end_to_end_benchmark_two_partners_and_kundli_snapshot() -
         intervals.sort()
         for idx in range(len(intervals) - 1):
             assert intervals[idx][1] <= intervals[idx + 1][0]
+
+
+@pytest.mark.unit
+def test_m5_macro_balatva_vriddhatva_eclipses_and_masa_shunya() -> None:
+    engine = EphemerisEngine(EPHE_DIR)
+    # 1. Real March 3, 2026 Lunar Eclipse in Purva Phalguni (#11): ±3d blackout + 6m Nakshatra taint
+    eclipse_res = find_sumuhurtam(
+        event_type=MuhurtaEventType.MARRIAGE,
+        from_date=date(2026, 3, 1),
+        to_date=date(2026, 3, 5),
+        location=HYDERABAD,
+        iana_timezone="Asia/Kolkata",
+        config=MuhurtaSearchConfig(include_rejected_windows=True),
+        engine=engine,
+    )
+    mar_3 = next(d for d in eclipse_res.daily_overview if d.local_date == date(2026, 3, 3))
+    assert any("Eclipse" in f for f in mar_3.macro_flags)
+    mar_3_wins = [w for w in eclipse_res.windows if w.local_date == date(2026, 3, 3)]
+    assert mar_3_wins
+    assert all(w.verdict == MuhurtaVerdict.NOT_CONSIDERABLE for w in mar_3_wins)
+    assert any(w.scorecard.layer_1_macro.eclipse_blackout for w in mar_3_wins)
+    assert any(w.scorecard.layer_5_mahadosha.grahanotpata_dosha for w in mar_3_wins)
+
+    # 6-month Nakshatra taint on Purva Phalguni (#11) for Marriage vs advisory for General
+    ecl_rec = EclipseBlackoutRecord(
+        kind="lunar",
+        max_jd_ut=datetime_utc_to_jd_ut(datetime(2026, 3, 3, 11, 33, tzinfo=UTC)),
+        nakshatra_number=11,
+        nakshatra_name="Purva Phalguni",
+    )
+    lunar_vaishakha = LunarCalendarInfo(
+        amanta_masa="Vaishakha",
+        purnimanta_masa="Vaishakha",
+        is_adhika_masa=False,
+        ayana="Uttarayana",
+        ritu="Vasanta",
+        sun_rashi=Rashi.ARIES,
+        moon_rashi=Rashi.LEO,
+        shaka_samvat=1948,
+        vikram_samvat=2083,
+        samvatsara="Parabhava",
+    )
+    check_jd = datetime_utc_to_jd_ut(datetime(2026, 5, 24, 6, 0, tzinfo=UTC))
+    mar_taint = evaluate_macro_calendar_layer(
+        rule=get_event_rule(MuhurtaEventType.MARRIAGE),
+        lunar_info=lunar_vaishakha,
+        tithi_number=8,
+        sun_longitude=40.0,
+        jupiter_longitude=90.0,
+        venus_longitude=110.0,
+        venus_is_retrograde=False,
+        moon_nakshatra_number=11,
+        jd_ut=check_jd,
+        eclipses=(ecl_rec,),
+    )
+    assert mar_taint.eclipse_nakshatra_taint is True
+    assert mar_taint.eclipse_blackout is False
+    assert any("Grahanotpata" in m for m in mar_taint.fatal_reasons)
+
+    gen_taint = evaluate_macro_calendar_layer(
+        rule=get_event_rule(MuhurtaEventType.GENERAL_AUSPICIOUS),
+        lunar_info=lunar_vaishakha,
+        tithi_number=8,
+        sun_longitude=40.0,
+        jupiter_longitude=90.0,
+        venus_longitude=110.0,
+        venus_is_retrograde=False,
+        moon_nakshatra_number=11,
+        jd_ut=check_jd,
+        eclipses=(ecl_rec,),
+    )
+    assert gen_taint.eclipse_nakshatra_taint is True
+    assert not gen_taint.fatal_reasons
+    assert any("Grahanotpata" in m for m in gen_taint.caution_reasons)
+
+    # 2. Balatva / Vriddhatva strict block on Marriage & Griha Pravesh
+    mar_vrid = evaluate_macro_calendar_layer(
+        rule=get_event_rule(MuhurtaEventType.MARRIAGE),
+        lunar_info=lunar_vaishakha,
+        tithi_number=3,
+        sun_longitude=40.0,
+        jupiter_longitude=90.0,
+        venus_longitude=70.0,
+        venus_is_retrograde=False,
+        shukra_vriddhatva=True,
+    )
+    assert mar_vrid.shukra_vriddhatva is True
+    assert any("Shukra Vriddhatva" in m for m in mar_vrid.fatal_reasons)
+
+    # Real Jupiter combustion shoulder in July/Aug 2026 verifies Vriddhatva & Balatva detection
+    vrid_jd = datetime_utc_to_jd_ut(datetime(2026, 7, 13, 12, 0, tzinfo=UTC))
+    bal_jd = datetime_utc_to_jd_ut(datetime(2026, 8, 14, 12, 0, tzinfo=UTC))
+    sun_v = engine.calculate_planet_position(
+        vrid_jd, PlanetBody.SUN, ayanamsa=Ayanamsa.LAHIRI, node_type=NodeType.TRUE
+    )
+    jup_v = engine.calculate_planet_position(
+        vrid_jd, PlanetBody.JUPITER, ayanamsa=Ayanamsa.LAHIRI, node_type=NodeType.TRUE
+    )
+    ven_v = engine.calculate_planet_position(
+        vrid_jd, PlanetBody.VENUS, ayanamsa=Ayanamsa.LAHIRI, node_type=NodeType.TRUE
+    )
+    _, g_vrid_real, _, _ = assess_planetary_balatva_vriddhatva(
+        jd_ut=vrid_jd,
+        sun_lon=sun_v.longitude,
+        jup_lon=jup_v.longitude,
+        ven_lon=ven_v.longitude,
+        ven_retro=ven_v.is_retrograde,
+        ayanamsa=Ayanamsa.LAHIRI,
+        node_type=NodeType.TRUE,
+        engine=engine,
+    )
+    assert g_vrid_real is True
+
+    sun_b = engine.calculate_planet_position(
+        bal_jd, PlanetBody.SUN, ayanamsa=Ayanamsa.LAHIRI, node_type=NodeType.TRUE
+    )
+    jup_b = engine.calculate_planet_position(
+        bal_jd, PlanetBody.JUPITER, ayanamsa=Ayanamsa.LAHIRI, node_type=NodeType.TRUE
+    )
+    ven_b = engine.calculate_planet_position(
+        bal_jd, PlanetBody.VENUS, ayanamsa=Ayanamsa.LAHIRI, node_type=NodeType.TRUE
+    )
+    g_bal_real, _, _, _ = assess_planetary_balatva_vriddhatva(
+        jd_ut=bal_jd,
+        sun_lon=sun_b.longitude,
+        jup_lon=jup_b.longitude,
+        ven_lon=ven_b.longitude,
+        ven_retro=ven_b.is_retrograde,
+        ayanamsa=Ayanamsa.LAHIRI,
+        node_type=NodeType.TRUE,
+        engine=engine,
+    )
+    assert g_bal_real is True
+
+    # 3. Complete 1..30 explicit Masa Shunya tables across all 12 months
+    assert len(MASA_SHUNYA_TITHIS) == 12
+    assert len(MASA_SHUNYA_NAKSHATRAS) == 12
+    assert len(MASA_SHUNYA_LAGNAS) == 12
+    masa_shunya = evaluate_macro_calendar_layer(
+        rule=get_event_rule(MuhurtaEventType.MARRIAGE),
+        lunar_info=lunar_vaishakha,
+        tithi_number=27,  # Krishna Dwadashi in Vaishakha
+        sun_longitude=40.0,
+        jupiter_longitude=90.0,
+        venus_longitude=110.0,
+        venus_is_retrograde=False,
+        moon_nakshatra_number=15,  # Swati in Vaishakha
+    )
+    assert masa_shunya.masa_shunya_tithi is True
+    assert masa_shunya.masa_shunya_nakshatra is True
+    assert any("Dual Masa Shunya" in m for m in masa_shunya.fatal_reasons)
+
+
+@pytest.mark.unit
+def test_m5_panchanga_opening_yogas_bhadra_vasa_blemishes_and_siddhi_yogas() -> None:
+    rohini = next(n for n in [NAKSHATRA_NATURE_MAP] for _ in [1])  # keep import used
+    del rohini
+    from src.astro_engine.vedic.constants import NAKSHATRAS
+
+    rohini_meta = NAKSHATRAS[3]  # Rohini (#4)
+    purn_meta = NAKSHATRAS[6]  # Punarvasu (#7)
+    shrav_meta = NAKSHATRAS[21]  # Shravana (#22)
+    gen_rule = get_event_rule(MuhurtaEventType.GENERAL_AUSPICIOUS)
+    mar_rule = get_event_rule(MuhurtaEventType.MARRIAGE)
+    gold_rule = get_event_rule(MuhurtaEventType.GOLD_JEWELRY)
+
+    # 1. Shula Yoga: first 5 Ghatis (120m) fatal; after 120m caution only
+    shula_early = evaluate_panchanga_shuddhi_layer(
+        rule=gen_rule,
+        vara=Vara.SOMAVARA,
+        tithi_number=5,
+        tithi_name="Panchami",
+        paksha=Paksha.SHUKLA,
+        nakshatra=rohini_meta,
+        yoga_number=9,
+        yoga_name="Shula",
+        karana_name="Bava",
+        yoga_elapsed_minutes=90.0,
+    )
+    assert any("initial 5 Ghatis" in m for m in shula_early.fatal_reasons)
+
+    shula_late = evaluate_panchanga_shuddhi_layer(
+        rule=gen_rule,
+        vara=Vara.SOMAVARA,
+        tithi_number=5,
+        tithi_name="Panchami",
+        paksha=Paksha.SHUKLA,
+        nakshatra=rohini_meta,
+        yoga_number=9,
+        yoga_name="Shula",
+        karana_name="Bava",
+        yoga_elapsed_minutes=150.0,
+    )
+    assert not shula_late.fatal_reasons
+    assert any("Post-opening-Ghati" in m for m in shula_late.caution_reasons)
+
+    # 2. Bhadra Vasa classification & rules
+    assert classify_bhadra_vasa(Rashi.CANCER) == "mrityuloka"
+    assert classify_bhadra_vasa(Rashi.ARIES) == "swarga"
+    assert classify_bhadra_vasa(Rashi.LIBRA) == "patala"
+
+    bhadra_earth = evaluate_panchanga_shuddhi_layer(
+        rule=gen_rule,
+        vara=Vara.SOMAVARA,
+        tithi_number=5,
+        tithi_name="Panchami",
+        paksha=Paksha.SHUKLA,
+        nakshatra=rohini_meta,
+        yoga_number=4,
+        yoga_name="Saubhagya",
+        karana_name="Vishti",
+        moon_rashi=Rashi.AQUARIUS,
+    )
+    assert bhadra_earth.bhadra_vasa == "mrityuloka"
+    assert any("Mrityuloka" in m for m in bhadra_earth.fatal_reasons)
+
+    bhadra_swarga_gen = evaluate_panchanga_shuddhi_layer(
+        rule=gen_rule,
+        vara=Vara.SOMAVARA,
+        tithi_number=5,
+        tithi_name="Panchami",
+        paksha=Paksha.SHUKLA,
+        nakshatra=rohini_meta,
+        yoga_number=4,
+        yoga_name="Saubhagya",
+        karana_name="Vishti",
+        moon_rashi=Rashi.TAURUS,
+    )
+    assert bhadra_swarga_gen.bhadra_vasa == "swarga"
+    assert not bhadra_swarga_gen.fatal_reasons
+    assert any("Swarga" in m for m in bhadra_swarga_gen.caution_reasons)
+
+    # 3. Canonical Dagdha, Visha, Avama, Yugadi/Manvadi (Akshaya Tritiya), Dhanishta Panchaka
+    assert DAGDHA_YOGA_TITHIS[Vara.GURUVARA] == 6
+    assert VISHA_YOGA_TITHIS[Vara.BUDHAVARA] == 2
+    assert len(SIDDHA_YOGA_TITHIS) == 7
+
+    akshaya_gold = evaluate_panchanga_shuddhi_layer(
+        rule=gold_rule,
+        vara=Vara.GURUVARA,
+        tithi_number=3,
+        tithi_name="Tritiya",
+        paksha=Paksha.SHUKLA,
+        nakshatra=rohini_meta,
+        yoga_number=4,
+        yoga_name="Saubhagya",
+        karana_name="Taitila",
+        amanta_masa="Vaishakha",
+        moon_rashi=Rashi.TAURUS,
+    )
+    assert akshaya_gold.is_yugadi_manvadi is True
+    assert not akshaya_gold.caution_reasons  # Gold stays auspicious on Akshaya Tritiya
+
+    akshaya_mar = evaluate_panchanga_shuddhi_layer(
+        rule=mar_rule,
+        vara=Vara.GURUVARA,
+        tithi_number=3,
+        tithi_name="Tritiya",
+        paksha=Paksha.SHUKLA,
+        nakshatra=rohini_meta,
+        yoga_number=4,
+        yoga_name="Saubhagya",
+        karana_name="Taitila",
+        amanta_masa="Vaishakha",
+        moon_rashi=Rashi.TAURUS,
+    )
+    assert akshaya_mar.is_yugadi_manvadi is True
+    assert any("Yugadi/Manvadi" in m for m in akshaya_mar.caution_reasons)
+
+    dhanishta_gp = evaluate_panchanga_shuddhi_layer(
+        rule=get_event_rule(MuhurtaEventType.GRIHA_PRAVESH),
+        vara=Vara.GURUVARA,
+        tithi_number=5,
+        tithi_name="Panchami",
+        paksha=Paksha.SHUKLA,
+        nakshatra=shrav_meta,
+        yoga_number=4,
+        yoga_name="Saubhagya",
+        karana_name="Bava",
+        moon_rashi=Rashi.AQUARIUS,
+        moon_longitude=305.0,
+        is_avama_tithi=True,
+    )
+    assert dhanishta_gp.is_dhanishta_panchaka is True
+    assert dhanishta_gp.is_avama_tithi is True
+    assert "Siddha Yoga" in dhanishta_gp.special_yogas
+
+    # Tripushkara & Dwipushkara Detection (Sunday + Bhadra Tithi #2 + Punarvasu #7)
+    yogas_tri = detect_special_panchang_yogas(
+        vara=Vara.RAVIVARA,
+        tithi_number=2,
+        nakshatra_number=purn_meta.number,
+        rule=gold_rule,
+    )
+    assert "Tripushkara Yoga (3x Prosperity)" in yogas_tri
+    yogas_dwi = detect_special_panchang_yogas(
+        vara=Vara.RAVIVARA,
+        tithi_number=17,
+        nakshatra_number=5,  # Mrigashira
+        rule=gold_rule,
+    )
+    assert "Dwipushkara Yoga (2x Prosperity)" in yogas_dwi
+
+
+@pytest.mark.unit
+def test_m5_tarabala_paryaya_bala_traya_and_primary_partner_role() -> None:
+    # Natal Moon Ashwini (#1, Aries 10 deg)
+    partner_a = NatalCompatibilityInput(
+        natal_moon_longitude=10.0,
+        natal_lagna_rashi=Rashi.LEO,
+        label="Partner A",
+    )
+    # 1st Paryaya Vipat (Bharani=2, Krittika=3 -> distance 2 -> Tara 3, Paryaya 1) -> REJECTED
+    p1 = evaluate_partner_compatibility(
+        natal=partner_a,
+        muhurta_moon_longitude=30.0,  # Krittika (#3)
+        jupiter_longitude=65.0,  # Gemini (H3 from Aries = moderate)
+        sun_longitude=10.0,  # Aries (H1 from Aries = moderate)
+    )
+    assert p1.tarabala_paryaya == 1
+    assert p1.tara_status == "rejected"
+    assert p1.fatal_reasons
+
+    # 2nd Paryaya Vipat (Uttara Phalguni #12 -> step 11 -> Paryaya 2, Tara 3) -> CAUTION
+    p2 = evaluate_partner_compatibility(
+        natal=partner_a,
+        muhurta_moon_longitude=155.0,  # U.Phalguni #12, Virgo (H6 good Chandra)
+        jupiter_longitude=65.0,
+        sun_longitude=10.0,
+    )
+    assert p2.tarabala_paryaya == 2
+    assert p2.tara_status == "caution"
+    assert not p2.fatal_reasons
+
+    # 3rd Paryaya Vipat (Uttara Ashadha #21 -> step 20 -> Paryaya 3, Tara 3) -> CAUTION
+    p3 = evaluate_partner_compatibility(
+        natal=partner_a,
+        muhurta_moon_longitude=275.0,  # U.Ashadha #21, Capricorn (H10 good Chandra)
+        jupiter_longitude=65.0,
+        sun_longitude=10.0,
+    )
+    assert p3.tarabala_paryaya == 3
+    assert p3.tara_status == "caution"
+    assert not p3.fatal_reasons
+
+    # Bala Traya + primary_partner_role swap ("bride" vs "groom")
+    # Partner A Moon Aries; Partner B Moon Taurus (58°); Sun in Aries -> H1 from A (moderate), H12 from B (weak!)
+    partner_b = NatalCompatibilityInput(
+        natal_moon_longitude=58.0,
+        natal_lagna_rashi=Rashi.VIRGO,
+        label="Partner B",
+    )
+    audit_a = evaluate_partner_compatibility(
+        natal=partner_a,
+        muhurta_moon_longitude=10.0,
+        jupiter_longitude=75.0,  # H3 from Aries (moderate), H2 from Taurus (good)
+        sun_longitude=10.0,  # H1 from Aries (moderate), H12 from Taurus (weak)
+    )
+    audit_b = evaluate_partner_compatibility(
+        natal=partner_b,
+        muhurta_moon_longitude=10.0,
+        jupiter_longitude=75.0,
+        sun_longitude=10.0,
+    )
+    bt_bride_first, f_b, c_b = evaluate_bala_traya(
+        rule=get_event_rule(MuhurtaEventType.MARRIAGE),
+        compatibilities=(audit_a, audit_b),
+        primary_partner_role="bride",
+    )
+    assert bt_bride_first is not None and not f_b
+    assert bt_bride_first.guru_bala_partner == "Partner A"
+    assert bt_bride_first.surya_bala_partner == "Partner B"
+    assert bt_bride_first.surya_bala_status == "weak"
+    assert any("Surya Bala" in m for m in c_b)
+
+    bt_groom_first, _, c_g = evaluate_bala_traya(
+        rule=get_event_rule(MuhurtaEventType.MARRIAGE),
+        compatibilities=(audit_a, audit_b),
+        primary_partner_role="groom",
+    )
+    assert bt_groom_first is not None
+    assert bt_groom_first.guru_bala_partner == "Partner B"
+    assert bt_groom_first.surya_bala_partner == "Partner A"
+    assert bt_groom_first.surya_bala_status == "moderate"
+    assert not c_g  # Partner B Guru in H2 good & Partner A Surya in H1 moderate!
+
+    # Also verify real April/May 2026 Taurus Groom Adhama Surya Bala cautions
+    t_res = find_sumuhurtam(
+        event_type=MuhurtaEventType.MARRIAGE,
+        from_date=date(2026, 4, 28),
+        to_date=date(2026, 5, 9),
+        location=HYDERABAD,
+        iana_timezone="Asia/Kolkata",
+        primary_natal=partner_a,
+        secondary_natal=partner_b,
+        engine=EphemerisEngine(EPHE_DIR),
+    )
+    assert t_res.windows
+    assert all(w.verdict == MuhurtaVerdict.CAUTION for w in t_res.windows)
+    assert any("Adhama Surya Bala" in c for c in t_res.windows[0].cautions)
+
+
+@pytest.mark.unit
+def test_m5_lagna_visha_ghatika_sankramana_tithi_gandanta_mahadoshas_and_dosha_bhanga() -> None:
+    engine = EphemerisEngine(EPHE_DIR)
+
+    # 1. Canonical Rasi Visha Ghatika across all 12 signs
+    assert len(RASI_VISHA_GHATIKA_BANDS) == 12
+    assert find_lagna_tyajya_band(1.5) == "0°00'-3°00'"  # Aries
+    assert find_lagna_tyajya_band(75.0) == "13°30'-16°30'"  # Gemini
+    assert find_lagna_tyajya_band(118.5) == "27°00'-30°00'"  # Cancer
+    assert find_lagna_tyajya_band(10.0) is None
+
+    # 2. 2026-05-14 Vrishabha Sankranti -> 16-Ghati Surya Sankramana excluded by default
+    sk_res = find_sumuhurtam(
+        event_type=MuhurtaEventType.GENERAL_AUSPICIOUS,
+        from_date=date(2026, 5, 14),
+        to_date=date(2026, 5, 15),
+        location=HYDERABAD,
+        iana_timezone="Asia/Kolkata",
+        config=MuhurtaSearchConfig(include_rejected_windows=True),
+        engine=engine,
+    )
+    assert any(w.scorecard.layer_5_mahadosha.sankranti_16_ghati for w in sk_res.windows)
+    assert any(w.scorecard.layer_5_mahadosha.lagna_tyajya for w in sk_res.windows)
+
+    # 3. Layer 5 mathematical Doshas: Krura Samyuta (#18), Papashadvarga (#9), Mahapata (#20), Ekargala (#17)
+    planets_m5 = _clean_planets_dict(Rashi.TAURUS)
+    # Cluster Sun + malefics in Taurus (45°) so both Sun & Saturn/Rahu/Ketu hit Taurus D1 & Varga Lagnas,
+    # and Moon within +/-1 Nakshatra of Sun (#18 Krura Samyuta)
+    planets_m5[PlanetBody.SUN] = 45.0
+    planets_m5[PlanetBody.MOON] = 46.0
+    planets_m5[PlanetBody.SATURN] = 45.1
+    planets_m5[PlanetBody.RAHU] = 45.2
+    planets_m5[PlanetBody.MARS] = 45.3
+    m5_audit = evaluate_mahadosha_layer(
+        lagna_longitude=45.0,
+        planet_longitudes=planets_m5,
+        yoga_name="Atiganda",
+        period="day",
+        equatorial_declinations={PlanetBody.SUN: 18.2, PlanetBody.MOON: 17.9},
+        in_tithi_gandanta=True,
+    )
+    assert m5_audit.krura_samyuta is True
+    assert m5_audit.papashadvarga is True and m5_audit.papashadvarga_count == 6
+    assert m5_audit.mahapata_dosha is True
+    assert m5_audit.ekargala_dosha is True
+    assert m5_audit.tithi_gandanta is True
+    assert {"#18 Krura Samyuta", "#20 Mahapata", "#17 Ekargala", "Tithi Gandanta"}.issubset(
+        set(m5_audit.mahadosha_flags)
+    )
+
+    # Nighttime Atiganda -> NOT Ekargala
+    m5_night = evaluate_mahadosha_layer(
+        lagna_longitude=45.0,
+        planet_longitudes=_clean_planets_dict(Rashi.TAURUS),
+        yoga_name="Atiganda",
+        period="night",
+    )
+    assert m5_night.ekargala_dosha is False
+
+    # 4. Dosha Bhanga: non-Marriage Chandrashtama Parihara (Shukla + Benefic D9 + clean Tarabala)
+    # Taurus 8° (38.0) rises Pisces D9; zero malefics occupy Pisces D9; Moon Taurus 15° (45.0) = Taurus D9 (benefic)
+    clean_p = {
+        PlanetBody.SUN: 75.0,  # Gemini H2 (D9 Aquarius)
+        PlanetBody.MOON: 45.0,  # Taurus 15° -> D9 Taurus (benefic)
+        PlanetBody.MARS: 312.0,  # Aquarius H10 (D9 Capricorn)
+        PlanetBody.MERCURY: 82.0,  # Gemini H2
+        PlanetBody.JUPITER: 38.5,  # Taurus H1 (Benefic in Lagna)
+        PlanetBody.VENUS: 138.0,  # Leo H4 (Kendra benefic)
+        PlanetBody.SATURN: 341.0,  # Pisces H11 (D9 Cancer)
+        PlanetBody.RAHU: 280.0,  # Capricorn H9 (D9 Aries)
+        PlanetBody.KETU: 100.0,  # Cancer H3 (D9 Cancer)
+    }
+    natal_libra = PartnerCompatibilityAudit(
+        label="Primary",
+        natal_moon_nakshatra_number=14,
+        natal_moon_rashi=Rashi.LIBRA,
+        natal_lagna_rashi=Rashi.SAGITTARIUS,
+        tara_number=2,
+        tara_name="Sampat",
+        tara_status="good",
+        moon_house_from_natal_moon=8,
+        chandrabala_status="rejected",
+        is_ashtama_lagna_from_natal_lagna=False,
+        is_ashtama_lagna_from_natal_moon=False,
+        fatal_reasons=("Chandrashtama (Moon in 8th from natal Moon) for Primary",),
+        caution_reasons=(),
+        tarabala_paryaya=2,
+    )
+    from src.astro_engine.vedic.constants import NAKSHATRAS
+
+    macro_clean = evaluate_macro_calendar_layer(
+        rule=get_event_rule(MuhurtaEventType.GOLD_JEWELRY),
+        lunar_info=LunarCalendarInfo(
+            amanta_masa="Vaishakha",
+            purnimanta_masa="Vaishakha",
+            is_adhika_masa=False,
+            ayana="Uttarayana",
+            ritu="Vasanta",
+            sun_rashi=Rashi.GEMINI,
+            moon_rashi=Rashi.TAURUS,
+            shaka_samvat=1948,
+            vikram_samvat=2083,
+            samvatsara="Parabhava",
+        ),
+        tithi_number=5,
+        sun_longitude=75.0,
+        jupiter_longitude=38.5,
+        venus_longitude=138.0,
+        venus_is_retrograde=False,
+    )
+    panch_shukla = evaluate_panchanga_shuddhi_layer(
+        rule=get_event_rule(MuhurtaEventType.GOLD_JEWELRY),
+        vara=Vara.GURUVARA,
+        tithi_number=5,
+        tithi_name="Panchami",
+        paksha=Paksha.SHUKLA,
+        nakshatra=NAKSHATRAS[3],
+        yoga_number=4,
+        yoga_name="Saubhagya",
+        karana_name="Bava",
+        moon_rashi=Rashi.TAURUS,
+    )
+    lagna_clean = evaluate_lagna_shuddhi_layer(
+        rule=get_event_rule(MuhurtaEventType.GOLD_JEWELRY),
+        lagna_longitude=38.0,
+        planet_longitudes=clean_p,
+        vara=Vara.GURUVARA,
+        tithi_number=5,
+        nakshatra_number=4,
+    )
+    mahad_clean = evaluate_mahadosha_layer(lagna_longitude=38.0, planet_longitudes=clean_p)
+    boosters_sample = MicroTimingBoosters(
+        pushkara_navamsha=PushkaraNavamshaInfo(False, Rashi.TAURUS, None, None, None),
+        pushkara_bhaga=PushkaraBhagaInfo(False, None),
+        abhijit_overlap=False,
+        abhijit_avoided_wednesday=False,
+        choghadiya_name="Shubh",
+        choghadiya_quality="auspicious",
+        hora_lord=PlanetBody.JUPITER,
+        hora_aligned=True,
+        booster_labels=("Shubh Choghadiya",),
+    )
+
+    v_gold, c_gold, d_gold, _, db_gold = classify_window_verdict_with_bhanga(
+        macro=macro_clean,
+        panchanga=panch_shukla,
+        compatibilities=(natal_libra,),
+        lagna=lagna_clean,
+        mahadosha=mahad_clean,
+        boosters=boosters_sample,
+        rule=get_event_rule(MuhurtaEventType.GOLD_JEWELRY),
+        planet_longitudes=clean_p,
+    )
+    assert v_gold == MuhurtaVerdict.CAUTION
+    assert not d_gold
+    assert any(db.code == "DB_WAXING_BENEFIC_D9_CHANDRASHTAMA" for db in db_gold)
+    assert any("Parihara" in msg for msg in c_gold)
+
+    # Strict Ceiling: same profile on MARRIAGE must NOT apply Chandrashtama Parihara
+    v_mar, _, d_mar, _, db_mar = classify_window_verdict_with_bhanga(
+        macro=macro_clean,
+        panchanga=panch_shukla,
+        compatibilities=(natal_libra,),
+        lagna=lagna_clean,
+        mahadosha=mahad_clean,
+        boosters=boosters_sample,
+        rule=get_event_rule(MuhurtaEventType.MARRIAGE),
+        planet_longitudes=clean_p,
+    )
+    assert v_mar == MuhurtaVerdict.NOT_CONSIDERABLE
+    assert d_mar
+    assert db_mar == ()

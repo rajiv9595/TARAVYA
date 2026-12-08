@@ -35,6 +35,7 @@ class MuhurtaSearchRequest(BaseModel):
     min_window_minutes: int = Field(default=10, ge=1, le=240)
     include_caution_windows: bool = True
     include_rejected_windows: bool = False
+    primary_partner_role: Literal["bride", "groom"] = "bride"
 
     @model_validator(mode="after")
     def _validate_request(self) -> MuhurtaSearchRequest:
@@ -77,6 +78,7 @@ class PatrikaPdfRequest(BaseModel):
     ayanamsa: Ayanamsa = Ayanamsa.LAHIRI
     script: PatrikaScript = "en"
     chart_style: PatrikaChartStyle = "south"
+    primary_partner_role: Literal["bride", "groom"] = "bride"
 
     @model_validator(mode="after")
     def _validate_patrika(self) -> PatrikaPdfRequest:
@@ -136,7 +138,7 @@ class MuhurtaNativeSummarySchema(BaseModel):
 
 
 class MuhurtaSearchResponse(BaseModel):
-    """Structured Sumuhurtam search response envelope (`ENGINE_VERSION` 1.5.0+)."""
+    """Structured Sumuhurtam search response envelope (``ENGINE_VERSION`` 1.6.0+)."""
 
     model_config = ConfigDict(extra="forbid")
 

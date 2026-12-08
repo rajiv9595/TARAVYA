@@ -2,8 +2,10 @@
 
 import { useState } from "react";
 import {
+  formatBhadraVasaLabel,
   formatMuhurtaDuration,
   formatMuhurtaLocalTimeRange,
+  formatTarabalaParyayaBadge,
   MUHURTA_VERDICT_STYLES,
 } from "@/lib/muhurta-helpers";
 import { getLayer6BoosterChips } from "@/lib/muhurta-ui-helpers";
@@ -31,6 +33,9 @@ export function MuhurtaWindowCard({
   const d9Meta = getRashiMeta(slot.d9_lagna_rashi);
   const timeRange = formatMuhurtaLocalTimeRange(slot);
   const boosterChips = getLayer6BoosterChips(slot);
+  const paryayaLabel = formatTarabalaParyayaBadge(slot.tarabala_paryaya);
+  const bhadraLabel = formatBhadraVasaLabel(slot.bhadra_vasa);
+  const doshaBhangas = slot.dosha_bhangas ?? [];
   const isRed = slot.verdict === "not_considerable";
 
   return (
@@ -100,8 +105,8 @@ export function MuhurtaWindowCard({
           </span>
         </div>
 
-        {/* Layer-6 Booster Pills */}
-        {boosterChips.length > 0 && (
+        {/* Layer-6 Boosters, Bhadra Vasa, Paryaya & Dosha Bhanga Pills */}
+        {(boosterChips.length > 0 || paryayaLabel || bhadraLabel || doshaBhangas.length > 0) && (
           <div className="flex flex-wrap gap-1.5">
             {boosterChips.map((chip) => (
               <span
@@ -111,6 +116,21 @@ export function MuhurtaWindowCard({
                 {chip}
               </span>
             ))}
+            {paryayaLabel && (
+              <span className="border border-[#D8CFC0] bg-[#FAF7F0] px-2 py-0.5 font-mono text-[10px] text-[#5C5449] rounded-[2px]">
+                {paryayaLabel}
+              </span>
+            )}
+            {bhadraLabel && (
+              <span className="border border-[#9A6B26]/50 bg-[#FDF6E7] px-2 py-0.5 font-mono text-[10px] text-[#8C5A12] rounded-[2px]">
+                {bhadraLabel}
+              </span>
+            )}
+            {doshaBhangas.length > 0 && (
+              <span className="border border-[#1F6E4A]/45 bg-[#EDF6F0] px-2 py-0.5 font-mono text-[10px] text-[#1F6E4A] rounded-[2px]">
+                Dosha Bhanga ({doshaBhangas.length})
+              </span>
+            )}
           </div>
         )}
 

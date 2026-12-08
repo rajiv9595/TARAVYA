@@ -6,6 +6,8 @@ import {
   formatMuhurtaLocalTimeRange,
   MUHURTA_VERDICT_STYLES,
   PATRIKA_SCRIPT_OPTIONS,
+  summarizeBalaTraya,
+  summarizeDoshaBhangas,
 } from "@taravya/shared/helpers/muhurta-helpers";
 import { formatLabelToken, getRashiMeta, PLANET_DISPLAY } from "@taravya/shared/helpers/vedic-helpers";
 import type {
@@ -119,6 +121,10 @@ export function NativeSumuhurtamPatrikaCard({
   const l2 = slot.scorecard.layer_2_panchanga;
   const l3 = slot.scorecard.layer_3_compatibility;
   const l4 = slot.scorecard.layer_4_lagna;
+  const balaLines = summarizeBalaTraya(slot.bala_traya ?? slot.scorecard.bala_traya);
+  const doshaBhangaLines = summarizeDoshaBhangas(
+    slot.dosha_bhangas ?? slot.scorecard.dosha_bhangas,
+  );
 
   const handleSharePatrikaPdf = async () => {
     if (sharingPdf) {
@@ -380,10 +386,13 @@ export function NativeSumuhurtamPatrikaCard({
                 <Text style={styles.boxHeading}>{labels.compat}</Text>
                 {l3.map((row) => (
                   <Text key={row.label} style={styles.monoDetail}>
-                    {row.label}: Tara {row.tara_name} ({row.tara_status}) · Chandra H
-                    {row.moon_house_from_natal_moon} ({row.chandrabala_status})
+                    {row.label}: Tara {row.tara_name} P{row.tarabala_paryaya ?? 1} ({row.tara_status}) ·
+                    Chandra H{row.moon_house_from_natal_moon} ({row.chandrabala_status})
                   </Text>
                 ))}
+                {balaLines.length > 0 ? (
+                  <Text style={styles.monoDetail}>Bala Traya: {balaLines.join(" · ")}</Text>
+                ) : null}
               </View>
             ) : null}
 
@@ -400,7 +409,15 @@ export function NativeSumuhurtamPatrikaCard({
               {boosters.slice(0, 3).map((b) => (
                 <ArchivalBadge key={b} label={b} tone="gold" />
               ))}
+              {doshaBhangaLines.length > 0 ? (
+                <ArchivalBadge label={`Dosha Bhanga (${doshaBhangaLines.length})`} tone="sage" />
+              ) : null}
             </View>
+            {doshaBhangaLines.length > 0 ? (
+              <Text style={styles.monoDetail}>
+                Dosha Bhanga: {doshaBhangaLines[0]}
+              </Text>
+            ) : null}
           </View>
 
           {/* Embedded Muhurta Kundli SVG */}

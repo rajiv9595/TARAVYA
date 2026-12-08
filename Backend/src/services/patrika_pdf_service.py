@@ -626,9 +626,11 @@ class PatrikaPdfGenerator:
         compats = window.scorecard.layer_3_compatibility
         if compats:
             c_lines = [
-                f"{c.label}: Tara #{c.tara_number} {c.tara_name} ({c.tara_status}), Moon H{c.moon_house_from_natal_moon} ({c.chandrabala_status})"
+                f"{c.label}: Tara #{c.tara_number} P{c.tarabala_paryaya} {c.tara_name} ({c.tara_status}), H{c.moon_house_from_natal_moon}"
                 for c in compats[:2]
             ]
+            if len(c_lines) == 1 and window.bala_traya is not None and window.bala_traya.notes:
+                c_lines.append(" | ".join(window.bala_traya.notes[:2]))
             _ledger_block(
                 copy["compat"],
                 c_lines[0],
@@ -682,39 +684,53 @@ class PatrikaPdfGenerator:
         l1 = window.scorecard.layer_1_macro
         l4 = window.scorecard.layer_4_lagna
         l5 = window.scorecard.layer_5_mahadosha
+        bhadra_suffix = (
+            f" | Bhadra Vasa: {panch.bhadra_vasa.title()}" if panch.bhadra_vasa != "none" else ""
+        )
+        bala_suffix = (
+            f" ({'; '.join(window.bala_traya.notes[:2])})"
+            if window.bala_traya is not None and window.bala_traya.notes
+            else ""
+        )
+        l3_status = (
+            "Verified across all supplied charts"
+            if all(not c.fatal_reasons for c in compats)
+            else "Incompatible personal Tarabala/Chandrabala/Ashtama Lagna"
+        )
+        l5_summary = (
+            "0 / 20 mathematical Mahadoshas active"
+            if not l5.detected_doshas and not l5.mahadosha_flags
+            else "; ".join((l5.mahadosha_flags or l5.detected_doshas)[:3])
+        )
         layer_rows = (
             (
                 "L1 Macro Gate",
-                "Clear (Zero Kharmas/Chaturmas/Moudhya/Pitru/Adhika)"
+                "Clear (Zero Kharmas/Chaturmas/Moudhya/Balatva/Eclipses)"
                 if not l1.active_flags
                 else f"Active flags: {', '.join(l1.active_flags)}",
             ),
             (
                 "L2 Panchanga",
-                f"{panch.tithi_name} | {panch.nakshatra_name} ({panch.nakshatra_nature.value}) | {panch.yoga_name} | {panch.karana_name}",
+                f"{panch.tithi_name} | {panch.nakshatra_name} | {panch.yoga_name} | {panch.karana_name}{bhadra_suffix}",
             ),
             (
                 "L3 Natal Fit",
-                "Verified across all supplied charts"
-                if all(not c.fatal_reasons for c in compats)
-                else "Incompatible personal Tarabala/Chandrabala/Ashtama Lagna",
+                f"{l3_status}{bala_suffix}",
             ),
             (
                 "L4 Lagna & House",
-                f"Ashtama Shuddhi: {'Clear' if not l4.eighth_house_planets else 'Occupied'} | Panchaka: {panchaka.label} ({panchaka.remainder})",
+                f"Ashtama: {'Clear' if not l4.eighth_house_planets else 'Occ'} | Udayasta: {'OK' if l4.udayasta_shuddhi_ok else 'Weak'} | Panchaka: {panchaka.label} ({panchaka.remainder})",
             ),
             (
                 "L5 Mahadoshas",
-                "0 / 8 classical Mahadoshas triggered"
-                if not l5.detected_doshas
-                else "; ".join(l5.detected_doshas[:2]),
+                l5_summary,
             ),
             (
                 "L6 Micro Boost",
                 boost_summary[:82],
             ),
         )
-        ry = audit_y + 11.5
+        ry = audit_y + 11.2
         for label, summary_text in layer_rows:
             pdf.set_font("NotoSerif", "B", 7.8)
             pdf.set_text_color(*_GOLD_OUTER)
@@ -722,25 +738,33 @@ class PatrikaPdfGenerator:
             pdf.set_font("NotoSerif", "", 7.8)
             pdf.set_text_color(*_INK_PRIMARY)
             pdf.text(49.0, ry, summary_text[:86])
-            ry += 6.2
+            ry += 5.9
 
-        note_y = audit_y + 51.0
+        note_y = audit_y + 49.0
         if window.disqualifiers:
-            pdf.set_font("NotoSerif", "B", 7.6)
+            pdf.set_font("NotoSerif", "B", 7.5)
             pdf.set_text_color(*_KUMKUM)
             pdf.text(19.5, note_y, f"Disqualifiers: {'; '.join(window.disqualifiers[:2])}"[:104])
         elif window.cautions:
-            pdf.set_font("NotoSerif", "B", 7.6)
+            pdf.set_font("NotoSerif", "B", 7.5)
             pdf.set_text_color(161, 98, 7)
             pdf.text(19.5, note_y, f"Cautions: {'; '.join(window.cautions[:2])}"[:104])
         else:
-            pdf.set_font("NotoSerif", "", 7.6)
+            pdf.set_font("NotoSerif", "", 7.5)
             pdf.set_text_color(27, 94, 58)
             pdf.text(
                 19.5,
                 note_y,
                 "All 6 Muhurta Shastra verification gates passed cleanly with zero disqualifiers or cautions.",
             )
+
+        if window.dosha_bhangas:
+            db_txt = "; ".join(
+                f"{db.rule_name} -> {db.mitigated_issue}" for db in window.dosha_bhangas[:2]
+            )
+            pdf.set_font("NotoSerif", "B", 7.2)
+            pdf.set_text_color(27, 94, 58)
+            pdf.text(19.5, audit_y + 55.5, f"Dosha Bhanga: {db_txt}"[:106])
 
         # 6. Ceremonial Stamp Footer
         pdf.set_draw_color(*_GOLD_OUTER)

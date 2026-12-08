@@ -341,8 +341,42 @@ def get_event_rule(event_type: MuhurtaEventType) -> MuhurtaEventRule:
 
 
 @dataclass(frozen=True, slots=True)
+class EclipseBlackoutRecord:
+    """Single Solar/Lunar eclipse occurrence with Moon/Sun sidereal Nakshatra."""
+
+    kind: Literal["solar", "lunar"]
+    max_jd_ut: float
+    nakshatra_number: int
+    nakshatra_name: str
+
+
+@dataclass(frozen=True, slots=True)
+class BalaTrayaSummary:
+    """Marriage Bala Traya (Chandra + Guru for Bride + Surya for Groom) summary."""
+
+    guru_bala_partner: str | None = None
+    guru_bala_house: int | None = None
+    guru_bala_status: Literal["good", "moderate", "weak"] | None = None
+    surya_bala_partner: str | None = None
+    surya_bala_house: int | None = None
+    surya_bala_status: Literal["good", "moderate", "weak"] | None = None
+    chandra_bala_ok: bool = True
+    notes: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class DoshaBhangaEntry:
+    """Transparent classical Dosha neutralization (Dosha Bhanga) rule record."""
+
+    code: str
+    rule_name: str
+    mitigated_issue: str
+    reason: str
+
+
+@dataclass(frozen=True, slots=True)
 class MacroCalendarAudit:
-    """Layer-1 Macro-Calendar status across Adhika Masa, Kharmas, Chaturmas, Pitru & Moudhya."""
+    """Layer-1 Macro-Calendar status across Adhika Masa, Kharmas, Chaturmas, Pitru, Moudhya & Eclipses."""
 
     amanta_masa: str
     purnimanta_masa: str
@@ -358,11 +392,19 @@ class MacroCalendarAudit:
     active_flags: tuple[str, ...]
     fatal_reasons: tuple[str, ...]
     caution_reasons: tuple[str, ...]
+    guru_balatva: bool = False
+    guru_vriddhatva: bool = False
+    shukra_balatva: bool = False
+    shukra_vriddhatva: bool = False
+    eclipse_blackout: bool = False
+    eclipse_nakshatra_taint: bool = False
+    masa_shunya_tithi: bool = False
+    masa_shunya_nakshatra: bool = False
 
 
 @dataclass(frozen=True, slots=True)
 class PanchangaShuddhiAudit:
-    """Layer-2 5-limb Panchanga Shuddhi + Siddhi Yoga detections."""
+    """Layer-2 5-limb Panchanga Shuddhi + Bhadra Vasa, Calendar Blemishes & Siddhi Yoga detections."""
 
     vara: Vara
     vara_name: str
@@ -380,11 +422,17 @@ class PanchangaShuddhiAudit:
     special_yogas: tuple[str, ...]
     fatal_reasons: tuple[str, ...]
     caution_reasons: tuple[str, ...]
+    bhadra_vasa: Literal["none", "swarga", "patala", "mrityuloka"] = "none"
+    is_dagdha_yoga: bool = False
+    is_visha_yoga: bool = False
+    is_avama_tithi: bool = False
+    is_yugadi_manvadi: bool = False
+    is_dhanishta_panchaka: bool = False
 
 
 @dataclass(frozen=True, slots=True)
 class PartnerCompatibilityAudit:
-    """Layer-3 Tarabala, Chandrabala, and Ashtama Lagna result for a single native."""
+    """Layer-3 Tarabala (with 3-cycle Paryaya), Bala Traya & Ashtama Lagna result."""
 
     label: str
     natal_moon_nakshatra_number: int
@@ -399,6 +447,11 @@ class PartnerCompatibilityAudit:
     is_ashtama_lagna_from_natal_moon: bool
     fatal_reasons: tuple[str, ...]
     caution_reasons: tuple[str, ...]
+    tarabala_paryaya: int = 1
+    guru_bala_house: int | None = None
+    guru_bala_status: Literal["good", "moderate", "weak"] | None = None
+    surya_bala_house: int | None = None
+    surya_bala_status: Literal["good", "moderate", "weak"] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -418,7 +471,7 @@ class PanchakaRahitaAudit:
 
 @dataclass(frozen=True, slots=True)
 class LagnaShuddhiAudit:
-    """Layer-4 Lagna house purity, benefic support, and Panchaka Rahita audit."""
+    """Layer-4 Lagna house purity, Udayasta Shuddhi, Masa Shunya & Panchaka Rahita audit."""
 
     lagna_rashi: Rashi
     lagna_modality: RashiModality
@@ -433,11 +486,19 @@ class LagnaShuddhiAudit:
     fatal_reasons: tuple[str, ...]
     caution_reasons: tuple[str, ...]
     strength_notes: tuple[str, ...]
+    masa_shunya_lagna: bool = False
+    lagna_tyajya_band: str | None = None
+    udayasta_shuddhi_ok: bool = True
+    udayasta_note: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
 class MahadoshaAudit:
-    """Layer-5 Ekavimshati Mahadosha checks evaluated on a candidate window."""
+    """Layer-5 Ekavimshati Mahadosha checks evaluated on a candidate window.
+
+    Note: Classical Mahadosha #19 (Akalagarjita Vrishti - unseasonal thunder/rain) is
+    documented as a non-astronomical real-time weather observation and not modeled mathematically.
+    """
 
     kartari_dosha: bool
     kuja_ashtama: bool
@@ -449,6 +510,17 @@ class MahadoshaAudit:
     sankranti_overlap: bool
     kunavamsha: bool
     detected_doshas: tuple[str, ...]
+    grahanotpata_dosha: bool = False
+    krura_samyuta: bool = False
+    papashadvarga: bool = False
+    papashadvarga_count: int = 0
+    mahapata_dosha: bool = False
+    ekargala_dosha: bool = False
+    udayasta_dosha: bool = False
+    sankranti_16_ghati: bool = False
+    tithi_gandanta: bool = False
+    lagna_tyajya: bool = False
+    mahadosha_flags: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -523,6 +595,8 @@ class MuhurtaScorecard:
     layer_4_lagna: LagnaShuddhiAudit
     layer_5_mahadosha: MahadoshaAudit
     layer_6_boosters: MicroTimingBoosters
+    bala_traya: BalaTrayaSummary | None = None
+    dosha_bhangas: tuple[DoshaBhangaEntry, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -549,6 +623,12 @@ class MuhurtaWindow:
     boosters: tuple[str, ...]
     scorecard: MuhurtaScorecard
     kundli_snapshot: MuhurtaKundliSnapshot
+    tarabala_paryaya: int | None = None
+    bala_traya: BalaTrayaSummary | None = None
+    bhadra_vasa: Literal["none", "swarga", "patala", "mrityuloka"] = "none"
+    special_yogas: tuple[str, ...] = ()
+    mahadosha_flags: tuple[str, ...] = ()
+    dosha_bhangas: tuple[DoshaBhangaEntry, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -601,6 +681,7 @@ class MuhurtaSearchConfig:
     daytime_only: bool = False
     include_caution_windows: bool = True
     include_rejected_windows: bool = False
+    primary_partner_role: Literal["bride", "groom"] = "bride"
 
 
 @dataclass(frozen=True, slots=True)

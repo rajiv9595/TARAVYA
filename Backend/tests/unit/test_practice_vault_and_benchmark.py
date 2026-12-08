@@ -66,7 +66,7 @@ class _FakeDbSession:
 def test_pii_stripping_and_fact_pack_anonymizer_completeness() -> None:
     """Allowlist anonymizer and free-text scrubber remove all PII while keeping Jyotish math."""
     raw_pack: dict[str, Any] = {
-        "engine_version": "1.5.0",
+        "engine_version": "1.6.0",
         "profile_id": "11111111-2222-3333-4444-555555555555",
         "profile_name": "Rajiv Medapati",
         "user_id": "99999999-8888-7777-6666-555555555555",

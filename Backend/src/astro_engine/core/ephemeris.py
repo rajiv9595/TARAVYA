@@ -12,9 +12,10 @@ from __future__ import annotations
 
 import math
 import threading
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import Final
+from typing import Final, Literal
 
 import swisseph as swe
 
@@ -93,6 +94,15 @@ def get_swisseph_sidm(ayanamsa: Ayanamsa) -> int:
     if sidm is None:
         raise InvalidAstroConfigError(f"Unsupported ayanamsa mode: {ayanamsa!r}")
     return sidm
+
+
+@dataclass(frozen=True, slots=True)
+class EclipseInstant:
+    """Single Solar or Lunar eclipse maximum instant in UT Julian Days."""
+
+    kind: Literal["solar", "lunar"]
+    max_jd_ut: float
+    eclipse_type_flags: int
 
 
 class EphemerisEngine:
@@ -557,3 +567,64 @@ class EphemerisEngine:
         if event_jd is None or event_jd >= end_jd_ut:
             return None
         return event_jd
+
+    def find_eclipses_between(
+        self,
+        start_jd_ut: float,
+        end_jd_ut: float,
+    ) -> tuple[EclipseInstant, ...]:
+        """Discover all global Solar and Lunar eclipses inside ``[start_jd_ut, end_jd_ut]``."""
+        if end_jd_ut < start_jd_ut:
+            raise InvalidAstroConfigError(
+                f"Eclipse scan end_jd_ut ({end_jd_ut}) must be >= start_jd_ut ({start_jd_ut})"
+            )
+        clamped_start = max(V1_MIN_JD_UT, start_jd_ut)
+        clamped_end = min(V1_MAX_JD_UT, end_jd_ut)
+        if clamped_start > clamped_end:
+            return ()
+
+        discovered: list[EclipseInstant] = []
+        with _SWISSEPH_LOCK:
+            self._prepare_locked(None)
+
+            for kind in ("solar", "lunar"):
+                cur = clamped_start
+                while cur <= clamped_end:
+                    try:
+                        if kind == "solar":
+                            retflag, tret = swe.sol_eclipse_when_glob(
+                                cur,
+                                swe.FLG_SWIEPH,
+                                0,
+                                False,
+                            )
+                        else:
+                            retflag, tret = swe.lun_eclipse_when(
+                                cur,
+                                swe.FLG_SWIEPH,
+                                0,
+                                False,
+                            )
+                    except swe.Error as exc:
+                        swe.close()
+                        raise EphemerisCalculationError(
+                            f"Swiss Ephemeris {kind} eclipse scan failed at JD {cur}: {exc}"
+                        ) from exc
+
+                    if retflag < 0:
+                        break
+                    max_jd = float(tret[0])
+                    if max_jd > clamped_end:
+                        break
+                    if max_jd >= clamped_start:
+                        discovered.append(
+                            EclipseInstant(
+                                kind=kind,
+                                max_jd_ut=max_jd,
+                                eclipse_type_flags=int(retflag),
+                            )
+                        )
+                    cur = max_jd + 10.0
+
+        discovered.sort(key=lambda item: item.max_jd_ut)
+        return tuple(discovered)

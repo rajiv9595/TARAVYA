@@ -30,6 +30,28 @@ export type PatrikaScript = "en" | "te" | "hi" | "sa";
 
 export type PatrikaChartStyle = "north" | "south";
 
+export type PrimaryPartnerRole = "bride" | "groom";
+
+export type BhadraVasaLocation = "none" | "swarga" | "patala" | "mrityuloka";
+
+export interface BalaTrayaSummaryPayload {
+  guru_bala_partner: string | null;
+  guru_bala_house: number | null;
+  guru_bala_status: "good" | "moderate" | "weak" | null;
+  surya_bala_partner: string | null;
+  surya_bala_house: number | null;
+  surya_bala_status: "good" | "moderate" | "weak" | null;
+  chandra_bala_ok: boolean;
+  notes: string[];
+}
+
+export interface DoshaBhangaEntryPayload {
+  code: string;
+  rule_name: string;
+  mitigated_issue: string;
+  reason: string;
+}
+
 export interface MuhurtaSearchRequestPayload {
   event_type: MuhurtaEventType;
   from_date: string;
@@ -45,6 +67,7 @@ export interface MuhurtaSearchRequestPayload {
   min_window_minutes?: number;
   include_caution_windows?: boolean;
   include_rejected_windows?: boolean;
+  primary_partner_role?: PrimaryPartnerRole;
 }
 
 export interface PatrikaPdfRequestPayload {
@@ -60,6 +83,7 @@ export interface PatrikaPdfRequestPayload {
   ayanamsa?: AyanamsaOption;
   script?: PatrikaScript;
   chart_style?: PatrikaChartStyle;
+  primary_partner_role?: PrimaryPartnerRole;
 }
 
 export interface MacroCalendarAuditPayload {
@@ -77,6 +101,14 @@ export interface MacroCalendarAuditPayload {
   active_flags: string[];
   fatal_reasons: string[];
   caution_reasons: string[];
+  guru_balatva?: boolean;
+  guru_vriddhatva?: boolean;
+  shukra_balatva?: boolean;
+  shukra_vriddhatva?: boolean;
+  eclipse_blackout?: boolean;
+  eclipse_nakshatra_taint?: boolean;
+  masa_shunya_tithi?: boolean;
+  masa_shunya_nakshatra?: boolean;
 }
 
 export interface PanchangaShuddhiAuditPayload {
@@ -96,6 +128,12 @@ export interface PanchangaShuddhiAuditPayload {
   special_yogas: string[];
   fatal_reasons: string[];
   caution_reasons: string[];
+  bhadra_vasa?: BhadraVasaLocation;
+  is_dagdha_yoga?: boolean;
+  is_visha_yoga?: boolean;
+  is_avama_tithi?: boolean;
+  is_yugadi_manvadi?: boolean;
+  is_dhanishta_panchaka?: boolean;
 }
 
 export interface PartnerCompatibilityAuditPayload {
@@ -112,6 +150,11 @@ export interface PartnerCompatibilityAuditPayload {
   is_ashtama_lagna_from_natal_moon: boolean;
   fatal_reasons: string[];
   caution_reasons: string[];
+  tarabala_paryaya?: number;
+  guru_bala_house?: number | null;
+  guru_bala_status?: "good" | "moderate" | "weak" | null;
+  surya_bala_house?: number | null;
+  surya_bala_status?: "good" | "moderate" | "weak" | null;
 }
 
 export interface PanchakaRahitaAuditPayload {
@@ -140,6 +183,10 @@ export interface LagnaShuddhiAuditPayload {
   fatal_reasons: string[];
   caution_reasons: string[];
   strength_notes: string[];
+  masa_shunya_lagna?: boolean;
+  lagna_tyajya_band?: string | null;
+  udayasta_shuddhi_ok?: boolean;
+  udayasta_note?: string | null;
 }
 
 export interface MahadoshaAuditPayload {
@@ -153,6 +200,17 @@ export interface MahadoshaAuditPayload {
   sankranti_overlap: boolean;
   kunavamsha: boolean;
   detected_doshas: string[];
+  grahanotpata_dosha?: boolean;
+  krura_samyuta?: boolean;
+  papashadvarga?: boolean;
+  papashadvarga_count?: number;
+  mahapata_dosha?: boolean;
+  ekargala_dosha?: boolean;
+  udayasta_dosha?: boolean;
+  sankranti_16_ghati?: boolean;
+  tithi_gandanta?: boolean;
+  lagna_tyajya?: boolean;
+  mahadosha_flags?: string[];
 }
 
 export interface PushkaraNavamshaInfoPayload {
@@ -209,6 +267,8 @@ export interface MuhurtaScorecardPayload {
   layer_4_lagna: LagnaShuddhiAuditPayload;
   layer_5_mahadosha: MahadoshaAuditPayload;
   layer_6_boosters: MicroTimingBoostersPayload;
+  bala_traya?: BalaTrayaSummaryPayload | null;
+  dosha_bhangas?: DoshaBhangaEntryPayload[];
 }
 
 export interface MuhurtaWindowPayload {
@@ -233,6 +293,12 @@ export interface MuhurtaWindowPayload {
   boosters: string[];
   scorecard: MuhurtaScorecardPayload;
   kundli_snapshot: MuhurtaKundliSnapshotPayload;
+  tarabala_paryaya?: number | null;
+  bala_traya?: BalaTrayaSummaryPayload | null;
+  bhadra_vasa?: BhadraVasaLocation;
+  special_yogas?: string[];
+  mahadosha_flags?: string[];
+  dosha_bhangas?: DoshaBhangaEntryPayload[];
 }
 
 export interface MuhurtaDailyOverviewPayload {

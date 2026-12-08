@@ -312,6 +312,17 @@ async def test_muhurta_auth_idor_and_request_validation(
                     "script": "ta",
                 },
             ),
+            (
+                "/api/v1/muhurta/search",
+                {
+                    "event_type": "marriage",
+                    "from_date": "2026-05-14",
+                    "to_date": "2026-05-15",
+                    "latitude": 17.385,
+                    "longitude": 78.4867,
+                    "primary_partner_role": "invalid_role",
+                },
+            ),
         ]
         for path, body in invalid_payloads:
             resp = await client.post(path, json=body)
@@ -397,8 +408,8 @@ async def test_muhurta_search_and_multi_script_patrika_pdf(
         )
         assert r_explicit.status_code == 200
         explicit_body = r_explicit.json()
-        assert ENGINE_VERSION == "1.5.0"
-        assert explicit_body["engine_version"] == "1.5.0"
+        assert ENGINE_VERSION == "1.6.0"
+        assert explicit_body["engine_version"] == "1.6.0"
         assert explicit_body["primary_profile"] is None
         assert explicit_body["location"]["iana_timezone"] == "Asia/Kolkata"
         assert explicit_body["location"]["name"] == "Hyderabad, India"
@@ -428,6 +439,19 @@ async def test_muhurta_search_and_multi_script_patrika_pdf(
         assert 0 <= sample_win["score"] <= 100
         assert len(sample_win["scorecard"]["layer_3_compatibility"]) == 2
         assert len(sample_win["kundli_snapshot"]["planets"]) == 9
+        assert "bhadra_vasa" in sample_win
+        assert "mahadosha_flags" in sample_win
+        assert "dosha_bhangas" in sample_win
+        assert sample_win["bala_traya"] is not None
+
+        # 2b. primary_partner_role="groom" swaps Guru/Surya Bala owners cleanly & uses separate cache key
+        req_groom = {**req_marriage, "primary_partner_role": "groom"}
+        r_groom = await client.post("/api/v1/muhurta/search", json=req_groom)
+        assert r_groom.status_code == 200
+        assert r_groom.headers["X-Cache-Status"] == "computed"
+        groom_win = r_groom.json()["windows"][0]
+        assert groom_win["bala_traya"]["guru_bala_partner"] == "Bride / Partner 2"
+        assert groom_win["bala_traya"]["surya_bala_partner"] == "Groom / Partner 1"
 
         r_m2 = await client.post("/api/v1/muhurta/search", json=req_marriage)
         assert r_m2.status_code == 200
@@ -457,6 +481,7 @@ async def test_muhurta_search_and_multi_script_patrika_pdf(
                     "secondary_profile_id": str(p2_id),
                     "script": script,
                     "chart_style": chart_style,
+                    "primary_partner_role": "bride",
                 },
             )
             assert pdf_resp.status_code == 200, f"Failed PDF render for {script}/{chart_style}"
@@ -477,3 +502,84 @@ async def test_muhurta_search_and_multi_script_patrika_pdf(
             assert "Devanagari" in basefonts or "Nirmala" in basefonts
             if script == "te":
                 assert "Telugu" in basefonts or "Nirmala" in basefonts
+
+        # 4. Worst-case dense M5 payload (Bala Traya + Special Yogas + Dosha Bhanga) stays 1-page A4 across all 4 scripts
+        from dataclasses import replace as dc_replace
+
+        from src.astro_engine.core.types import GeoLocation
+        from src.astro_engine.muhurta import (
+            BalaTrayaSummary,
+            DoshaBhangaEntry,
+            MuhurtaEventType,
+            NatalCompatibilityInput,
+            find_sumuhurtam,
+        )
+        from src.astro_engine.vedic.constants import Rashi
+        from src.services.patrika_pdf_service import PatrikaNativeInfo, PatrikaPdfGenerator
+
+        m5_res = find_sumuhurtam(
+            event_type=MuhurtaEventType.MARRIAGE,
+            from_date=date(2026, 5, 8),
+            to_date=date(2026, 5, 8),
+            location=GeoLocation(latitude=17.385, longitude=78.4867),
+            iana_timezone="Asia/Kolkata",
+            primary_natal=NatalCompatibilityInput(
+                natal_moon_longitude=18.0, natal_lagna_rashi=Rashi.ARIES, label="Bride"
+            ),
+            secondary_natal=NatalCompatibilityInput(
+                natal_moon_longitude=108.0, natal_lagna_rashi=Rashi.VIRGO, label="Groom"
+            ),
+            engine=eng,
+        )
+        assert m5_res.windows
+        dense_win = dc_replace(
+            m5_res.windows[0],
+            special_yogas=(
+                "Sarvartha Siddhi Yoga",
+                "Tripushkara Yoga (3x Prosperity)",
+                "Siddha Yoga",
+            ),
+            boosters=(
+                "Tripushkara Yoga (3x Prosperity)",
+                "Pushkara Navamsha",
+                "Abhijit Muhurta",
+                "Jupiter Hora",
+            ),
+            bala_traya=BalaTrayaSummary(
+                guru_bala_partner="Bride",
+                guru_bala_house=5,
+                guru_bala_status="good",
+                surya_bala_partner="Groom",
+                surya_bala_house=12,
+                surya_bala_status="weak",
+                chandra_bala_ok=True,
+                notes=("Guru Bala (Bride): H5 (good)", "Surya Bala (Groom): H12 (weak)"),
+            ),
+            dosha_bhangas=(
+                DoshaBhangaEntry(
+                    code="DB_BENEFIC_LAGNA",
+                    rule_name="Benefic in Lagna",
+                    mitigated_issue="Non-fatal Chora Panchaka (remainder 6)",
+                    reason="Jupiter occupying Lagna neutralizes Panchaka blemish.",
+                ),
+            ),
+        )
+        pdf_gen = PatrikaPdfGenerator()
+        for sc in ("en", "te", "hi", "sa"):
+            dense_bytes = pdf_gen.render(
+                window=dense_win,
+                score=72,
+                event_type=MuhurtaEventType.MARRIAGE,
+                script=sc,
+                chart_style="south",
+                location_name="Hyderabad, Telangana, India",
+                iana_timezone="Asia/Kolkata",
+                ayanamsa_label="LAHIRI",
+                engine_version=ENGINE_VERSION,
+                primary_native=PatrikaNativeInfo("Ananya Rao", "Mesha (Aries)", "Bharani (Pada 2)"),
+                secondary_native=PatrikaNativeInfo(
+                    "Karthik Verma", "Karka (Cancer)", "Ashlesha (Pada 1)"
+                ),
+            )
+            dense_reader = PdfReader(io.BytesIO(dense_bytes))
+            assert len(dense_reader.pages) == 1, f"Dense M5 Patrika overflowed 1 page for {sc}"

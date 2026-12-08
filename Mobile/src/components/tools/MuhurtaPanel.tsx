@@ -2,8 +2,10 @@ import { extractApiErrorMessage } from "@taravya/shared/helpers/api-errors";
 import { mapSuggestionToFormFields } from "@taravya/shared/helpers/location-helpers";
 import {
   buildDefaultMuhurtaRequest,
+  formatBhadraVasaLabel,
   formatMuhurtaDuration,
   formatMuhurtaLocalTimeRange,
+  formatTarabalaParyayaBadge,
   getMuhurtaEventMeta,
   MUHURTA_EVENTS_META,
   MUHURTA_VERDICT_STYLES,
@@ -16,6 +18,7 @@ import type {
   MuhurtaSearchResponsePayload,
   MuhurtaVerdict,
   MuhurtaWindowPayload,
+  PrimaryPartnerRole,
 } from "@taravya/shared/types/muhurta";
 import type { ProfileResponse } from "@taravya/shared/types/taravya";
 import type { AyanamsaOption } from "@taravya/shared/types/vedic";
@@ -108,6 +111,7 @@ export function MuhurtaPanel({
   const [fromDate, setFromDate] = useState<string>(defaults.from_date);
   const [toDate, setToDate] = useState<string>(defaults.to_date);
   const [secondaryProfileId, setSecondaryProfileId] = useState<string | null>(null);
+  const [primaryPartnerRole, setPrimaryPartnerRole] = useState<PrimaryPartnerRole>("bride");
   const [partnerModalOpen, setPartnerModalOpen] = useState(false);
 
   const [showLocationPicker, setShowLocationPicker] = useState(false);
@@ -198,6 +202,7 @@ export function MuhurtaPanel({
       min_window_minutes: 10,
       include_caution_windows: includeCautionWindows,
       include_rejected_windows: showRejectedWindows,
+      primary_partner_role: eventType === "marriage" ? primaryPartnerRole : "bride",
     };
 
     setIsSearching(true);
@@ -338,10 +343,33 @@ export function MuhurtaPanel({
         {/* Partner 2 Selector (Marriage / Co-Participant) */}
         {showPartnerSection ? (
           <View style={styles.subBox}>
+            {eventType === "marriage" ? (
+              <View style={styles.toggleWrap}>
+                {(
+                  [
+                    { id: "bride", label: "Active: Bride (Guru)" },
+                    { id: "groom", label: "Active: Groom (Surya)" },
+                  ] as const
+                ).map((opt) => {
+                  const selected = primaryPartnerRole === opt.id;
+                  return (
+                    <Pressable
+                      key={opt.id}
+                      onPress={() => setPrimaryPartnerRole(opt.id)}
+                      style={[styles.togglePill, selected && styles.togglePillActive]}
+                    >
+                      <Text style={[styles.toggleText, selected && styles.toggleTextActive]}>
+                        {opt.label}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            ) : null}
             <View style={styles.rowBetween}>
               <Text style={styles.subLabel}>
                 {eventType === "marriage"
-                  ? "Partner 2 · Bride / Groom (Optional)"
+                  ? `Partner 2 · ${primaryPartnerRole === "bride" ? "Groom" : "Bride"} (Optional)`
                   : "Secondary Co-Participant (Optional)"}
               </Text>
               {partnerCandidates.length > 0 ? (
@@ -720,11 +748,32 @@ export function MuhurtaPanel({
                     {win.panchaka_rahita.label} ({win.panchaka_rahita.remainder})
                   </Text>
 
-                  {boosters.length > 0 ? (
+                  {boosters.length > 0 ||
+                  win.dosha_bhangas?.length ||
+                  (win.bhadra_vasa && win.bhadra_vasa !== "none") ||
+                  win.tarabala_paryaya ? (
                     <View style={styles.badgeWrap}>
                       {boosters.map((chip) => (
                         <ArchivalBadge key={chip} label={chip} tone="gold" />
                       ))}
+                      {formatTarabalaParyayaBadge(win.tarabala_paryaya) ? (
+                        <ArchivalBadge
+                          label={formatTarabalaParyayaBadge(win.tarabala_paryaya) ?? ""}
+                          tone="neutral"
+                        />
+                      ) : null}
+                      {formatBhadraVasaLabel(win.bhadra_vasa) ? (
+                        <ArchivalBadge
+                          label={formatBhadraVasaLabel(win.bhadra_vasa) ?? ""}
+                          tone="gold"
+                        />
+                      ) : null}
+                      {win.dosha_bhangas && win.dosha_bhangas.length > 0 ? (
+                        <ArchivalBadge
+                          label={`Dosha Bhanga (${win.dosha_bhangas.length})`}
+                          tone="sage"
+                        />
+                      ) : null}
                     </View>
                   ) : null}
 

@@ -20,11 +20,22 @@ from src.astro_engine.muhurta.layers import (
     PUSHKARA_BHAGA_DEGREES,
     PUSHKARA_BHAGA_ORB_DEG,
     PUSHKARA_NAVAMSHA_ARCS,
+    RASI_VISHA_GHATIKA_BANDS,
+    SIXTEEN_GHATI_DAYS,
+    TITHI_GANDANTA_MINUTES,
 )
 from src.astro_engine.vedic.almanac import PanchangAlmanac
 from src.astro_engine.vedic.constants import Rashi, sign_index_from_longitude
 
 _BOUNDARY_EPS_DAYS = 1e-6  # ~0.086 seconds
+_TITHI_GANDANTA_DAYS = TITHI_GANDANTA_MINUTES / 1440.0
+_PURNA_TITHIS = frozenset({5, 10, 15, 20, 25, 30})
+_NANDA_TITHIS = frozenset({1, 6, 11, 16, 21, 26})
+_OPENING_DEFECT_YOGA_DAYS = {
+    "Atiganda": 144.0 / 1440.0,
+    "Ganda": 144.0 / 1440.0,
+    "Shula": 120.0 / 1440.0,
+}
 
 
 @dataclass(frozen=True, slots=True)
@@ -67,6 +78,10 @@ class CandidateSlice:
     lagna_rashi: Rashi
     timing_blockers: tuple[str, ...]
     pushkara_bhaga_span: PushkaraBhagaSpan | None
+    in_tithi_gandanta: bool = False
+    lagna_tyajya_band: str | None = None
+    sankranti_min_dist_days: float | None = None
+    solar_midday_jd: float | None = None
 
 
 def find_lagna_sign_spans(
@@ -185,7 +200,7 @@ def _collect_lagna_sub_cuts(
     engine: EphemerisEngine,
     require_shuddha_saptama: bool,
     include_rejected_windows: bool,
-) -> tuple[list[float], list[PushkaraBhagaSpan]]:
+) -> tuple[list[float], list[PushkaraBhagaSpan], list[tuple[float, float, str]]]:
     def asc_deg(jd: float) -> float:
         return calculate_houses(
             jd,
@@ -197,6 +212,7 @@ def _collect_lagna_sub_cuts(
 
     cuts: list[float] = []
     bhaga_spans: list[PushkaraBhagaSpan] = []
+    visha_intervals: list[tuple[float, float, str]] = []
 
     for span in lagna_spans:
         cuts.extend((span.start_jd, span.end_jd))
@@ -246,6 +262,32 @@ def _collect_lagna_sub_cuts(
             p1 += 30.0
         if p0 < -5.0 or p0 > p1:
             continue
+
+        # Slice canonical Rasi Visha Ghatika (3-degree Lagna Tyajya bands across 12 signs).
+        v_start_deg, v_end_deg = RASI_VISHA_GHATIKA_BANDS[span.rashi]
+        vs_jd = _solve_lagna_degree_in_span(
+            span, v_start_deg, asc_deg, p0=p0, p1=p1, lo=lo, hi=hi, sign_base_deg=sign_base_deg
+        )
+        ve_jd = _solve_lagna_degree_in_span(
+            span, v_end_deg, asc_deg, p0=p0, p1=p1, lo=lo, hi=hi, sign_base_deg=sign_base_deg
+        )
+        if vs_jd is not None:
+            cuts.append(vs_jd)
+        if ve_jd is not None:
+            cuts.append(ve_jd)
+        if vs_jd is None and ve_jd is not None and p0 <= v_end_deg:
+            vs_jd = span.start_jd
+        elif ve_jd is None and vs_jd is not None and p1 >= v_start_deg:
+            ve_jd = span.end_jd
+        elif vs_jd is None and ve_jd is None and p0 >= v_start_deg and p1 <= v_end_deg:
+            vs_jd = span.start_jd
+            ve_jd = span.end_jd
+        if vs_jd is not None and ve_jd is not None and ve_jd > vs_jd + _BOUNDARY_EPS_DAYS:
+            s_d = int(v_start_deg)
+            s_m = round((v_start_deg - s_d) * 60.0)
+            e_d = int(v_end_deg)
+            e_m = round((v_end_deg - e_d) * 60.0)
+            visha_intervals.append((vs_jd, ve_jd, f"{s_d}°{s_m:02d}'-{e_d}°{e_m:02d}'"))
 
         # Slice exact Gandanta boundaries (3°20' entry/exit) so clean Lagna portions survive.
         # Fire rashis = 1, 5, 9; Water rashis = 4, 8, 12.
@@ -315,7 +357,7 @@ def _collect_lagna_sub_cuts(
                 )
             )
 
-    return cuts, bhaga_spans
+    return cuts, bhaga_spans, visha_intervals
 
 
 def _dedup_sorted_cuts(raw_cuts: list[float], *, min_jd: float, max_jd: float) -> list[float]:
@@ -435,6 +477,35 @@ def _moon_rashi_ingress_cuts(
     return [hit[0]]
 
 
+def _surya_sankramana_instants(
+    *,
+    start_jd: float,
+    end_jd: float,
+    ayanamsa: Ayanamsa,
+    node_type: NodeType,
+    engine: EphemerisEngine,
+) -> tuple[float, ...]:
+    """Return exact solar Rashi ingress instants within ``+-16 Ghatis`` of ``[start_jd, end_jd]``."""
+    pad = SIXTEEN_GHATI_DAYS + 0.05
+    lo = start_jd - pad
+    hi = end_jd + pad
+
+    def sun_lon(jd: float) -> float:
+        return engine.calculate_planet_position(
+            jd, PlanetBody.SUN, ayanamsa=ayanamsa, node_type=node_type
+        ).longitude
+
+    s0 = sign_index_from_longitude(sun_lon(lo))
+    s1 = sign_index_from_longitude(sun_lon(hi))
+    if s0 == s1:
+        return ()
+    target_deg = float(((s0 + 1) % 12) * 30)
+    hit = find_signed_angle_crossing(sun_lon, lo, hi, target_deg, tol_days=1e-6)
+    if hit is None:
+        return ()
+    return (hit[0],)
+
+
 def slice_day_candidate_windows(
     *,
     sunrise_jd: float,
@@ -458,7 +529,7 @@ def slice_day_candidate_windows(
         ayanamsa=ayanamsa,
         engine=engine,
     )
-    lagna_cuts, bhaga_spans = _collect_lagna_sub_cuts(
+    lagna_cuts, bhaga_spans, visha_intervals = _collect_lagna_sub_cuts(
         lagna_spans=lagna_spans,
         location=location,
         ayanamsa=ayanamsa,
@@ -470,20 +541,50 @@ def slice_day_candidate_windows(
     blocked = _build_blocked_intervals(almanac)
 
     cuts: list[float] = [sunrise_jd, sunset_jd, next_sunrise_jd, *lagna_cuts]
+    tithi_gandanta_intervals: list[tuple[float, float]] = []
 
-    # Add intra-day Panchang limb transitions cleanly.
+    # Add intra-day Panchang limb transitions, opening-Ghati Yoga arcs, & Tithi Gandanta cuts.
     for span in (
         almanac.tithi_window,
         almanac.next_tithi_window,
+    ):
+        if span is not None:
+            cuts.extend((span.start_jd_ut, span.end_jd_ut))
+            if span.index_number in _PURNA_TITHIS:
+                tg_start = span.end_jd_ut - _TITHI_GANDANTA_DAYS
+                cuts.append(tg_start)
+                tithi_gandanta_intervals.append((tg_start, span.end_jd_ut))
+            if span.index_number in _NANDA_TITHIS:
+                tg_end = span.start_jd_ut + _TITHI_GANDANTA_DAYS
+                cuts.append(tg_end)
+                tithi_gandanta_intervals.append((span.start_jd_ut, tg_end))
+
+    for span in (
         almanac.nakshatra_window,
         almanac.next_nakshatra_window,
-        almanac.yoga_window,
-        almanac.next_yoga_window,
         almanac.karana_window,
         almanac.next_karana_window,
     ):
         if span is not None:
             cuts.extend((span.start_jd_ut, span.end_jd_ut))
+
+    for y_span in (almanac.yoga_window, almanac.next_yoga_window):
+        if y_span is not None:
+            cuts.extend((y_span.start_jd_ut, y_span.end_jd_ut))
+            cutoff_days = _OPENING_DEFECT_YOGA_DAYS.get(y_span.name)
+            if cutoff_days is not None:
+                arc_cut = min(y_span.end_jd_ut, y_span.start_jd_ut + cutoff_days)
+                cuts.append(arc_cut)
+
+    sankranti_instants = _surya_sankramana_instants(
+        start_jd=sunrise_jd,
+        end_jd=next_sunrise_jd,
+        ayanamsa=ayanamsa,
+        node_type=node_type,
+        engine=engine,
+    )
+    for sk_jd in sankranti_instants:
+        cuts.extend((sk_jd - SIXTEEN_GHATI_DAYS, sk_jd + SIXTEEN_GHATI_DAYS))
 
     if almanac.next_karana_window is not None:
         cuts.extend(
@@ -515,6 +616,7 @@ def slice_day_candidate_windows(
 
     sorted_cuts = _dedup_sorted_cuts(cuts, min_jd=sunrise_jd, max_jd=next_sunrise_jd)
     min_days = min_window_minutes / 1440.0
+    solar_midday_jd = 0.5 * (sunrise_jd + sunset_jd)
 
     candidates: list[CandidateSlice] = []
     for idx in range(len(sorted_cuts) - 1):
@@ -533,6 +635,25 @@ def slice_day_candidate_windows(
         )
         if slice_blockers and not include_rejected_windows:
             continue
+
+        in_tithi_gandanta = any(
+            min(b, tg_end) - max(a, tg_start) > _BOUNDARY_EPS_DAYS
+            for tg_start, tg_end in tithi_gandanta_intervals
+        )
+        if in_tithi_gandanta and not include_rejected_windows:
+            continue
+
+        visha_band: str | None = None
+        for vs, ve, band_label in visha_intervals:
+            if min(b, ve) - max(a, vs) > _BOUNDARY_EPS_DAYS:
+                visha_band = band_label
+                break
+        if visha_band is not None and not include_rejected_windows:
+            continue
+
+        sankranti_min_dist = (
+            min(abs(mid - sk) for sk in sankranti_instants) if sankranti_instants else None
+        )
 
         lagna_rashi = lagna_spans[0].rashi
         for l_span in lagna_spans:
@@ -554,6 +675,10 @@ def slice_day_candidate_windows(
                 lagna_rashi=lagna_rashi,
                 timing_blockers=slice_blockers,
                 pushkara_bhaga_span=matching_bhaga,
+                in_tithi_gandanta=in_tithi_gandanta,
+                lagna_tyajya_band=visha_band,
+                sankranti_min_dist_days=sankranti_min_dist,
+                solar_midday_jd=solar_midday_jd,
             )
         )
 

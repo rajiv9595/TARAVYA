@@ -115,7 +115,7 @@ async def test_fact_pack_builder_enforces_idor_and_builds_all_sections(
         kp_horary_number=108,
     )
 
-    assert pack["engine_version"] == "1.5.0"
+    assert pack["engine_version"] == "1.6.0"
     assert pack["parashari"]["lagna_rashi"] == "Taurus"
     assert pack["parashari"]["moon_rashi"] == "Sagittarius"
     assert len(pack["parashari"]["houses"]) == 12
@@ -197,7 +197,7 @@ def test_convergence_score_math_across_agreement_tiers() -> None:
 def test_symbolic_verifier_blocks_unsafe_gemstones_and_allows_explicit_warnings() -> None:
     """Symbolic verifier catches affirmative unsafe stones, allows warnings, & catches chart errors."""
     fact_pack: dict[str, Any] = {
-        "engine_version": "1.5.0",
+        "engine_version": "1.6.0",
         "parashari": {
             "lagna_rashi": "Taurus",
             "moon_rashi": "Sagittarius",
@@ -281,7 +281,7 @@ def test_symbolic_verifier_blocks_unsafe_gemstones_and_allows_explicit_warnings(
 def test_symbolic_verifier_check_6_active_antardasha_and_repair() -> None:
     """Verifier Check #6 deterministically catches wrong Antardasha claims & repairs cleanly."""
     fact_pack: dict[str, Any] = {
-        "engine_version": "1.5.0",
+        "engine_version": "1.6.0",
         "parashari": {
             "lagna_rashi": "Taurus",
             "moon_rashi": "Sagittarius",

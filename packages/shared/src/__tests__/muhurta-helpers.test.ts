@@ -11,9 +11,13 @@ import {
   buildMuhurtaPatrikaPdfPath,
   buildMuhurtaVargaAdapter,
   buildPatrikaPdfRequestFromWindow,
+  formatBhadraVasaLabel,
   formatMuhurtaDuration,
   formatMuhurtaLocalTimeRange,
+  formatTarabalaParyayaBadge,
   getMuhurtaEventMeta,
+  summarizeBalaTraya,
+  summarizeDoshaBhangas,
   type MuhurtaKundliSnapshotPayload,
 } from "../index.ts";
 
@@ -113,5 +117,50 @@ describe("muhurta-helpers contracts & adapters", () => {
     assert.equal(adapted.varga.planets.jupiter.whole_sign_house, 1);
     assert.equal(adapted.varga.planets.sun.rashi, 2);
     assert.equal(adapted.basePlanets.jupiter.nakshatra.name, "Punarvasu");
+  });
+
+  it("formats M5 Tarabala Paryaya, Bhadra Vasa, Bala Traya & Dosha Bhanga helpers cleanly", () => {
+    const reqGroom = buildDefaultMuhurtaRequest({
+      event_type: "marriage",
+      primary_partner_role: "groom",
+      from_date: "2026-05-14",
+    });
+    assert.equal(reqGroom.primary_partner_role, "groom");
+
+    const pdfGroom = buildPatrikaPdfRequestFromWindow({
+      slot: {
+        start_utc: "2026-05-14T04:15:00Z",
+        end_utc: "2026-05-14T05:30:00Z",
+      },
+      searchRequest: reqGroom,
+    });
+    assert.equal(pdfGroom.primary_partner_role, "groom");
+
+    assert.equal(formatTarabalaParyayaBadge(2), "2nd Paryaya");
+    assert.equal(formatBhadraVasaLabel("mrityuloka"), "Mrityuloka Bhadra (Earth - Fatal)");
+    assert.deepEqual(
+      summarizeBalaTraya({
+        guru_bala_partner: "Bride",
+        guru_bala_house: 5,
+        guru_bala_status: "good",
+        surya_bala_partner: "Groom",
+        surya_bala_house: 10,
+        surya_bala_status: "good",
+        chandra_bala_ok: true,
+        notes: ["Guru Bala (Bride): H5 (good)", "Surya Bala (Groom): H10 (good)"],
+      }),
+      ["Guru Bala (Bride): H5 (good)", "Surya Bala (Groom): H10 (good)"],
+    );
+    assert.deepEqual(
+      summarizeDoshaBhangas([
+        {
+          code: "DB_BENEFIC_LAGNA",
+          rule_name: "Benefic in Lagna",
+          mitigated_issue: "Non-fatal Panchaka",
+          reason: "Jupiter occupies rising Lagna.",
+        },
+      ]),
+      ["Benefic in Lagna: Non-fatal Panchaka"],
+    );
   });
 });
