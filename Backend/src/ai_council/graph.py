@@ -51,12 +51,14 @@ def build_council_graph(
     session: AsyncSession,
     llm_provider: LLMProvider,
     rag_service: HybridRAGService,
+    router_llm_provider: LLMProvider | None = None,
 ) -> Any:
     """Compile the 5-stage TARAVYA LangGraph StateGraph with bounded verifier retry."""
     nodes = make_council_nodes(
         session=session,
         llm_provider=llm_provider,
         rag_service=rag_service,
+        router_llm_provider=router_llm_provider,
     )
     graph = StateGraph(CouncilState)
     graph.add_node("node_emotion_intent_router", nodes["node_emotion_intent_router"])
@@ -91,9 +93,11 @@ class NeuroSymbolicCouncilService:
         session: AsyncSession,
         llm_provider: LLMProvider,
         rag_service: HybridRAGService,
+        router_llm_provider: LLMProvider | None = None,
     ) -> None:
         self._session = session
         self._llm_provider = llm_provider
+        self._router_llm_provider = router_llm_provider or llm_provider
         self._rag_service = rag_service
 
     async def consult(
@@ -111,6 +115,7 @@ class NeuroSymbolicCouncilService:
             session=self._session,
             llm_provider=self._llm_provider,
             rag_service=self._rag_service,
+            router_llm_provider=self._router_llm_provider,
         )
         initial_state: CouncilState = {
             "profile_id": str(profile_id),

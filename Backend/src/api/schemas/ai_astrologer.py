@@ -100,6 +100,7 @@ class VerificationReportSchema(BaseModel):
     violations: list[str]
     repaired: bool
     safety_bypass: bool = False
+    is_greeting: bool = False
 
 
 class AiMessageResponse(BaseModel):

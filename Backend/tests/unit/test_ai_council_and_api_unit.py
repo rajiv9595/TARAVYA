@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import uuid
 from collections.abc import AsyncIterator
@@ -26,7 +27,9 @@ from src.integrations.gemini_client import (
     DeterministicStubEmbeddingProvider,
     DeterministicStubLLMProvider,
     GeminiLLMProvider,
+    build_council_llm_provider,
     build_llm_provider,
+    build_router_llm_provider,
 )
 from src.main import create_app
 from src.models.ai_chat import AiChatMessage, AiChatSession
@@ -393,6 +396,9 @@ async def test_council_distress_bypass_deep_rethink_and_verifier_retry(
             system_prompt: str,
             user_prompt: str,
             temperature: float = 0.25,
+            max_output_tokens: int | None = None,
+            thinking_level: Any = None,
+            min_output_chars: int | None = None,
         ) -> str:
             self.text_calls += 1
             if self.text_calls == 1:
@@ -404,6 +410,9 @@ async def test_council_distress_bypass_deep_rethink_and_verifier_retry(
                 system_prompt=system_prompt,
                 user_prompt=user_prompt,
                 temperature=temperature,
+                max_output_tokens=max_output_tokens,
+                thinking_level=thinking_level,
+                min_output_chars=min_output_chars,
             )
 
     retrying_llm = _UnsafeDraftOnceLLM()
@@ -651,12 +660,16 @@ async def test_council_greeting_short_circuit_vs_real_question(
             system_prompt: str,
             user_prompt: str,
             temperature: float = 0.15,
+            max_output_tokens: int | None = None,
+            thinking_level: Any = None,
         ) -> dict[str, Any]:
             llm_calls.append(system_prompt.split(":", 1)[0])
             return await super().generate_json(
                 system_prompt=system_prompt,
                 user_prompt=user_prompt,
                 temperature=temperature,
+                max_output_tokens=max_output_tokens,
+                thinking_level=thinking_level,
             )
 
         async def generate_text(
@@ -665,12 +678,18 @@ async def test_council_greeting_short_circuit_vs_real_question(
             system_prompt: str,
             user_prompt: str,
             temperature: float = 0.25,
+            max_output_tokens: int | None = None,
+            thinking_level: Any = None,
+            min_output_chars: int | None = None,
         ) -> str:
             llm_calls.append("CONVERGENCE_JUDGE")
             return await super().generate_text(
                 system_prompt=system_prompt,
                 user_prompt=user_prompt,
                 temperature=temperature,
+                max_output_tokens=max_output_tokens,
+                thinking_level=thinking_level,
+                min_output_chars=min_output_chars,
             )
 
     async def _empty_dense(_self: Any, **_kwargs: Any) -> list[DenseRuleCandidate]:
@@ -1132,3 +1151,500 @@ async def test_council_analog_precedents_sequential_zero_pii_and_api_roundtrip(
         assert reloaded_phase4["cited_case_studies"][0]["case_study_id"] == str(analog_case.id)
         legacy_item = next(i for i in items if i["content"] == "Legacy Pre-Phase-4 message.")
         assert legacy_item["cited_case_studies"] == []
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_gemini_client_thinking_multipart_truncation_retry_and_tiered_models(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Verify multi-part thought filtering, thinkingConfig, MAX_TOKENS/short-reply retry, & tiered builders."""
+    secret = "gemini-tiered-secret-123"
+    settings = _settings(gemini_api_key=secret)
+    router_provider = build_router_llm_provider(settings)
+    council_provider = build_council_llm_provider(settings)
+    assert router_provider.model_name == "gemini-3.5-flash-lite"
+    assert council_provider.model_name == "gemini-3.8-flash"
+
+    # 1. Multi-part response skips thought=True parts and joins all remaining text parts
+    recorded_payloads: list[dict[str, Any]] = []
+
+    def _multipart_and_retry_handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content.decode())
+        recorded_payloads.append(body)
+        call_idx = len(recorded_payloads)
+        if call_idx == 1:
+            # First prose call simulates short single-word truncation ("Namaste") with HIGH thinking
+            return httpx.Response(
+                status_code=200,
+                json={
+                    "candidates": [
+                        {
+                            "finishReason": "STOP",
+                            "content": {
+                                "parts": [
+                                    {"text": "Internal deliberation...", "thought": True},
+                                    {"text": "Namaste"},
+                                ]
+                            },
+                        }
+                    ],
+                    "usageMetadata": {"thoughtsTokenCount": 420, "candidatesTokenCount": 3},
+                },
+            )
+        if call_idx == 2:
+            # Retry with thinkingLevel=LOW and maxOutputTokens=8192 returns multi-part consultation
+            return httpx.Response(
+                status_code=200,
+                json={
+                    "candidates": [
+                        {
+                            "finishReason": "STOP",
+                            "content": {
+                                "parts": [
+                                    {"text": "Internal thought draft", "thought": True},
+                                    {
+                                        "text": (
+                                            "### Direct Verdict\n"
+                                            "Your career prospects across the next three months look strongly constructive."
+                                        )
+                                    },
+                                    {
+                                        "text": (
+                                            "\n\n### Multi-System Proof\n"
+                                            "Taurus Lagna 10th lord Saturn in Pisces aligns cleanly with active Vimshottari and KP sub-lords."
+                                        )
+                                    },
+                                ]
+                            },
+                        }
+                    ],
+                    "usageMetadata": {"thoughtsTokenCount": 32, "candidatesTokenCount": 95},
+                },
+            )
+        if call_idx == 3:
+            # JSON call hits MAX_TOKENS on first try
+            return httpx.Response(
+                status_code=200,
+                json={
+                    "candidates": [
+                        {
+                            "finishReason": "MAX_TOKENS",
+                            "content": {"parts": [{"text": '{"system": "parashari"'}]},
+                        }
+                    ],
+                    "usageMetadata": {"thoughtsTokenCount": 512, "candidatesTokenCount": 8},
+                },
+            )
+        # Call 4: MAX_TOKENS retry succeeds with clean full JSON
+        return httpx.Response(
+            status_code=200,
+            json={
+                "candidates": [
+                    {
+                        "finishReason": "STOP",
+                        "content": {
+                            "parts": [
+                                {"text": "skip thought", "thought": True},
+                                {"text": '{"system": "parashari", "stance": "favorable"}'},
+                            ]
+                        },
+                    }
+                ],
+                "usageMetadata": {"thoughtsTokenCount": 18, "candidatesTokenCount": 14},
+            },
+        )
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(_multipart_and_retry_handler)) as c:
+        llm = GeminiLLMProvider(
+            api_key=secret,
+            model_name="gemini-3.8-flash",
+            fallback_models=["gemini-3.5-flash-lite"],
+            http_client=c,
+        )
+        with caplog.at_level(logging.INFO, logger="taravya.ai.gemini"):
+            prose = await llm.generate_text(
+                system_prompt="CONVERGENCE_JUDGE",
+                user_prompt="Will I get a job offer?",
+                max_output_tokens=8192,
+                thinking_level="HIGH",
+                min_output_chars=150,
+            )
+            parsed_json = await llm.generate_json(
+                system_prompt="SPECIALIST_PARASHARI",
+                user_prompt="Career analysis",
+                max_output_tokens=4096,
+                thinking_level="MEDIUM",
+            )
+
+    assert len(recorded_payloads) == 4
+    first_cfg = recorded_payloads[0]["generationConfig"]
+    assert first_cfg["maxOutputTokens"] == 8192
+    assert first_cfg["thinkingConfig"] == {"thinkingLevel": "HIGH"}
+    assert "thinkingBudget" not in first_cfg
+    assert "frequencyPenalty" not in first_cfg
+    assert "presencePenalty" not in first_cfg
+
+    second_cfg = recorded_payloads[1]["generationConfig"]
+    assert second_cfg["maxOutputTokens"] == 8192
+    assert second_cfg["thinkingConfig"] == {"thinkingLevel": "LOW"}
+
+    assert "Internal deliberation" not in prose
+    assert "Internal thought draft" not in prose
+    assert "### Direct Verdict" in prose
+    assert "### Multi-System Proof" in prose
+    assert len(prose) >= 150
+
+    assert parsed_json == {"system": "parashari", "stance": "favorable"}
+    third_cfg = recorded_payloads[2]["generationConfig"]
+    fourth_cfg = recorded_payloads[3]["generationConfig"]
+    assert third_cfg["thinkingConfig"] == {"thinkingLevel": "MEDIUM"}
+    assert fourth_cfg["thinkingConfig"] == {"thinkingLevel": "LOW"}
+    assert fourth_cfg["maxOutputTokens"] == 8192
+
+    log_blob = "\n".join(r.getMessage() for r in caplog.records)
+    assert "thoughts_tokens=" in log_blob
+    assert "MAX_TOKENS" in log_blob
+    assert secret not in log_blob
+
+    # 2. HTTP 400 rejecting thinkingConfig on fallback/lite model degrades cleanly without thinkingConfig
+    lite_payloads: list[dict[str, Any]] = []
+
+    def _lite_no_thinking_handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content.decode())
+        lite_payloads.append(body)
+        if "thinkingConfig" in body.get("generationConfig", {}):
+            return httpx.Response(
+                status_code=400,
+                json={
+                    "error": {
+                        "code": 400,
+                        "message": "Invalid JSON payload: Unknown name 'thinkingConfig'",
+                        "status": "INVALID_ARGUMENT",
+                    }
+                },
+            )
+        return httpx.Response(
+            status_code=200,
+            json={
+                "candidates": [
+                    {
+                        "finishReason": "STOP",
+                        "content": {
+                            "parts": [
+                                {"text": '{"emotion_state":"calm_curious","domain":"career"}'}
+                            ]
+                        },
+                    }
+                ]
+            },
+        )
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(_lite_no_thinking_handler)) as c:
+        lite_llm = GeminiLLMProvider(
+            api_key=secret, model_name="gemini-3.5-flash-lite", http_client=c
+        )
+        routed = await lite_llm.generate_json(
+            system_prompt="NODE0_ROUTER",
+            user_prompt="How is my job outlook?",
+            max_output_tokens=1024,
+            thinking_level="LOW",
+        )
+    assert routed == {"emotion_state": "calm_curious", "domain": "career"}
+    assert len(lite_payloads) == 2
+    assert "thinkingConfig" in lite_payloads[0]["generationConfig"]
+    assert "thinkingConfig" not in lite_payloads[1]["generationConfig"]
+    assert lite_payloads[1]["generationConfig"]["maxOutputTokens"] == 1024
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_council_tiered_routing_rich_fact_pack_and_greeting_api_flag(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verify Node 0 vs Council tiered invocation, rich rule condition_json, & is_greeting API persistence."""
+    owner_id = uuid.UUID("88888888-8888-8888-8888-888888888888")
+    user_a = User(id=owner_id, email="tiered@taravya.test", password_hash="x", is_active=True)
+    owned_profile = BirthProfile(
+        id=uuid.UUID("99999999-9999-9999-9999-999999999999"),
+        user_id=owner_id,
+        name="Kavya Native",
+        birth_date=date(1998, 4, 21),
+        birth_time=time(6, 15, 0),
+        latitude=17.385,
+        longitude=78.4867,
+        iana_timezone="Asia/Kolkata",
+        place_name="Hyderabad",
+        dst_ambiguity_policy="raise",
+    )
+
+    sessions_store: dict[uuid.UUID, AiChatSession] = {}
+    messages_store: dict[uuid.UUID, list[AiChatMessage]] = {}
+    now = datetime(2026, 12, 8, 9, 0, tzinfo=UTC)
+
+    async def _get_profile(
+        _self: Any, profile_id: uuid.UUID, *, owner_user_id: uuid.UUID | None = None
+    ) -> BirthProfile | None:
+        if profile_id == owned_profile.id and (owner_user_id is None or owner_user_id == owner_id):
+            return owned_profile
+        return None
+
+    async def _create_sess(
+        _self: Any, *, user_id: uuid.UUID, profile_id: uuid.UUID, title: str
+    ) -> AiChatSession:
+        s = AiChatSession(
+            id=uuid.uuid4(),
+            user_id=user_id,
+            profile_id=profile_id,
+            title=title,
+            created_at=now,
+            updated_at=now,
+        )
+        sessions_store[s.id] = s
+        messages_store[s.id] = []
+        return s
+
+    async def _get_sess(
+        _self: Any, session_id: uuid.UUID, *, owner_user_id: uuid.UUID | None = None
+    ) -> AiChatSession | None:
+        s = sessions_store.get(session_id)
+        if s is None or (owner_user_id is not None and s.user_id != owner_user_id):
+            return None
+        return s
+
+    async def _list_msgs(
+        _self: Any, *, chat_session_id: uuid.UUID, limit: int = 120
+    ) -> list[AiChatMessage]:
+        return list(messages_store.get(chat_session_id, []))[:limit]
+
+    async def _append_msg(_self: Any, **kwargs: Any) -> AiChatMessage:
+        m = AiChatMessage(
+            id=uuid.uuid4(),
+            session_id=kwargs["chat_session_id"],
+            role=kwargs["role"],
+            content=kwargs["content"],
+            emotion_state=kwargs.get("emotion_state"),
+            domain=kwargs.get("domain"),
+            convergence_score=kwargs.get("convergence_score"),
+            active_systems_json=kwargs.get("active_systems_json") or [],
+            cited_rules_json=kwargs.get("cited_rules_json") or [],
+            verification_report_json=kwargs.get("verification_report_json") or {},
+            safety_bypass=bool(kwargs.get("safety_bypass", False)),
+            created_at=now,
+        )
+        messages_store.setdefault(kwargs["chat_session_id"], []).append(m)
+        return m
+
+    monkeypatch.setattr(BirthProfileRepository, "get_by_id", _get_profile)
+    monkeypatch.setattr(AiChatRepository, "create_session", _create_sess)
+    monkeypatch.setattr(AiChatRepository, "get_session_by_id", _get_sess)
+    monkeypatch.setattr(AiChatRepository, "list_messages", _list_msgs)
+    monkeypatch.setattr(AiChatRepository, "append_message", _append_msg)
+
+    long_effect = "Dasha-lord of the 10th house gives career breakthrough. " + ("X" * 580)
+    rule_id = uuid.uuid4()
+    test_rule = AstrologicalRule(
+        id=rule_id,
+        rule_code="parashari_10th_career_test",
+        system="vedic",
+        domain="career",
+        title="10th Lord Dasha Career Elevation",
+        condition_json={"house": 10, "trigger": "dasha_lord"},
+        effect_text=long_effect,
+        source_book="BPHS",
+        source_reference="Ch. 24",
+        confidence=0.92,
+        status="approved",
+        created_at=now,
+    )
+
+    async def _dense_rules(_self: Any, **_kwargs: Any) -> list[DenseRuleCandidate]:
+        return [DenseRuleCandidate(rule_id=rule_id, cosine_distance=0.12, cosine_similarity=0.88)]
+
+    async def _sparse_rules(_self: Any, **_kwargs: Any) -> list[SparseRuleCandidate]:
+        return []
+
+    async def _many_rules(_self: Any, ids: list[uuid.UUID]) -> dict[uuid.UUID, AstrologicalRule]:
+        return {rule_id: test_rule} if rule_id in ids else {}
+
+    async def _empty_case_search(_self: Any, **_kwargs: Any) -> list[SimilarCaseStudyCandidate]:
+        return []
+
+    monkeypatch.setattr(AstrologicalRuleRepository, "fetch_dense_candidates", _dense_rules)
+    monkeypatch.setattr(AstrologicalRuleRepository, "fetch_sparse_candidates", _sparse_rules)
+    monkeypatch.setattr(AstrologicalRuleRepository, "get_many_by_ids", _many_rules)
+    monkeypatch.setattr(CaseStudyRepository, "search_similar_approved", _empty_case_search)
+
+    router_calls: list[dict[str, Any]] = []
+    council_calls: list[dict[str, Any]] = []
+
+    class _SpyRouterStub(DeterministicStubLLMProvider):
+        def __init__(self) -> None:
+            super().__init__(model_name="router-stub-lite")
+
+        async def generate_json(
+            self,
+            *,
+            system_prompt: str,
+            user_prompt: str,
+            temperature: float = 0.15,
+            max_output_tokens: int | None = None,
+            thinking_level: Any = None,
+        ) -> dict[str, Any]:
+            router_calls.append(
+                {
+                    "system": system_prompt,
+                    "max_output_tokens": max_output_tokens,
+                    "thinking_level": thinking_level,
+                }
+            )
+            return await super().generate_json(
+                system_prompt=system_prompt,
+                user_prompt=user_prompt,
+                temperature=temperature,
+                max_output_tokens=max_output_tokens,
+                thinking_level=thinking_level,
+            )
+
+    class _SpyCouncilStub(DeterministicStubLLMProvider):
+        def __init__(self) -> None:
+            super().__init__(model_name="council-stub-flash")
+
+        async def generate_json(
+            self,
+            *,
+            system_prompt: str,
+            user_prompt: str,
+            temperature: float = 0.15,
+            max_output_tokens: int | None = None,
+            thinking_level: Any = None,
+        ) -> dict[str, Any]:
+            council_calls.append(
+                {
+                    "kind": "json",
+                    "system": system_prompt,
+                    "user": user_prompt,
+                    "max_output_tokens": max_output_tokens,
+                    "thinking_level": thinking_level,
+                }
+            )
+            return await super().generate_json(
+                system_prompt=system_prompt,
+                user_prompt=user_prompt,
+                temperature=temperature,
+                max_output_tokens=max_output_tokens,
+                thinking_level=thinking_level,
+            )
+
+        async def generate_text(
+            self,
+            *,
+            system_prompt: str,
+            user_prompt: str,
+            temperature: float = 0.25,
+            max_output_tokens: int | None = None,
+            thinking_level: Any = None,
+            min_output_chars: int | None = None,
+        ) -> str:
+            council_calls.append(
+                {
+                    "kind": "text",
+                    "system": system_prompt,
+                    "user": user_prompt,
+                    "max_output_tokens": max_output_tokens,
+                    "thinking_level": thinking_level,
+                    "min_output_chars": min_output_chars,
+                }
+            )
+            return await super().generate_text(
+                system_prompt=system_prompt,
+                user_prompt=user_prompt,
+                temperature=temperature,
+                max_output_tokens=max_output_tokens,
+                thinking_level=thinking_level,
+                min_output_chars=min_output_chars,
+            )
+
+    settings = _settings()
+    app = create_app(settings)
+    fake_db = _DummySession()
+    rag_svc = HybridRAGService(embedding_provider=DeterministicStubEmbeddingProvider())
+    fact_builder = AiFactPackBuilder(
+        session=fake_db,  # type: ignore[arg-type]
+        redis=None,
+        ephemeris=EphemerisEngine(EPHE_DIR),
+        settings=settings,
+    )
+    council_svc = NeuroSymbolicCouncilService(
+        session=fake_db,  # type: ignore[arg-type]
+        llm_provider=_SpyCouncilStub(),
+        router_llm_provider=_SpyRouterStub(),
+        rag_service=rag_svc,
+    )
+
+    async def _db_override() -> AsyncIterator[Any]:
+        yield fake_db
+
+    app.dependency_overrides[get_db_session] = _db_override
+    app.dependency_overrides[get_current_user] = lambda: user_a
+    app.dependency_overrides[get_ai_fact_pack_builder] = lambda: fact_builder
+    app.dependency_overrides[get_neuro_symbolic_council_service] = lambda: council_svc
+
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        sess_res = await client.post(
+            "/api/v1/ai/sessions", json={"profile_id": str(owned_profile.id)}
+        )
+        assert sess_res.status_code == 201
+        sess_id = sess_res.json()["id"]
+
+        # 1. Pure greeting returns verification_report.is_greeting == True and bypasses specialists
+        greet_res = await client.post(
+            f"/api/v1/ai/sessions/{sess_id}/consult", json={"message": "how are you"}
+        )
+        assert greet_res.status_code == 200
+        greet_body = greet_res.json()
+        assert greet_body["verification_report"]["is_greeting"] is True
+        assert greet_body["specialist_summaries"] == []
+        assert greet_body["cited_rules"] == []
+
+        # 2. Substantive career question exercises tiered router (LOW/1024), specialists (MEDIUM/4096), judge (HIGH/8192)
+        job_res = await client.post(
+            f"/api/v1/ai/sessions/{sess_id}/consult",
+            json={
+                "message": "Will I get a job offer in campus placements in the upcoming 3 months?"
+            },
+        )
+        assert job_res.status_code == 200
+        job_body = job_res.json()
+        assert job_body["verification_report"]["is_greeting"] is False
+        assert len(job_body["specialist_summaries"]) >= 3
+
+        assert len(router_calls) == 1
+        assert router_calls[0]["thinking_level"] == "LOW"
+        assert router_calls[0]["max_output_tokens"] == 1024
+
+        spec_calls = [c for c in council_calls if c["kind"] == "json"]
+        judge_calls = [c for c in council_calls if c["kind"] == "text"]
+        assert len(spec_calls) >= 3
+        assert all(
+            c["thinking_level"] == "MEDIUM" and c["max_output_tokens"] == 4096 for c in spec_calls
+        )
+        assert len(judge_calls) == 1
+        assert judge_calls[0]["thinking_level"] == "HIGH"
+        assert judge_calls[0]["max_output_tokens"] == 8192
+        assert judge_calls[0]["min_output_chars"] == 150
+        assert "Direct Verdict First" in judge_calls[0]["system"]
+
+        # Verify untruncated rule effect_text, condition_json, Parashari houses, and KP A-D tiers reached prompts
+        assert long_effect in judge_calls[0]["user"]
+        assert '"trigger": "dasha_lord"' in judge_calls[0]["user"]
+        assert '"house_significator_tiers"' in judge_calls[0]["user"]
+        assert '"houses"' in judge_calls[0]["user"]
+
+        # 3. Reloading message transcript preserves is_greeting boolean cleanly
+        hist_res = await client.get(f"/api/v1/ai/sessions/{sess_id}/messages")
+        assert hist_res.status_code == 200
+        asst_items = [m for m in hist_res.json()["items"] if m["role"] == "assistant"]
+        assert asst_items[0]["verification_report"]["is_greeting"] is True
+        assert asst_items[1]["verification_report"]["is_greeting"] is False

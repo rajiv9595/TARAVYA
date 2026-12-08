@@ -201,12 +201,21 @@ async def test_gemini_embedding_provider_uses_header_and_normalizes() -> None:
 
 @pytest.mark.unit
 def test_gemini_model_id_normalization_and_url_builder() -> None:
-    """Model IDs strip redundant models/ prefixes and Settings use audited Flash defaults."""
+    """Model IDs strip redundant models/ prefixes and Settings use tiered Flash defaults."""
     defaults = _make_settings()
     assert defaults.gemini_extraction_model == "gemini-3.5-flash-lite"
-    assert defaults.gemini_chat_model == "gemini-3.5-flash-lite"
+    assert defaults.gemini_router_model == "gemini-3.5-flash-lite"
+    assert defaults.gemini_council_model == "gemini-3.8-flash"
+    assert defaults.gemini_chat_model == "gemini-3.8-flash"
     assert defaults.gemini_embedding_model == "gemini-embedding-001"
-    assert "gemini-3-flash-preview" in defaults.gemini_fallback_models
+    assert defaults.gemini_fallback_models == [
+        "gemini-3.8-flash",
+        "gemini-3.7-flash",
+        "gemini-3.5-flash",
+        "gemini-3.5-flash-lite",
+    ]
+    legacy_alias = _make_settings(gemini_chat_model="gemini-3.7-flash")
+    assert legacy_alias.gemini_council_model == "gemini-3.7-flash"
 
     assert normalize_gemini_model_id("models/gemini-3.8-flash") == "gemini-3.8-flash"
     assert (

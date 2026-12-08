@@ -8,6 +8,7 @@ import {
   formatSystemDisplayName,
   getStanceBadgeStyle,
   mapConsultResponseToAssistantMessage,
+  shouldHideCouncilDrawer,
   validateKpHoraryInput,
 } from "../ai-helpers.ts";
 
@@ -84,5 +85,87 @@ describe("ai-helpers", () => {
     };
     const legacyMsg = mapConsultResponseToAssistantMessage(legacyPayload);
     assert.deepEqual(legacyMsg.cited_case_studies, []);
+  });
+
+  it("hides CouncilVerificationDrawer for greetings, empty historical rows, and safety bypasses", () => {
+    const baseMsg = mapConsultResponseToAssistantMessage({
+      session_id: "s-1",
+      user_message_id: "u-1",
+      assistant_message_id: "a-1",
+      response: "Namaste! Ask me about your chart.",
+      emotion_state: "calm_curious",
+      domain: "general",
+      deep_rethink_mode: false,
+      compassionate_remedy_mode: false,
+      safety_bypass: false,
+      convergence_score: 1.0,
+      convergence_label: "high_convergence",
+      specialist_summaries: [],
+      cited_rules: [],
+      cited_case_studies: [],
+      verification_report: {
+        passed: true,
+        checks_run: 0,
+        violations: [],
+        repaired: false,
+        safety_bypass: false,
+        is_greeting: true,
+      },
+      created_at: "2026-12-08T00:00:00Z",
+    });
+
+    // Greeting with explicit is_greeting flag -> hidden
+    assert.equal(shouldHideCouncilDrawer(baseMsg), true);
+
+    // Pre-upgrade empty greeting (no is_greeting flag, 0 specialists, 0 rules) -> hidden
+    assert.equal(
+      shouldHideCouncilDrawer({
+        ...baseMsg,
+        verification_report: {
+          passed: true,
+          checks_run: 0,
+          violations: [],
+          repaired: false,
+          safety_bypass: false,
+        },
+      }),
+      true,
+    );
+
+    // Safety bypass -> hidden
+    assert.equal(
+      shouldHideCouncilDrawer({
+        ...baseMsg,
+        safety_bypass: true,
+      }),
+      true,
+    );
+
+    // Substantive consultation with active specialists -> shown
+    assert.equal(
+      shouldHideCouncilDrawer({
+        ...baseMsg,
+        verification_report: {
+          passed: true,
+          checks_run: 6,
+          violations: [],
+          repaired: false,
+          safety_bypass: false,
+          is_greeting: false,
+        },
+        specialist_summaries: [
+          {
+            system: "parashari",
+            stance: "favorable",
+            key_findings: "10th lord well placed.",
+            timing_window: "Venus-Jupiter",
+            cited_facts: ["10th lord: Saturn"],
+            cited_rule_ids: [],
+            confidence: 0.85,
+          },
+        ],
+      }),
+      false,
+    );
   });
 });

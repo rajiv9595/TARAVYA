@@ -118,8 +118,18 @@ async def test_fact_pack_builder_enforces_idor_and_builds_all_sections(
     assert pack["engine_version"] == "1.4.0"
     assert pack["parashari"]["lagna_rashi"] == "Taurus"
     assert pack["parashari"]["moon_rashi"] == "Sagittarius"
+    assert len(pack["parashari"]["houses"]) == 12
+    assert pack["parashari"]["houses"]["1"]["sign"] == "Taurus"
+    assert pack["parashari"]["houses"]["1"]["lord"] == "Venus"
+    assert pack["parashari"]["houses"]["10"]["sign"] == "Aquarius"
+    assert pack["parashari"]["houses"]["10"]["lord"] == "Saturn"
     assert "mahadasha" in pack["parashari"]["active_dasha"]
     assert "10" in pack["kp"]["cusp_sub_lords"]
+    assert "10" in pack["kp"]["house_significator_tiers"]
+    tiers_10 = pack["kp"]["house_significator_tiers"]["10"]
+    assert {"cusp_lord", "occupants", "level_a", "level_b", "level_c", "level_d"}.issubset(
+        tiers_10.keys()
+    )
     assert pack["prashna"]["kp_horary_number"] == 108
     assert pack["jaimini"]["atmakaraka"] is not None
     assert "sade_sati" in pack["gochar"]

@@ -126,6 +126,7 @@ def _parse_verification_report(raw: dict[str, Any]) -> VerificationReportSchema 
         violations=[str(v) for v in raw.get("violations", []) if isinstance(v, str)],
         repaired=bool(raw.get("repaired", False)),
         safety_bypass=bool(raw.get("safety_bypass", False)),
+        is_greeting=bool(raw.get("is_greeting", False)),
     )
 
 
@@ -358,6 +359,7 @@ async def consult_ai_astrologer(
             ],
             repaired=bool(result.verification_report.get("repaired", False)),
             safety_bypass=bool(result.verification_report.get("safety_bypass", False)),
+            is_greeting=bool(result.verification_report.get("is_greeting", False)),
         ),
         created_at=assistant_msg.created_at,
     )

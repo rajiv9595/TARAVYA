@@ -23,8 +23,9 @@ from src.integrations.gemini_client import (
     EmbeddingProvider,
     LLMProvider,
     RuleExtractor,
+    build_council_llm_provider,
     build_embedding_provider,
-    build_llm_provider,
+    build_router_llm_provider,
     build_rule_extractor,
 )
 from src.models.user import User
@@ -352,8 +353,19 @@ def get_llm_provider(
     request: Request,
     settings: Annotated[Settings, Depends(get_app_settings)],
 ) -> LLMProvider:
-    """Resolve active ``LLMProvider`` honoring non-dev secret enforcement."""
-    return build_llm_provider(
+    """Resolve active reasoning ``LLMProvider`` for specialists and synthesis."""
+    return build_council_llm_provider(
+        settings,
+        http_client=get_gemini_http_client(request),
+    )
+
+
+def get_router_llm_provider(
+    request: Request,
+    settings: Annotated[Settings, Depends(get_app_settings)],
+) -> LLMProvider:
+    """Resolve fast lightweight ``LLMProvider`` for Node 0 intent/emotion routing."""
+    return build_router_llm_provider(
         settings,
         http_client=get_gemini_http_client(request),
     )
@@ -379,11 +391,13 @@ def get_ai_fact_pack_builder(
 def get_neuro_symbolic_council_service(
     session: Annotated[AsyncSession, Depends(get_db_session)],
     llm_provider: Annotated[LLMProvider, Depends(get_llm_provider)],
+    router_llm_provider: Annotated[LLMProvider, Depends(get_router_llm_provider)],
     rag_service: Annotated[HybridRAGService, Depends(get_hybrid_rag_service)],
 ) -> NeuroSymbolicCouncilService:
     """Build request-scoped ``NeuroSymbolicCouncilService``."""
     return NeuroSymbolicCouncilService(
         session=session,
         llm_provider=llm_provider,
+        router_llm_provider=router_llm_provider,
         rag_service=rag_service,
     )

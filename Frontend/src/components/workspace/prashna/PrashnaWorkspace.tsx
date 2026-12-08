@@ -699,32 +699,33 @@ export function PrashnaWorkspace({
                       <div className="font-mono text-[10px] uppercase tracking-[0.08em] text-[#9A6B26]">
                         Prashna Active Vimshottari Window
                       </div>
-                      {payload.active_vimshottari_chain.map((md) => (
-                        <div
-                          key={md.start_utc}
-                          className="border border-[#D8CFC0] bg-[#F5F0E6] p-2.5 rounded-[2px] text-[12px] space-y-1"
-                        >
-                          <div className="font-medium text-[#1E1B18]">
-                            Mahadasha: {PLANET_DISPLAY[md.lord].name}
-                            {md.sub_periods[0] && (
-                              <>
-                                {" "}
-                                &rarr; Antardasha: {PLANET_DISPLAY[md.sub_periods[0].lord].name}
-                                {md.sub_periods[0].sub_periods[0] && (
-                                  <>
-                                    {" "}
-                                    &rarr; Pratyantardasha:{" "}
-                                    {PLANET_DISPLAY[md.sub_periods[0].sub_periods[0].lord].name}
-                                  </>
-                                )}
-                              </>
-                            )}
-                          </div>
-                          <div className="font-mono text-[11px] tabular-nums text-[#5C5449]">
-                            {md.start_utc.slice(0, 10)} to {md.end_utc.slice(0, 10)}
-                          </div>
-                        </div>
-                      ))}
+                      <div className="space-y-1.5">
+                        {payload.active_vimshottari_chain.map((period, idx) => {
+                          const levelLabel =
+                            period.level === 1
+                              ? "Mahadasha"
+                              : period.level === 2
+                                ? "Antardasha"
+                                : "Pratyantardasha";
+                          return (
+                            <div
+                              key={`${period.level}-${period.lord}-${idx}`}
+                              className="border border-[#D8CFC0] bg-[#F5F0E6] px-3 py-2 rounded-[2px] flex flex-wrap items-center justify-between gap-2 text-[12px]"
+                            >
+                              <div className="font-medium text-[#1E1B18]">
+                                <span className="font-mono text-[10px] uppercase text-[#9A6B26] mr-2">
+                                  {levelLabel}
+                                </span>
+                                {PLANET_DISPLAY[period.lord].name}
+                              </div>
+                              <div className="font-mono text-[11px] tabular-nums text-[#5C5449]">
+                                {period.start_utc.slice(0, 10)} to {period.end_utc.slice(0, 10)} (
+                                {period.duration_days.toFixed(1)} d)
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
                     </div>
                   )}
                 </div>

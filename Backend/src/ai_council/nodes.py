@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import inspect
 import json
 import logging
 import re
@@ -205,18 +206,20 @@ def _coerce_stance(raw: Any) -> SpecialistStance:
 
 
 def _slice_fact_pack_for_specialist(system_key: str, fact_pack: dict[str, Any]) -> dict[str, Any]:
+    parashari = fact_pack.get("parashari", {})
     common = {
         "engine_version": fact_pack.get("engine_version"),
         "parashari_baseline": {
-            "lagna_rashi": fact_pack.get("parashari", {}).get("lagna_rashi"),
-            "moon_rashi": fact_pack.get("parashari", {}).get("moon_rashi"),
-            "active_dasha": fact_pack.get("parashari", {}).get("active_dasha"),
+            "lagna_rashi": parashari.get("lagna_rashi"),
+            "moon_rashi": parashari.get("moon_rashi"),
+            "active_dasha": parashari.get("active_dasha"),
+            "houses": parashari.get("houses", {}),
         },
     }
     if system_key == "parashari":
         return {
             **common,
-            "parashari": fact_pack.get("parashari", {}),
+            "parashari": parashari,
             "doshas": fact_pack.get("doshas_and_remedies", {}).get("doshas", []),
             "remedies": fact_pack.get("doshas_and_remedies", {}).get("remedies", {}),
         }
@@ -241,13 +244,45 @@ def _slice_fact_pack_for_specialist(system_key: str, fact_pack: dict[str, Any]) 
     }
 
 
+async def _call_provider_with_optional_kwargs(
+    fn: Any,
+    *,
+    system_prompt: str,
+    user_prompt: str,
+    temperature: float,
+    max_output_tokens: int,
+    thinking_level: str,
+    min_output_chars: int | None = None,
+) -> Any:
+    """Invoke LLMProvider method forwarding token/thinking kwargs only if accepted."""
+    call_kwargs: dict[str, Any] = {
+        "system_prompt": system_prompt,
+        "user_prompt": user_prompt,
+        "temperature": temperature,
+    }
+    try:
+        params = inspect.signature(fn).parameters
+        accepts_var_kw = any(p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values())
+        if accepts_var_kw or "max_output_tokens" in params:
+            call_kwargs["max_output_tokens"] = max_output_tokens
+        if accepts_var_kw or "thinking_level" in params:
+            call_kwargs["thinking_level"] = thinking_level
+        if min_output_chars is not None and (accepts_var_kw or "min_output_chars" in params):
+            call_kwargs["min_output_chars"] = min_output_chars
+    except (TypeError, ValueError):
+        pass
+    return await fn(**call_kwargs)
+
+
 def make_council_nodes(
     *,
     session: AsyncSession,
     llm_provider: LLMProvider,
     rag_service: HybridRAGService,
+    router_llm_provider: LLMProvider | None = None,
 ) -> dict[str, Any]:
     """Bind request-scoped dependencies cleanly into LangGraph node callables."""
+    router_llm = router_llm_provider or llm_provider
 
     async def node_emotion_intent_router(state: CouncilState) -> dict[str, Any]:
         """Node 0: Classify emotion, intent domain, greetings, crisis bypass, & adaptive routing."""
@@ -305,10 +340,13 @@ def make_council_nodes(
             "If self-harm or severe emotional crisis is present, output 'severe_distress'."
         )
         usr_prompt = f"<COUNCIL_INPUT>{json.dumps(prompt_payload)}</COUNCIL_INPUT>"
-        routed = await llm_provider.generate_json(
+        routed = await _call_provider_with_optional_kwargs(
+            router_llm.generate_json,
             system_prompt=sys_prompt,
             user_prompt=usr_prompt,
             temperature=0.05,
+            max_output_tokens=1024,
+            thinking_level="LOW",
         )
 
         emotion: EmotionTone = (
@@ -423,7 +461,8 @@ def make_council_nodes(
                         "domain": hit.rule.domain,
                         "source_book": hit.rule.source_book,
                         "source_reference": hit.rule.source_reference,
-                        "effect_text": hit.rule.effect_text[:500],
+                        "condition_json": dict(hit.rule.condition_json or {}),
+                        "effect_text": hit.rule.effect_text,
                         "rrf_score": round(hit.rrf_score, 6),
                     }
                 )
@@ -501,26 +540,30 @@ def make_council_nodes(
             "deep_rethink_mode": bool(state.get("deep_rethink_mode", False)),
             "compassionate_remedy_mode": bool(state.get("compassionate_remedy_mode", False)),
             "fact_pack": fact_slice,
-            "cited_rules": cited_rules[:5],
+            "cited_rules": cited_rules[:8],
             "cited_case_studies": cited_cases,
         }
         sys_prompt = (
             f"{role_tag}: You are TARAVYA's classical {system_key.replace('_', ' ')} Jyotish scholar. "
             f"{_CALC_LOCK_GUARD} {_ANALOG_PRECEDENT_GUARD} {_SCHOLAR_STYLE_RULES} "
-            "Explain the astrological reasoning concisely—connect house lordships, dignity, active Dasha/"
-            "Antardasha/Mudda windows, and any relevant cited_rules into a clear insight rather than "
+            "Explain the astrological reasoning thoroughly—connect house lordships (parashari_baseline.houses), "
+            "dignity, KP sub-lords/significator tiers, active Dasha/Antardasha/Pratyantardasha/Mudda windows, "
+            "and relevant cited_rules (checking condition_json + effect_text) into a clear insight rather than "
             "a dry field listing. Return a strict JSON object with keys: "
             "'system' (string), 'stance' ('favorable'|'mixed'|'challenging'|'neutral'), "
             "'key_findings' (articulate explanation citing exact verified chart factors and why they matter), "
-            "'timing_window' (exact Dasha/Mudda/Gochar window from the chart), "
+            "'timing_window' (exact Dasha/Pratyantardasha/Mudda/Gochar window from the chart), "
             "'cited_facts' (list of short verified strings), "
             "'cited_rule_ids' (list of rule_code strings used), 'confidence' (float 0.35..0.98)."
         )
         usr_prompt = f"<COUNCIL_INPUT>{json.dumps(prompt_data)}</COUNCIL_INPUT>"
-        raw = await llm_provider.generate_json(
+        raw = await _call_provider_with_optional_kwargs(
+            llm_provider.generate_json,
             system_prompt=sys_prompt,
             user_prompt=usr_prompt,
             temperature=0.15,
+            max_output_tokens=4096,
+            thinking_level="MEDIUM",
         )
         try:
             conf = float(raw.get("confidence", 0.8))
@@ -534,14 +577,14 @@ def make_council_nodes(
             "system": system_key,
             "stance": _coerce_stance(raw.get("stance")),
             "key_findings": str(raw.get("key_findings") or "Evaluated chart parameters.").strip()[
-                :1000
+                :2500
             ],
-            "timing_window": str(raw.get("timing_window") or "Current active period").strip()[:240],
+            "timing_window": str(raw.get("timing_window") or "Current active period").strip()[:400],
             "cited_facts": (
-                [str(x)[:160] for x in facts_raw[:6]] if isinstance(facts_raw, list) else []
+                [str(x)[:240] for x in facts_raw[:10]] if isinstance(facts_raw, list) else []
             ),
             "cited_rule_ids": (
-                [str(x)[:96] for x in rule_ids_raw[:5]] if isinstance(rule_ids_raw, list) else []
+                [str(x)[:96] for x in rule_ids_raw[:8]] if isinstance(rule_ids_raw, list) else []
             ),
             "confidence": conf,
         }
@@ -578,12 +621,17 @@ def make_council_nodes(
                 "Eliminate ambiguity, confirm degree/Dasha/Sade Sati accuracy, and return JSON "
                 "{'critique_notes': string}."
             )
-            critique_res = await llm_provider.generate_json(
+            critique_res = await _call_provider_with_optional_kwargs(
+                llm_provider.generate_json,
                 system_prompt=critique_sys,
                 user_prompt=f"<COUNCIL_INPUT>{json.dumps(critique_payload)}</COUNCIL_INPUT>",
                 temperature=0.1,
+                max_output_tokens=4096,
+                thinking_level="HIGH",
             )
-            deep_rethink_notes = str(critique_res.get("critique_notes") or "").strip()[:800] or None
+            deep_rethink_notes = (
+                str(critique_res.get("critique_notes") or "").strip()[:2000] or None
+            )
 
         judge_payload: dict[str, Any] = {
             "user_message": state["user_message"],
@@ -624,16 +672,31 @@ def make_council_nodes(
         )
 
         judge_sys = (
-            "CONVERGENCE_JUDGE: Synthesize the TARAVYA Jyotish consultation in clean, well-structured Markdown "
-            "(using `###` section headings, concise `-` bullet lists, bold highlights, `---` dividers sparingly, "
-            "and a `>` blockquote for Mantra). Keep the opening direct and human, never repeat identical phrasing "
-            "across sections, and weave cited_rules in naturally where applicable. "
+            "CONVERGENCE_JUDGE: Deliver an authoritative, deeply reasoned TARAVYA Jyotish consultation in clean Markdown "
+            "using this Executive Consultation Format:\n"
+            "1. **Direct Verdict First**: Open immediately (do NOT output a one-word greeting) with 2-3 clear sentences "
+            "directly answering the user's exact question and time horizon.\n"
+            "2. **Multi-System Proof** (`###` subheadings / concise bullets): Synthesize converged proof across Parashari "
+            "(house lords in fact_pack.parashari.houses, planetary placements, yogas, Ashtakavarga, Dashas), KP "
+            "(cusp sub-lords and house_significator_tiers levels A-D), Jaimini (Atmakaraka, Karakamsha, Chara Dasha), "
+            "and Gochar/Varshaphal (transit placements, Vedha, Sade Sati, Varsheshwar, Mudda Dasha), weaving in "
+            "cited_rules (`condition_json` + `effect_text`) and cited_case_studies where applicable.\n"
+            "3. **Actionable Timing Windows**: Give concrete date/window guidance citing active Mahadasha, Antardasha, "
+            "Pratyantardasha, Mudda Dasha end dates, or Gochar periods from fact_pack.\n"
+            "4. **Safe Guidance & Remedies** (when helpful or requested): Offer practical steps plus safe Mantra (in a `>` "
+            "blockquote) and Daan, calmly noting any excluded gemstones without recommending unsafe gemstones.\n"
+            "Keep headings cleanly structured, bold key astrological factors, never repeat identical phrasing, and "
+            "ensure a complete multi-paragraph answer.\n"
             f"{_CALC_LOCK_GUARD} {_ANALOG_PRECEDENT_GUARD} {_SCHOLAR_STYLE_RULES} {tone_instruction}{retry_instruction}"
         )
-        draft_text = await llm_provider.generate_text(
+        draft_text = await _call_provider_with_optional_kwargs(
+            llm_provider.generate_text,
             system_prompt=judge_sys,
             user_prompt=f"<COUNCIL_INPUT>{json.dumps(judge_payload)}</COUNCIL_INPUT>",
             temperature=0.2 if not deep_rethink else 0.12,
+            max_output_tokens=8192,
+            thinking_level="HIGH",
+            min_output_chars=150,
         )
 
         return {

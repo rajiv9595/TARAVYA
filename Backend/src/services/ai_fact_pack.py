@@ -26,7 +26,7 @@ from src.astro_engine.kp.config import KPConfig
 from src.astro_engine.transits import compute_transit_snapshot
 from src.astro_engine.vedic.chart import compute_vedic_chart
 from src.astro_engine.vedic.config import VedicConfig
-from src.astro_engine.vedic.constants import Rashi
+from src.astro_engine.vedic.constants import SIGN_LORDS, Rashi
 from src.astro_engine.vedic.dashas import active_vimshottari_chain
 from src.astro_engine.vedic.doshas import evaluate_doshas_for_chart
 from src.astro_engine.vedic.prashna import compute_prashna_chart_from_utc
@@ -109,10 +109,23 @@ def _build_fact_pack_sync(
             "is_vargottama": bool(d9_pos.is_vargottama) if d9_pos is not None else False,
         }
 
+    houses_map: dict[str, list[str]] = {str(h): [] for h in range(1, 13)}
+    for body, state in natal_vedic.planets.items():
+        houses_map.setdefault(str(state.whole_sign_house), []).append(_body_title(body))
+    parashari_houses: dict[str, Any] = {}
+    for house_num in range(1, 13):
+        house_rashi = Rashi(((natal_vedic.lagna_rashi.value - 1 + house_num - 1) % 12) + 1)
+        parashari_houses[str(house_num)] = {
+            "sign": _rashi_title(house_rashi),
+            "lord": _body_title(SIGN_LORDS[house_rashi]),
+            "occupants": houses_map[str(house_num)],
+        }
+
     parashari_block: dict[str, Any] = {
         "lagna_rashi": _rashi_title(natal_vedic.lagna_rashi),
         "moon_rashi": _rashi_title(natal_vedic.planets[PlanetBody.MOON].rashi),
         "d9_lagna_rashi": _rashi_title(d9.lagna.rashi),
+        "houses": parashari_houses,
         "planets": parashari_planets,
         "active_dasha": active_dasha,
         "key_yogas": [
@@ -169,6 +182,17 @@ def _build_fact_pack_sync(
         },
         "house_significators": {
             str(h): [_body_title(b) for b in hs.all_significators]
+            for h, hs in kp_chart.significators.by_house.items()
+        },
+        "house_significator_tiers": {
+            str(h): {
+                "cusp_lord": _body_title(hs.cusp_lord),
+                "occupants": [_body_title(b) for b in hs.occupants],
+                "level_a": [_body_title(b) for b in hs.level_a],
+                "level_b": [_body_title(b) for b in hs.level_b],
+                "level_c": [_body_title(b) for b in hs.level_c],
+                "level_d": [_body_title(b) for b in hs.level_d],
+            }
             for h, hs in kp_chart.significators.by_house.items()
         },
     }

@@ -133,6 +133,17 @@ export function formatEmotionDisplayLabel(emotion: string | null): string | null
   }
 }
 
+export function shouldHideCouncilDrawer(message: AiMessagePayload): boolean {
+  if (message.safety_bypass || message.verification_report?.is_greeting === true) {
+    return true;
+  }
+  return (
+    message.specialist_summaries.length === 0 &&
+    message.cited_rules.length === 0 &&
+    !message.safety_bypass
+  );
+}
+
 export function mapConsultResponseToAssistantMessage(
   res: ConsultResponsePayload,
 ): AiMessagePayload {

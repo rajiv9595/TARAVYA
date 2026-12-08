@@ -72,17 +72,20 @@ class Settings(BaseSettings):
     gemini_api_key: str | None = Field(default=None)
     gemini_embedding_model: str = Field(default="gemini-embedding-001", min_length=1)
     gemini_extraction_model: str = Field(default="gemini-3.5-flash-lite", min_length=1)
-    gemini_chat_model: str = Field(default="gemini-3.5-flash-lite", min_length=1)
+    gemini_router_model: str = Field(default="gemini-3.5-flash-lite", min_length=1)
+    gemini_council_model: str = Field(default="gemini-3.8-flash", min_length=1)
+    # Backwards-compatible alias synced with gemini_council_model unless overridden explicitly.
+    gemini_chat_model: str = Field(default="gemini-3.8-flash", min_length=1)
     gemini_fallback_models: Annotated[list[str], NoDecode] = Field(
         default_factory=lambda: [
-            "gemini-3-flash-preview",
             "gemini-3.8-flash",
             "gemini-3.7-flash",
             "gemini-3.5-flash",
+            "gemini-3.5-flash-lite",
         ]
     )
     gemini_timeout_seconds: float = Field(default=35.0, gt=0.5, le=120.0)
-    gemini_council_timeout_seconds: float = Field(default=45.0, gt=1.0, le=180.0)
+    gemini_council_timeout_seconds: float = Field(default=60.0, gt=1.0, le=180.0)
     gemini_transient_retry_attempts: int = Field(default=2, ge=0, le=5)
     gemini_transient_retry_delay_seconds: float = Field(default=1.5, ge=0.0, le=15.0)
     embedding_dimension: int = Field(default=768, ge=64, le=3072)
@@ -188,6 +191,20 @@ class Settings(BaseSettings):
         return cls._parse_str_list_input(
             value, field_name="TARAVYA_GEMINI_FALLBACK_MODELS", lowercase=False
         )
+
+    @model_validator(mode="after")
+    def _sync_gemini_chat_model_compat(self) -> Self:
+        if (
+            "gemini_chat_model" in self.model_fields_set
+            and "gemini_council_model" not in self.model_fields_set
+        ):
+            self.gemini_council_model = self.gemini_chat_model
+        elif (
+            "gemini_council_model" in self.model_fields_set
+            and "gemini_chat_model" not in self.model_fields_set
+        ):
+            self.gemini_chat_model = self.gemini_council_model
+        return self
 
     @model_validator(mode="after")
     def _validate_auth_secrets(self) -> Self:

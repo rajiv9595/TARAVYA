@@ -5,6 +5,7 @@ import {
   formatConvergenceBadge,
   formatSystemDisplayName,
   getStanceBadgeStyle,
+  shouldHideCouncilDrawer,
 } from "@/lib/ai-helpers";
 import type { AiMessagePayload } from "@/types/ai";
 
@@ -18,7 +19,7 @@ export function CouncilVerificationDrawer({ message }: CouncilVerificationDrawer
   const verif = message.verification_report;
   const citedCases = message.cited_case_studies ?? [];
 
-  if (message.safety_bypass || verif?.is_greeting) {
+  if (shouldHideCouncilDrawer(message)) {
     return null;
   }
 

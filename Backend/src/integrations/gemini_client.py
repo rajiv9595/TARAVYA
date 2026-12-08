@@ -10,7 +10,7 @@ import math
 import re
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from typing import Any, Final, Protocol
+from typing import Any, Final, Literal, Protocol
 
 import httpx
 
@@ -923,6 +923,7 @@ class GeminiRuleExtractor:
 
 
 def _extract_candidate_text(response_body: dict[str, Any]) -> str:
+    """Extract concatenated non-thought text across all response parts of candidate[0]."""
     candidates = response_body.get("candidates")
     if not isinstance(candidates, list) or not candidates:
         return ""
@@ -935,12 +936,50 @@ def _extract_candidate_text(response_body: dict[str, Any]) -> str:
     parts = content.get("parts")
     if not isinstance(parts, list) or not parts:
         return ""
-    first_part = parts[0]
-    if isinstance(first_part, dict):
-        text_val = first_part.get("text")
-        if isinstance(text_val, str):
-            return text_val.strip()
-    return ""
+
+    segments: list[str] = []
+    for part in parts:
+        if not isinstance(part, dict):
+            continue
+        if part.get("thought") is True:
+            continue
+        text_val = part.get("text")
+        if not isinstance(text_val, str) or not text_val:
+            continue
+        if (
+            segments
+            and not segments[-1][-1].isspace()
+            and not text_val[0].isspace()
+            and text_val[0] not in ".,;:!?)]}"
+        ):
+            segments.append("\n")
+        segments.append(text_val)
+
+    return "".join(segments).strip()
+
+
+def _extract_candidate_diagnostics(
+    response_body: dict[str, Any],
+) -> tuple[str | None, int | None, int | None]:
+    """Extract (finishReason, thoughtsTokenCount, candidatesTokenCount) safely."""
+    finish_reason: str | None = None
+    candidates = response_body.get("candidates")
+    if isinstance(candidates, list) and candidates and isinstance(candidates[0], dict):
+        raw_finish = candidates[0].get("finishReason")
+        if isinstance(raw_finish, str) and raw_finish.strip():
+            finish_reason = raw_finish.strip()
+
+    thoughts_tokens: int | None = None
+    candidates_tokens: int | None = None
+    usage = response_body.get("usageMetadata")
+    if isinstance(usage, dict):
+        raw_thoughts = usage.get("thoughtsTokenCount")
+        if isinstance(raw_thoughts, int):
+            thoughts_tokens = raw_thoughts
+        raw_cand = usage.get("candidatesTokenCount")
+        if isinstance(raw_cand, int):
+            candidates_tokens = raw_cand
+    return finish_reason, thoughts_tokens, candidates_tokens
 
 
 def _resolve_retry_delay(settings: Settings) -> float:
@@ -1014,6 +1053,8 @@ class LLMProvider(Protocol):
         system_prompt: str,
         user_prompt: str,
         temperature: float = 0.15,
+        max_output_tokens: int | None = None,
+        thinking_level: Literal["LOW", "MEDIUM", "HIGH"] | None = None,
     ) -> dict[str, Any]:
         """Generate structured JSON output constrained by prompt schema."""
 
@@ -1023,6 +1064,9 @@ class LLMProvider(Protocol):
         system_prompt: str,
         user_prompt: str,
         temperature: float = 0.25,
+        max_output_tokens: int | None = None,
+        thinking_level: Literal["LOW", "MEDIUM", "HIGH"] | None = None,
+        min_output_chars: int | None = None,
     ) -> str:
         """Generate grounded archival prose response."""
 
@@ -1061,6 +1105,149 @@ class GeminiLLMProvider:
     def model_name(self) -> str:
         return self._model_name
 
+    def _build_generation_payload(
+        self,
+        *,
+        system_prompt: str,
+        user_prompt: str,
+        temperature: float,
+        json_mode: bool,
+        max_output_tokens: int | None,
+        thinking_level: Literal["LOW", "MEDIUM", "HIGH"] | None,
+        include_thinking: bool,
+    ) -> dict[str, Any]:
+        generation_config: dict[str, Any] = {"temperature": temperature}
+        if json_mode:
+            generation_config["responseMimeType"] = "application/json"
+        if max_output_tokens is not None:
+            generation_config["maxOutputTokens"] = max_output_tokens
+        if thinking_level is not None and include_thinking:
+            generation_config["thinkingConfig"] = {"thinkingLevel": thinking_level}
+        return {
+            "systemInstruction": {"parts": [{"text": system_prompt}]},
+            "contents": [{"role": "user", "parts": [{"text": user_prompt}]}],
+            "generationConfig": generation_config,
+        }
+
+    async def _post_with_thinking_fallback(
+        self,
+        *,
+        candidate_models: Sequence[str],
+        system_prompt: str,
+        user_prompt: str,
+        temperature: float,
+        json_mode: bool,
+        max_output_tokens: int | None,
+        thinking_level: Literal["LOW", "MEDIUM", "HIGH"] | None,
+    ) -> dict[str, Any]:
+        payload = self._build_generation_payload(
+            system_prompt=system_prompt,
+            user_prompt=user_prompt,
+            temperature=temperature,
+            json_mode=json_mode,
+            max_output_tokens=max_output_tokens,
+            thinking_level=thinking_level,
+            include_thinking=True,
+        )
+        try:
+            return await _post_gemini_json(
+                candidate_models=candidate_models,
+                action="generateContent",
+                payload=payload,
+                api_key=self._api_key,
+                request_timeout=self._timeout,
+                operation="council",
+                error_code="GEMINI_CHAT_ERROR",
+                http_client=self._http_client,
+                max_transient_retries=self._max_transient_retries,
+                retry_delay_seconds=self._retry_delay_seconds,
+            )
+        except ExternalServiceError as exc:
+            upstream_status = exc.details.get("upstream_status")
+            upstream_msg = str(exc.details.get("upstream_message") or "").lower()
+            upstream_err_status = str(exc.details.get("upstream_error_status") or "").upper()
+            thinking_rejected = (
+                thinking_level is not None
+                and upstream_status == 400
+                and ("thinking" in upstream_msg or upstream_err_status == "INVALID_ARGUMENT")
+            )
+            if not thinking_rejected:
+                raise
+            logger.warning(
+                "Gemini model=%s rejected thinkingConfig (level=%s); retrying without thinkingConfig.",
+                exc.details.get("model", candidate_models[0]),
+                thinking_level,
+            )
+            stripped_payload = self._build_generation_payload(
+                system_prompt=system_prompt,
+                user_prompt=user_prompt,
+                temperature=temperature,
+                json_mode=json_mode,
+                max_output_tokens=max_output_tokens,
+                thinking_level=None,
+                include_thinking=False,
+            )
+            return await _post_gemini_json(
+                candidate_models=candidate_models,
+                action="generateContent",
+                payload=stripped_payload,
+                api_key=self._api_key,
+                request_timeout=self._timeout,
+                operation="council",
+                error_code="GEMINI_CHAT_ERROR",
+                http_client=self._http_client,
+                max_transient_retries=self._max_transient_retries,
+                retry_delay_seconds=self._retry_delay_seconds,
+            )
+
+    async def _invoke_once(
+        self,
+        *,
+        candidate_models: Sequence[str],
+        system_prompt: str,
+        user_prompt: str,
+        temperature: float,
+        json_mode: bool,
+        max_output_tokens: int | None,
+        thinking_level: Literal["LOW", "MEDIUM", "HIGH"] | None,
+    ) -> tuple[str, str | None]:
+        data = await self._post_with_thinking_fallback(
+            candidate_models=candidate_models,
+            system_prompt=system_prompt,
+            user_prompt=user_prompt,
+            temperature=temperature,
+            json_mode=json_mode,
+            max_output_tokens=max_output_tokens,
+            thinking_level=thinking_level,
+        )
+        text_out = _extract_candidate_text(data)
+        finish_reason, thoughts_tokens, candidates_tokens = _extract_candidate_diagnostics(data)
+        if finish_reason == "MAX_TOKENS" or (
+            finish_reason is not None and finish_reason not in {"STOP", "FINISH_REASON_UNSPECIFIED"}
+        ):
+            logger.warning(
+                "Gemini council response non-STOP finish_reason=%s "
+                "(model=%s, json_mode=%s, thoughts_tokens=%s, candidates_tokens=%s, output_chars=%d).",
+                finish_reason,
+                candidate_models[0],
+                json_mode,
+                thoughts_tokens,
+                candidates_tokens,
+                len(text_out),
+            )
+        else:
+            logger.info(
+                "Gemini council response received "
+                "(model=%s, json_mode=%s, finish_reason=%s, thoughts_tokens=%s, candidates_tokens=%s, output_chars=%d).",
+                candidate_models[0],
+                json_mode,
+                finish_reason or "UNSPECIFIED",
+                thoughts_tokens,
+                candidates_tokens,
+                len(text_out),
+            )
+        return text_out, finish_reason
+
     async def _invoke(
         self,
         *,
@@ -1068,30 +1255,52 @@ class GeminiLLMProvider:
         user_prompt: str,
         temperature: float,
         json_mode: bool,
+        max_output_tokens: int | None = None,
+        thinking_level: Literal["LOW", "MEDIUM", "HIGH"] | None = None,
+        min_output_chars: int | None = None,
     ) -> str:
-        generation_config: dict[str, Any] = {"temperature": temperature}
-        if json_mode:
-            generation_config["responseMimeType"] = "application/json"
-
-        payload = {
-            "systemInstruction": {"parts": [{"text": system_prompt}]},
-            "contents": [{"role": "user", "parts": [{"text": user_prompt}]}],
-            "generationConfig": generation_config,
-        }
-        data = await _post_gemini_json(
+        text_out, finish_reason = await self._invoke_once(
             candidate_models=self._candidate_models,
-            action="generateContent",
-            payload=payload,
-            api_key=self._api_key,
-            request_timeout=self._timeout,
-            operation="council",
-            error_code="GEMINI_CHAT_ERROR",
-            http_client=self._http_client,
-            max_transient_retries=self._max_transient_retries,
-            retry_delay_seconds=self._retry_delay_seconds,
+            system_prompt=system_prompt,
+            user_prompt=user_prompt,
+            temperature=temperature,
+            json_mode=json_mode,
+            max_output_tokens=max_output_tokens,
+            thinking_level=thinking_level,
         )
 
-        text_out = _extract_candidate_text(data)
+        needs_truncation_retry = (finish_reason == "MAX_TOKENS") or (
+            min_output_chars is not None and len(text_out) < min_output_chars
+        )
+        if needs_truncation_retry:
+            logger.warning(
+                "Retrying Gemini council request once after truncated/short output "
+                "(finish_reason=%s, output_chars=%d, min_output_chars=%s).",
+                finish_reason,
+                len(text_out),
+                min_output_chars,
+            )
+            retry_models = (
+                self._candidate_models[1:]
+                if thinking_level == "LOW" and len(self._candidate_models) > 1
+                else self._candidate_models
+            )
+            retry_text, retry_finish = await self._invoke_once(
+                candidate_models=retry_models,
+                system_prompt=system_prompt,
+                user_prompt=user_prompt,
+                temperature=temperature,
+                json_mode=json_mode,
+                max_output_tokens=max(max_output_tokens or 0, 8192),
+                thinking_level="LOW",
+            )
+            if retry_text and (
+                not text_out
+                or (finish_reason == "MAX_TOKENS" and retry_finish != "MAX_TOKENS")
+                or len(retry_text) > len(text_out)
+            ):
+                text_out = retry_text
+
         if not text_out:
             raise ExternalServiceError(
                 "Gemini council returned an empty response.",
@@ -1107,12 +1316,16 @@ class GeminiLLMProvider:
         system_prompt: str,
         user_prompt: str,
         temperature: float = 0.15,
+        max_output_tokens: int | None = None,
+        thinking_level: Literal["LOW", "MEDIUM", "HIGH"] | None = None,
     ) -> dict[str, Any]:
         raw = await self._invoke(
             system_prompt=system_prompt,
             user_prompt=user_prompt,
             temperature=temperature,
             json_mode=True,
+            max_output_tokens=max_output_tokens,
+            thinking_level=thinking_level,
         )
         cleaned = raw.strip()
         if cleaned.startswith("```"):
@@ -1141,12 +1354,18 @@ class GeminiLLMProvider:
         system_prompt: str,
         user_prompt: str,
         temperature: float = 0.25,
+        max_output_tokens: int | None = None,
+        thinking_level: Literal["LOW", "MEDIUM", "HIGH"] | None = None,
+        min_output_chars: int | None = None,
     ) -> str:
         return await self._invoke(
             system_prompt=system_prompt,
             user_prompt=user_prompt,
             temperature=temperature,
             json_mode=False,
+            max_output_tokens=max_output_tokens,
+            thinking_level=thinking_level,
+            min_output_chars=min_output_chars,
         )
 
 
@@ -1180,8 +1399,10 @@ class DeterministicStubLLMProvider:
         system_prompt: str,
         user_prompt: str,
         temperature: float = 0.15,
+        max_output_tokens: int | None = None,
+        thinking_level: Literal["LOW", "MEDIUM", "HIGH"] | None = None,
     ) -> dict[str, Any]:
-        _ = temperature
+        _ = (temperature, max_output_tokens, thinking_level)
         sys_upper = system_prompt.upper()
         payload = _extract_embedded_json("COUNCIL_INPUT", user_prompt)
         fact_pack = payload.get("fact_pack", {}) if isinstance(payload, dict) else {}
@@ -1367,8 +1588,11 @@ class DeterministicStubLLMProvider:
         system_prompt: str,
         user_prompt: str,
         temperature: float = 0.25,
+        max_output_tokens: int | None = None,
+        thinking_level: Literal["LOW", "MEDIUM", "HIGH"] | None = None,
+        min_output_chars: int | None = None,
     ) -> str:
-        _ = (system_prompt, temperature)
+        _ = (system_prompt, temperature, max_output_tokens, thinking_level, min_output_chars)
         payload = _extract_embedded_json("COUNCIL_INPUT", user_prompt)
         fact_pack = payload.get("fact_pack", {}) if isinstance(payload, dict) else {}
         if not isinstance(fact_pack, dict):
@@ -1463,19 +1687,20 @@ class DeterministicStubLLMProvider:
         return "\n\n".join(lines)
 
 
-def build_llm_provider(
+def _build_llm_provider_for_model(
     settings: Settings,
     *,
+    model_name: str,
+    timeout_seconds: float,
     http_client: httpx.AsyncClient | None = None,
 ) -> LLMProvider:
-    """Resolve active LLMProvider enforcing non-dev secret requirements."""
     api_key = (settings.gemini_api_key or "").strip()
     if api_key:
         return GeminiLLMProvider(
             api_key=api_key,
-            model_name=settings.gemini_chat_model,
+            model_name=model_name,
             fallback_models=settings.gemini_fallback_models,
-            timeout_seconds=settings.gemini_council_timeout_seconds,
+            timeout_seconds=timeout_seconds,
             http_client=http_client,
             max_transient_retries=settings.gemini_transient_retry_attempts,
             retry_delay_seconds=_resolve_retry_delay(settings),
@@ -1488,3 +1713,40 @@ def build_llm_provider(
         status_code=503,
         is_transient=False,
     )
+
+
+def build_router_llm_provider(
+    settings: Settings,
+    *,
+    http_client: httpx.AsyncClient | None = None,
+) -> LLMProvider:
+    """Resolve fast lightweight LLMProvider for Node 0 intent/emotion routing."""
+    return _build_llm_provider_for_model(
+        settings,
+        model_name=settings.gemini_router_model,
+        timeout_seconds=settings.gemini_timeout_seconds,
+        http_client=http_client,
+    )
+
+
+def build_council_llm_provider(
+    settings: Settings,
+    *,
+    http_client: httpx.AsyncClient | None = None,
+) -> LLMProvider:
+    """Resolve reasoning-capable LLMProvider for Specialists, Deep-Rethink, and Judge."""
+    return _build_llm_provider_for_model(
+        settings,
+        model_name=settings.gemini_council_model,
+        timeout_seconds=settings.gemini_council_timeout_seconds,
+        http_client=http_client,
+    )
+
+
+def build_llm_provider(
+    settings: Settings,
+    *,
+    http_client: httpx.AsyncClient | None = None,
+) -> LLMProvider:
+    """Resolve active LLMProvider (council model) enforcing non-dev secret requirements."""
+    return build_council_llm_provider(settings, http_client=http_client)
