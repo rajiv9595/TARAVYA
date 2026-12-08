@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+import json
 from functools import lru_cache
 from pathlib import Path
-from typing import Literal, Self
+from typing import Annotated, Any, Literal, Self
 
 from pydantic import AliasChoices, Field, field_validator, model_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 
 class Settings(BaseSettings):
@@ -67,6 +68,13 @@ class Settings(BaseSettings):
     geoapify_timeout_seconds: float = Field(default=4.0, gt=0.2, le=30.0)
     geoapify_cache_ttl_seconds: int = Field(default=604800, ge=60, le=2592000)
 
+    gemini_api_key: str | None = Field(default=None)
+    gemini_embedding_model: str = Field(default="gemini-embedding-001", min_length=1)
+    gemini_extraction_model: str = Field(default="gemini-2.5-flash", min_length=1)
+    gemini_timeout_seconds: float = Field(default=15.0, gt=0.5, le=120.0)
+    embedding_dimension: int = Field(default=768, ge=64, le=3072)
+    dev_emails: Annotated[list[str], NoDecode] = Field(default_factory=list)
+
     jwt_secret_key: str | None = Field(default=None)
     jwt_algorithm: Literal["HS256"] = "HS256"
     jwt_access_token_expire_minutes: int = Field(default=15, ge=1, le=1440)
@@ -124,6 +132,36 @@ class Settings(BaseSettings):
                 )
             cleaned.append(norm)
         return cleaned
+
+    @field_validator("dev_emails", mode="before")
+    @classmethod
+    def _normalize_dev_emails(cls, value: Any) -> list[str]:
+        if value is None:
+            return []
+        raw_items: list[Any]
+        if isinstance(value, str):
+            stripped = value.strip()
+            if not stripped:
+                return []
+            if stripped.startswith("["):
+                parsed = json.loads(stripped)
+                if not isinstance(parsed, list):
+                    raise ValueError("TARAVYA_DEV_EMAILS JSON value must be a list of strings")
+                raw_items = parsed
+            else:
+                raw_items = stripped.split(",")
+        elif isinstance(value, (list, tuple, set)):
+            raw_items = list(value)
+        else:
+            raise ValueError("TARAVYA_DEV_EMAILS must be a list or comma-separated email string")
+        normalized: list[str] = []
+        seen: set[str] = set()
+        for item in raw_items:
+            email = str(item).strip().lower()
+            if email and email not in seen:
+                seen.add(email)
+                normalized.append(email)
+        return normalized
 
     @model_validator(mode="after")
     def _validate_auth_secrets(self) -> Self:

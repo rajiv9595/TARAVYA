@@ -2,7 +2,7 @@ import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
 import { REFRESH_COOKIE_NAME } from "@/lib/server/auth-constants";
 
-const PROTECTED_PREFIXES = ["/workspace", "/profiles"];
+const PROTECTED_PREFIXES = ["/workspace", "/profiles", "/dev"];
 
 export function proxy(request: NextRequest): NextResponse {
   const { pathname } = request.nextUrl;
@@ -27,5 +27,5 @@ export function proxy(request: NextRequest): NextResponse {
 }
 
 export const config = {
-  matcher: ["/", "/workspace/:path*", "/profiles/:path*"],
+  matcher: ["/", "/workspace/:path*", "/profiles/:path*", "/dev", "/dev/:path*"],
 };

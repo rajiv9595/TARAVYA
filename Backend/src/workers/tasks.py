@@ -9,6 +9,7 @@ from collections.abc import Awaitable, Callable
 from typing import Any, cast
 from uuid import UUID, uuid4
 
+import httpx
 from arq import Retry
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -18,12 +19,15 @@ from src.astro_engine.core.ephemeris import EphemerisEngine
 from src.core.config import Settings
 from src.core.exceptions import NotFoundError
 from src.core.logging import correlation_context
+from src.integrations.gemini_client import build_embedding_provider, build_rule_extractor
 from src.repositories.idempotency_repo import IdempotencyRepository
 from src.repositories.job_repo import JobRepository
 from src.repositories.profile_repo import BirthProfileRepository
+from src.repositories.rag_repo import IngestionJobRepository
 from src.repositories.refresh_token_repo import RefreshTokenRepository
 from src.repositories.webhook_repo import WebhookEventRepository
 from src.services.chart_service import ChartService
+from src.services.ingestion_service import DevKnowledgeService
 from src.services.pdf_service import VedicKundliPdfGenerator
 from src.services.storage import ArtifactStorage
 from src.workers.settings import compute_backoff_defer
@@ -251,3 +255,56 @@ async def purge_expired_refresh_tokens_cron(ctx: dict[str, Any]) -> dict[str, in
 
         logger.info("Purged %d expired refresh_tokens row(s)", total_deleted)
     return {"deleted_count": total_deleted}
+
+
+async def ingest_knowledge_source_task(
+    ctx: dict[str, Any],
+    job_id_str: str,
+    ingestion_job_id_str: str,
+    correlation_id: str | None = None,
+) -> dict[str, Any]:
+    """Extract candidate astrological rules from uploaded text/PDF and store for review."""
+    job_id = UUID(job_id_str)
+    ingestion_job_id = UUID(ingestion_job_id_str)
+
+    async def _do_work(session: AsyncSession) -> dict[str, Any]:
+        settings = cast(Settings, ctx["settings"])
+        http_client = cast(httpx.AsyncClient | None, ctx.get("gemini_http_client"))
+        embedding_provider = build_embedding_provider(settings, http_client=http_client)
+        rule_extractor = build_rule_extractor(settings, http_client=http_client)
+        service = DevKnowledgeService(
+            embedding_provider=embedding_provider,
+            rule_extractor=rule_extractor,
+        )
+        updated = await service.process_ingestion_job(
+            session,
+            ingestion_job_id=ingestion_job_id,
+        )
+        await session.commit()
+        return {
+            "ingestion_job_id": str(updated.id),
+            "chunk_count": updated.chunk_count,
+            "extracted_rules_count": updated.extracted_rules_count,
+            "extractor": rule_extractor.extractor_name,
+        }
+
+    try:
+        return await _run_with_dlq(
+            ctx,
+            job_id=job_id,
+            job_type="ingest_knowledge_source",
+            payload={"ingestion_job_id": ingestion_job_id_str},
+            correlation_id=correlation_id,
+            work_fn=_do_work,
+        )
+    except Exception as exc:
+        if not isinstance(exc, Retry):
+            session_factory = cast(async_sessionmaker[AsyncSession], ctx["session_factory"])
+            async with session_factory() as err_session:
+                repo = IngestionJobRepository(err_session)
+                await repo.mark_failed(
+                    ingestion_job_id,
+                    error_message=f"Ingestion failed: {type(exc).__name__}: {exc}",
+                )
+                await err_session.commit()
+        raise

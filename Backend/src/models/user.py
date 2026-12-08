@@ -87,5 +87,5 @@ class User(Base):
     __table_args__ = (
         UniqueConstraint("email", name="uq_users_email"),
         CheckConstraint("version >= 1", name="version_positive"),
-        CheckConstraint("role IN ('user', 'admin')", name="role_valid"),
+        CheckConstraint("role IN ('user', 'admin', 'developer')", name="role_valid"),
     )

@@ -6,6 +6,7 @@ import asyncio
 import os
 from typing import Any, ClassVar
 
+import httpx
 from arq.cron import CronJob, cron
 from sqlalchemy.ext.asyncio import AsyncEngine
 
@@ -19,6 +20,7 @@ from src.services.storage import LocalArtifactStorage
 from src.workers.settings import default_worker_redis_settings
 from src.workers.tasks import (
     generate_kundli_pdf_task,
+    ingest_knowledge_source_task,
     process_meta_webhook_task,
     purge_expired_idempotency_keys_cron,
     purge_expired_refresh_tokens_cron,
@@ -39,6 +41,10 @@ async def startup(ctx: dict[str, Any], *, settings: Settings | None = None) -> N
     storage = LocalArtifactStorage(runtime_settings.artifacts_dir)
     pdf_generator = VedicKundliPdfGenerator()
     compute_semaphore = asyncio.Semaphore(runtime_settings.astro_compute_max_concurrency)
+    gemini_http_client = httpx.AsyncClient(
+        timeout=httpx.Timeout(runtime_settings.gemini_timeout_seconds),
+        follow_redirects=False,
+    )
 
     ctx["settings"] = runtime_settings
     ctx["ephemeris"] = ephemeris
@@ -48,10 +54,14 @@ async def startup(ctx: dict[str, Any], *, settings: Settings | None = None) -> N
     ctx["storage"] = storage
     ctx["pdf_generator"] = pdf_generator
     ctx["compute_semaphore"] = compute_semaphore
+    ctx["gemini_http_client"] = gemini_http_client
 
 
 async def shutdown(ctx: dict[str, Any]) -> None:
-    """Tear down Redis and PostgreSQL pools cleanly on worker exit."""
+    """Tear down HTTP clients, Redis, and PostgreSQL pools cleanly on worker exit."""
+    gemini_http_client = ctx.get("gemini_http_client")
+    if isinstance(gemini_http_client, httpx.AsyncClient):
+        await gemini_http_client.aclose()
     redis = ctx.get("redis")
     if redis is not None:
         await close_redis_client(redis)
@@ -65,6 +75,7 @@ class WorkerSettings:
 
     functions: ClassVar[list[Any]] = [
         generate_kundli_pdf_task,
+        ingest_knowledge_source_task,
         process_meta_webhook_task,
     ]
     cron_jobs: ClassVar[list[CronJob]] = [

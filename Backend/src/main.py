@@ -53,6 +53,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             timeout=httpx.Timeout(runtime_settings.geoapify_timeout_seconds),
             follow_redirects=False,
         )
+        gemini_http_client = httpx.AsyncClient(
+            timeout=httpx.Timeout(runtime_settings.gemini_timeout_seconds),
+            follow_redirects=False,
+        )
         timezone_finder = await asyncio.to_thread(TimezoneFinder, in_memory=True)
         timezone_finder_lock = threading.Lock()
 
@@ -71,12 +75,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.artifact_storage = artifact_storage
         app.state.arq_pool = arq_pool
         app.state.geoapify_http_client = geoapify_http_client
+        app.state.gemini_http_client = gemini_http_client
         app.state.timezone_finder = timezone_finder
         app.state.timezone_finder_lock = timezone_finder_lock
 
         try:
             yield
         finally:
+            await gemini_http_client.aclose()
             await geoapify_http_client.aclose()
             if arq_pool is not None:
                 await arq_pool.aclose()
@@ -94,7 +100,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         CORSMiddleware,
         allow_origins=runtime_settings.cors_allowed_origins,
         allow_credentials=False,
-        allow_methods=["GET", "POST", "OPTIONS"],
+        allow_methods=["GET", "POST", "PATCH", "OPTIONS"],
         allow_headers=[
             "Authorization",
             "Content-Type",

@@ -1,6 +1,6 @@
 services:
   postgres:
-    image: postgres:16-alpine
+    image: pgvector/pgvector:pg16
     container_name: taravya-postgres
     restart: unless-stopped
     environment:
@@ -51,6 +51,12 @@ services:
       TARAVYA_EPHE_DIR: /app/ephe
       TARAVYA_ARTIFACTS_DIR: /app/artifacts
       TARAVYA_JWT_SECRET_KEY: ${TARAVYA_JWT_SECRET_KEY:-}
+      TARAVYA_GEMINI_API_KEY: ${TARAVYA_GEMINI_API_KEY:-}
+      TARAVYA_GEMINI_EMBEDDING_MODEL: ${TARAVYA_GEMINI_EMBEDDING_MODEL:-gemini-embedding-001}
+      TARAVYA_GEMINI_EXTRACTION_MODEL: ${TARAVYA_GEMINI_EXTRACTION_MODEL:-gemini-2.5-flash}
+      TARAVYA_GEMINI_TIMEOUT_SECONDS: ${TARAVYA_GEMINI_TIMEOUT_SECONDS:-15.0}
+      TARAVYA_EMBEDDING_DIMENSION: ${TARAVYA_EMBEDDING_DIMENSION:-768}
+      TARAVYA_DEV_EMAILS: ${TARAVYA_DEV_EMAILS:-[]}
     volumes:
       - ./ephe:/app/ephe:ro
       - taravya_artifacts:/app/artifacts

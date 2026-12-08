@@ -79,7 +79,7 @@ class UserResponse(BaseModel):
 
     id: UUID
     email: str
-    role: Literal["user", "admin"]
+    role: Literal["user", "admin", "developer"]
     is_active: bool
     created_at: datetime
 

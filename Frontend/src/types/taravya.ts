@@ -1,6 +1,8 @@
 import type { components } from "@/types/api.generated";
 
-export type UserResponse = components["schemas"]["UserResponse"];
+export type UserResponse = Omit<components["schemas"]["UserResponse"], "role"> & {
+  role: "user" | "admin" | "developer";
+};
 export type AuthRegisterRequest = components["schemas"]["AuthRegisterRequest"];
 export type AuthLoginRequest = components["schemas"]["AuthLoginRequest"];
 export type AuthTokenResponse = components["schemas"]["AuthTokenResponse"];

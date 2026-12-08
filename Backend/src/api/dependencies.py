@@ -18,6 +18,12 @@ from timezonefinder import TimezoneFinder
 from src.astro_engine.core.ephemeris import EphemerisEngine
 from src.core.config import Settings
 from src.core.exceptions import AuthenticationError, AuthorizationError
+from src.integrations.gemini_client import (
+    EmbeddingProvider,
+    RuleExtractor,
+    build_embedding_provider,
+    build_rule_extractor,
+)
 from src.models.user import User
 from src.repositories.user_repo import UserRepository
 from src.repositories.webhook_repo import WebhookEventRepository
@@ -25,9 +31,11 @@ from src.services.ai_analysis_service import AIAnalysisService
 from src.services.auth_service import AuthService, decode_access_token
 from src.services.chart_service import ChartService
 from src.services.idempotency_service import IdempotencyService
+from src.services.ingestion_service import DevKnowledgeService
 from src.services.job_service import JobService
 from src.services.location_service import GeoapifyLocationService
 from src.services.profile_service import ProfileService
+from src.services.rag_service import HybridRAGService
 from src.services.storage import ArtifactStorage
 from src.services.transit_service import TransitService
 
@@ -260,3 +268,69 @@ def require_admin(
             code="ADMIN_REQUIRED",
         )
     return current_user
+
+
+def is_developer_user(user: User, settings: Settings) -> bool:
+    """Return True only when user carries ``developer`` role or allowlisted email."""
+    return user.role == "developer" or user.email.strip().lower() in set(settings.dev_emails)
+
+
+def get_current_developer(
+    current_user: Annotated[User, Depends(get_current_user)],
+    settings: Annotated[Settings, Depends(get_app_settings)],
+) -> User:
+    """Enforce developer RBAC on ``/api/v1/dev/*`` endpoints (``403 FORBIDDEN`` otherwise)."""
+    if not is_developer_user(current_user, settings):
+        raise AuthorizationError(
+            "Developer access is required for this endpoint.",
+            code="FORBIDDEN",
+        )
+    return current_user
+
+
+def get_gemini_http_client(request: Request) -> httpx.AsyncClient | None:
+    """Return shared async HTTP client initialized for Gemini API requests."""
+    return cast(
+        "httpx.AsyncClient | None",
+        getattr(request.app.state, "gemini_http_client", None),
+    )
+
+
+def get_embedding_provider(
+    request: Request,
+    settings: Annotated[Settings, Depends(get_app_settings)],
+) -> EmbeddingProvider:
+    """Resolve active ``EmbeddingProvider`` honoring non-dev secret enforcement."""
+    return build_embedding_provider(
+        settings,
+        http_client=get_gemini_http_client(request),
+    )
+
+
+def get_rule_extractor(
+    request: Request,
+    settings: Annotated[Settings, Depends(get_app_settings)],
+) -> RuleExtractor:
+    """Resolve active ``RuleExtractor`` honoring non-dev secret enforcement."""
+    return build_rule_extractor(
+        settings,
+        http_client=get_gemini_http_client(request),
+    )
+
+
+def get_hybrid_rag_service(
+    embedding_provider: Annotated[EmbeddingProvider, Depends(get_embedding_provider)],
+) -> HybridRAGService:
+    """Build request-scoped ``HybridRAGService``."""
+    return HybridRAGService(embedding_provider=embedding_provider)
+
+
+def get_dev_knowledge_service(
+    embedding_provider: Annotated[EmbeddingProvider, Depends(get_embedding_provider)],
+    rule_extractor: Annotated[RuleExtractor, Depends(get_rule_extractor)],
+) -> DevKnowledgeService:
+    """Build request-scoped ``DevKnowledgeService``."""
+    return DevKnowledgeService(
+        embedding_provider=embedding_provider,
+        rule_extractor=rule_extractor,
+    )

@@ -31,6 +31,18 @@ import type {
   TransitSnapshotRequestPayload,
 } from "@/types/transits";
 import type { VedicChartEnvelope, VedicChartRequestPayload } from "@/types/vedic";
+import type {
+  AstrologicalRulePayload,
+  DevAccessResponsePayload,
+  IngestionJobListResponsePayload,
+  IngestionJobPayload,
+  RagSearchRequestPayload,
+  RagSearchResponsePayload,
+  RuleCreateRequestPayload,
+  RuleListResponsePayload,
+  RulePatchRequestPayload,
+  TextIngestRequestPayload,
+} from "@/types/dev";
 
 export function getPublicApiBaseUrl(): string {
   const raw = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://127.0.0.1:8080";
@@ -68,7 +80,7 @@ async function fetchWithAuthRetry(
     if (token) {
       headers.set("Authorization", `Bearer ${token}`);
     }
-    if (init.body && !headers.has("Content-Type")) {
+    if (init.body && !(init.body instanceof FormData) && !headers.has("Content-Type")) {
       headers.set("Content-Type", "application/json");
     }
     return fetch(url, {
@@ -346,6 +358,129 @@ export async function autocompleteLocations(
       method: "POST",
       body: JSON.stringify(payload),
       signal,
+    },
+  );
+  return data;
+}
+
+export async function checkDevAccess(
+  auth: ApiFetchAuthContext,
+): Promise<DevAccessResponsePayload> {
+  const { data } = await apiFetch<DevAccessResponsePayload>(
+    "/api/v1/dev/access",
+    auth,
+    { method: "GET" },
+  );
+  return data;
+}
+
+export async function fetchDevRules(
+  auth: ApiFetchAuthContext,
+  queryString = "",
+): Promise<RuleListResponsePayload> {
+  const { data } = await apiFetch<RuleListResponsePayload>(
+    `/api/v1/dev/rules${queryString}`,
+    auth,
+    { method: "GET" },
+  );
+  return data;
+}
+
+export async function createDevRule(
+  auth: ApiFetchAuthContext,
+  payload: RuleCreateRequestPayload,
+): Promise<AstrologicalRulePayload> {
+  const { data } = await apiFetch<AstrologicalRulePayload>(
+    "/api/v1/dev/rules",
+    auth,
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    },
+  );
+  return data;
+}
+
+export async function patchDevRule(
+  auth: ApiFetchAuthContext,
+  ruleId: string,
+  payload: RulePatchRequestPayload,
+): Promise<AstrologicalRulePayload> {
+  const { data } = await apiFetch<AstrologicalRulePayload>(
+    `/api/v1/dev/rules/${encodeURIComponent(ruleId)}`,
+    auth,
+    {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    },
+  );
+  return data;
+}
+
+export async function fetchDevIngestionJobs(
+  auth: ApiFetchAuthContext,
+  limit = 20,
+): Promise<IngestionJobListResponsePayload> {
+  const { data } = await apiFetch<IngestionJobListResponsePayload>(
+    `/api/v1/dev/ingest?limit=${limit}`,
+    auth,
+    { method: "GET" },
+  );
+  return data;
+}
+
+export async function submitDevTextIngestion(
+  auth: ApiFetchAuthContext,
+  payload: TextIngestRequestPayload,
+): Promise<IngestionJobPayload> {
+  const { data } = await apiFetch<IngestionJobPayload>(
+    "/api/v1/dev/ingest",
+    auth,
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    },
+  );
+  return data;
+}
+
+export async function submitDevPdfIngestion(
+  auth: ApiFetchAuthContext,
+  formData: FormData,
+): Promise<IngestionJobPayload> {
+  const { data } = await apiFetch<IngestionJobPayload>(
+    "/api/v1/dev/ingest",
+    auth,
+    {
+      method: "POST",
+      body: formData,
+    },
+  );
+  return data;
+}
+
+export async function fetchDevIngestionJob(
+  auth: ApiFetchAuthContext,
+  jobId: string,
+): Promise<IngestionJobPayload> {
+  const { data } = await apiFetch<IngestionJobPayload>(
+    `/api/v1/dev/ingest/${encodeURIComponent(jobId)}`,
+    auth,
+    { method: "GET" },
+  );
+  return data;
+}
+
+export async function searchDevRag(
+  auth: ApiFetchAuthContext,
+  payload: RagSearchRequestPayload,
+): Promise<RagSearchResponsePayload> {
+  const { data } = await apiFetch<RagSearchResponsePayload>(
+    "/api/v1/dev/rag/search",
+    auth,
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
     },
   );
   return data;
