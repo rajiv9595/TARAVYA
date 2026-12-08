@@ -353,7 +353,7 @@ def get_llm_provider(
     request: Request,
     settings: Annotated[Settings, Depends(get_app_settings)],
 ) -> LLMProvider:
-    """Resolve active reasoning ``LLMProvider`` for specialists and synthesis."""
+    """Resolve active reasoning ``LLMProvider`` (or configured multi-provider chain)."""
     return build_council_llm_provider(
         settings,
         http_client=get_gemini_http_client(request),
@@ -364,7 +364,7 @@ def get_router_llm_provider(
     request: Request,
     settings: Annotated[Settings, Depends(get_app_settings)],
 ) -> LLMProvider:
-    """Resolve fast lightweight ``LLMProvider`` for Node 0 intent/emotion routing."""
+    """Resolve fast lightweight ``LLMProvider`` (or configured multi-provider chain) for Node 0."""
     return build_router_llm_provider(
         settings,
         http_client=get_gemini_http_client(request),

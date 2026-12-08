@@ -7,7 +7,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Any, Literal, Self
 
-from pydantic import AliasChoices, Field, field_validator, model_validator
+from pydantic import AliasChoices, Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 
@@ -89,6 +89,17 @@ class Settings(BaseSettings):
     gemini_council_timeout_seconds: float = Field(default=60.0, gt=1.0, le=180.0)
     gemini_transient_retry_attempts: int = Field(default=2, ge=0, le=5)
     gemini_transient_retry_delay_seconds: float = Field(default=1.5, ge=0.0, le=15.0)
+    fallback_llm_base_url: str | None = Field(default=None)
+    fallback_llm_api_key: SecretStr | None = Field(default=None)
+    fallback_llm_models: Annotated[list[str], NoDecode] = Field(
+        default_factory=lambda: [
+            "nvidia/nemotron-3.5-bolt-e4b",
+            "poolside/laguna-xs-2.1",
+            "nvidia/nemotron-3.5-lightning-30b-a3b",
+        ]
+    )
+    fallback_llm_timeout_seconds: float = Field(default=45.0, gt=0.5, le=180.0)
+    llm_provider_order: str = Field(default="gemini,fallback")
     embedding_dimension: int = Field(default=768, ge=64, le=3072)
     dev_emails: Annotated[list[str], NoDecode] = Field(default_factory=list)
 
@@ -192,6 +203,46 @@ class Settings(BaseSettings):
         return cls._parse_str_list_input(
             value, field_name="TARAVYA_GEMINI_FALLBACK_MODELS", lowercase=False
         )
+
+    @field_validator("fallback_llm_base_url", mode="before")
+    @classmethod
+    def _validate_fallback_llm_base_url(cls, value: Any) -> str | None:
+        if value is None:
+            return None
+        stripped = str(value).strip().rstrip("/")
+        if not stripped:
+            return None
+        if not stripped.startswith(("https://", "http://")):
+            raise ValueError(
+                "TARAVYA_FALLBACK_LLM_BASE_URL must begin with 'http://' or 'https://'"
+            )
+        return stripped
+
+    @field_validator("fallback_llm_models", mode="before")
+    @classmethod
+    def _normalize_fallback_llm_models(cls, value: Any) -> list[str]:
+        return cls._parse_str_list_input(
+            value, field_name="TARAVYA_FALLBACK_LLM_MODELS", lowercase=False
+        )
+
+    @field_validator("llm_provider_order")
+    @classmethod
+    def _validate_llm_provider_order(cls, value: str) -> str:
+        allowed = {"gemini", "fallback"}
+        parsed = cls._parse_str_list_input(
+            value, field_name="TARAVYA_LLM_PROVIDER_ORDER", lowercase=True
+        )
+        if not parsed:
+            raise ValueError(
+                "TARAVYA_LLM_PROVIDER_ORDER must specify at least one of 'gemini' or 'fallback'"
+            )
+        invalid = [item for item in parsed if item not in allowed]
+        if invalid:
+            raise ValueError(
+                f"TARAVYA_LLM_PROVIDER_ORDER contains unsupported provider(s): {invalid!r}; "
+                "expected 'gemini' and/or 'fallback'"
+            )
+        return ",".join(parsed)
 
     @model_validator(mode="after")
     def _sync_gemini_chat_model_compat(self) -> Self:

@@ -12,13 +12,16 @@ from typing import Any
 
 import httpx
 import pytest
+from pydantic import SecretStr
 from src.ai_council.graph import NeuroSymbolicCouncilService
 from src.ai_council.state import normalize_domain_for_rag
 from src.api.dependencies import (
     get_ai_fact_pack_builder,
     get_current_user,
     get_db_session,
+    get_llm_provider,
     get_neuro_symbolic_council_service,
+    get_router_llm_provider,
 )
 from src.astro_engine.core.ephemeris import EphemerisEngine
 from src.core.config import Settings
@@ -28,8 +31,15 @@ from src.integrations.gemini_client import (
     DeterministicStubLLMProvider,
     GeminiLLMProvider,
     build_council_llm_provider,
+    build_embedding_provider,
     build_llm_provider,
     build_router_llm_provider,
+)
+from src.integrations.openai_compat_client import (
+    ChainedLLMProvider,
+    OpenAICompatibleLLMProvider,
+    extract_json_object,
+    strip_reasoning_tags,
 )
 from src.main import create_app
 from src.models.ai_chat import AiChatMessage, AiChatSession
@@ -49,6 +59,7 @@ from src.repositories.rag_repo import (
 )
 from src.services.ai_fact_pack import AiFactPackBuilder
 from src.services.rag_service import HybridRAGService
+from starlette.requests import Request
 
 from tests.conftest import TEST_JWT_SECRET
 
@@ -1648,3 +1659,256 @@ async def test_council_tiered_routing_rich_fact_pack_and_greeting_api_flag(
         asst_items = [m for m in hist_res.json()["items"] if m["role"] == "assistant"]
         assert asst_items[0]["verification_report"]["is_greeting"] is True
         assert asst_items[1]["verification_report"]["is_greeting"] is False
+
+
+@pytest.mark.unit
+def test_openai_compat_strip_reasoning_and_extract_json_helpers() -> None:
+    assert strip_reasoning_tags("<think>step 1\nstep 2</think>  Final prose  ") == "Final prose"
+    assert strip_reasoning_tags("partial reasoning</think> Clean answer") == "Clean answer"
+    assert strip_reasoning_tags("<think>cut off before closing") == ""
+
+    assert extract_json_object('<think>reasoning</think>\n```json\n{"route": "vedic"}\n```') == {
+        "route": "vedic"
+    }
+    assert extract_json_object('Preface text {"ok": true, "nested": {"k": 1}} trailing') == {
+        "ok": True,
+        "nested": {"k": 1},
+    }
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_openai_compat_provider_response_format_retry_failover_and_redaction(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    api_secret = "nvapi-super-secret-token-value"
+    sentinel_prompt = "PRIVATE_USER_ASTRO_QUESTION_DO_NOT_LOG"
+    requests_seen: list[tuple[str, dict[str, object], str]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content.decode("utf-8"))
+        auth_header = request.headers.get("authorization", "")
+        requests_seen.append((str(request.url), body, auth_header))
+        model = str(body.get("model", ""))
+
+        if model == "deepseek-ai/deepseek-v4.1-flash":
+            if "response_format" in body:
+                return httpx.Response(
+                    400,
+                    json={"error": {"message": "response_format json_object is unsupported"}},
+                )
+            if "RETURN_PROSE" in str(body["messages"][-1]["content"]):
+                return httpx.Response(
+                    200,
+                    json={
+                        "choices": [
+                            {"message": {"content": "<think>trace</think>\nConcise synthesis."}}
+                        ]
+                    },
+                )
+            return httpx.Response(
+                200,
+                json={
+                    "choices": [
+                        {
+                            "message": {
+                                "content": '<think>check timing</think>\n```json\n{"intent": "career"}\n```'
+                            }
+                        }
+                    ]
+                },
+            )
+
+        if model == "z-ai/glm-5.3":
+            return httpx.Response(
+                503,
+                text=f"Upstream overloaded Bearer {api_secret}",
+            )
+
+        return httpx.Response(
+            200,
+            json={"choices": [{"message": {"content": '{"recovered": true}'}}]},
+        )
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        provider = OpenAICompatibleLLMProvider(
+            base_url="https://integrate.api.nvidia.com/v1/",
+            api_key=api_secret,
+            models=[
+                "deepseek-ai/deepseek-v4.1-flash",
+                "z-ai/glm-5.3",
+                "meta/llama-3.3-70b-instruct",
+            ],
+            timeout_seconds=12.0,
+            http_client=client,
+        )
+
+        with caplog.at_level(logging.INFO):
+            parsed = await provider.generate_json(
+                system_prompt="SYSTEM_DO_NOT_LOG",
+                user_prompt=sentinel_prompt,
+            )
+            prose = await provider.generate_text(
+                system_prompt="SYSTEM_DO_NOT_LOG",
+                user_prompt=f"{sentinel_prompt} RETURN_PROSE",
+            )
+
+    assert parsed == {"intent": "career"}
+    assert prose == "Concise synthesis."
+    assert provider.last_used_model == "deepseek-ai/deepseek-v4.1-flash"
+    assert requests_seen[0][0] == "https://integrate.api.nvidia.com/v1/chat/completions"
+    assert requests_seen[0][2] == f"Bearer {api_secret}"
+    assert "response_format" in requests_seen[0][1]
+    assert "response_format" not in requests_seen[1][1]
+
+    # Verify model failover and API-key redaction when all models fail.
+    def fail_all_handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            503,
+            text=f"Service down while using Bearer {api_secret} api_key={api_secret}",
+        )
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(fail_all_handler)) as fail_client:
+        fail_provider = OpenAICompatibleLLMProvider(
+            base_url="https://integrate.api.nvidia.com/v1",
+            api_key=api_secret,
+            models=["z-ai/glm-5.3", "meta/llama-3.3-70b-instruct"],
+            http_client=fail_client,
+        )
+        with caplog.at_level(logging.INFO), pytest.raises(ExternalServiceError) as exc_info:
+            await fail_provider.generate_text(
+                system_prompt="SYSTEM_DO_NOT_LOG",
+                user_prompt=sentinel_prompt,
+            )
+
+    assert api_secret not in exc_info.value.message
+    assert "[REDACTED]" in exc_info.value.message
+    assert api_secret not in caplog.text
+    assert sentinel_prompt not in caplog.text
+    assert "SYSTEM_DO_NOT_LOG" not in caplog.text
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_chained_llm_provider_immediate_gemini_failover_and_winning_log(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    settings = _settings(
+        gemini_api_key="gemini-live-key",
+        gemini_fallback_models=["gemini-2.5-flash"],
+        gemini_transient_retry_attempts=4,
+        fallback_llm_base_url="https://integrate.api.nvidia.com/v1",
+        fallback_llm_api_key=SecretStr("nvapi-live-key"),
+        fallback_llm_models=["deepseek-ai/deepseek-v4.1-flash", "z-ai/glm-5.3"],
+        llm_provider_order="gemini,fallback",
+    )
+
+    called_endpoints: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        url = str(request.url)
+        called_endpoints.append(url)
+        if "generativelanguage.googleapis.com" in url:
+            if len(called_endpoints) == 1:
+                return httpx.Response(503, json={"error": {"message": "UNAVAILABLE"}})
+            return httpx.Response(429, json={"error": {"message": "RESOURCE_EXHAUSTED"}})
+        if "integrate.api.nvidia.com/v1/chat/completions" in url:
+            return httpx.Response(
+                200,
+                json={"choices": [{"message": {"content": '{"status": "nim_recovered"}'}}]},
+            )
+        return httpx.Response(404)
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        provider = build_council_llm_provider(settings, http_client=client)
+        assert isinstance(provider, ChainedLLMProvider)
+        labels = [name for name, _ in provider.providers]
+        assert labels == ["gemini", "fallback"]
+        primary_gemini = provider.providers[0][1]
+        assert isinstance(primary_gemini, GeminiLLMProvider)
+        # Chained Gemini must try only 1 fast round (zero transient sleep retries).
+        assert primary_gemini._max_transient_retries == 0
+
+        with caplog.at_level(logging.INFO):
+            result = await provider.generate_json(
+                system_prompt="SYS_PROMPT_PRIVATE",
+                user_prompt="USER_PROMPT_PRIVATE",
+            )
+
+    assert result == {"status": "nim_recovered"}
+    # Primary + 1 Gemini fallback model (1 round each = 2 Gemini calls), then 1 NIM call.
+    gemini_calls = [u for u in called_endpoints if "generativelanguage.googleapis.com" in u]
+    nim_calls = [u for u in called_endpoints if "integrate.api.nvidia.com" in u]
+    assert len(gemini_calls) == 2
+    assert len(nim_calls) == 1
+
+    success_records = [rec for rec in caplog.records if "llm_provider_selected" in rec.getMessage()]
+    assert success_records
+    msg = success_records[-1].getMessage()
+    assert "provider=fallback" in msg
+    assert "model=deepseek-ai/deepseek-v4.1-flash" in msg
+    assert "fallback_used=True" in msg
+    assert "gemini-live-key" not in caplog.text
+    assert "nvapi-live-key" not in caplog.text
+    assert "USER_PROMPT_PRIVATE" not in caplog.text
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_llm_provider_order_fallback_first_and_di_wiring() -> None:
+    from types import SimpleNamespace
+
+    called_hosts: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        called_hosts.append(request.url.host)
+        if request.url.host == "integrate.api.nvidia.com":
+            return httpx.Response(
+                200,
+                json={"choices": [{"message": {"content": "<think>ok</think>NIM answered first"}}]},
+            )
+        return httpx.Response(
+            200,
+            json={
+                "candidates": [
+                    {"content": {"parts": [{"text": "Gemini answered"}]}, "finishReason": "STOP"}
+                ]
+            },
+        )
+
+    settings = _settings(
+        gemini_api_key="gemini-live-key",
+        fallback_llm_base_url="https://integrate.api.nvidia.com/v1",
+        fallback_llm_api_key=SecretStr("nvapi-live-key"),
+        fallback_llm_models=["deepseek-ai/deepseek-v4.1-flash"],
+        llm_provider_order="fallback,gemini",
+    )
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        dummy_app = SimpleNamespace(state=SimpleNamespace(gemini_http_client=client))
+        request = Request({"type": "http", "app": dummy_app})
+
+        router_provider = get_router_llm_provider(request, settings)
+        council_provider = get_llm_provider(request, settings)
+
+        assert isinstance(router_provider, ChainedLLMProvider)
+        assert isinstance(council_provider, ChainedLLMProvider)
+        assert [name for name, _ in router_provider.providers] == ["fallback", "gemini"]
+        assert [name for name, _ in council_provider.providers] == ["fallback", "gemini"]
+
+        answer = await router_provider.generate_text(
+            system_prompt="sys",
+            user_prompt="usr",
+        )
+
+    assert answer == "NIM answered first"
+    assert called_hosts == ["integrate.api.nvidia.com"]
+
+    # Embeddings and single-provider Gemini mode remain completely unchanged.
+    gemini_only_settings = _settings(gemini_api_key="gemini-live-key")
+    gemini_only_router = build_router_llm_provider(gemini_only_settings)
+    assert isinstance(gemini_only_router, GeminiLLMProvider)
+    assert gemini_only_router.model_name == gemini_only_settings.gemini_router_model
+
+    emb = build_embedding_provider(gemini_only_settings)
+    assert emb.model_name == "gemini-embedding-001"

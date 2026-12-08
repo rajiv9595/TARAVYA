@@ -1694,17 +1694,71 @@ def _build_llm_provider_for_model(
     timeout_seconds: float,
     http_client: httpx.AsyncClient | None = None,
 ) -> LLMProvider:
+    from src.integrations.openai_compat_client import (
+        ChainedLLMProvider,
+        OpenAICompatibleLLMProvider,
+    )
+
     api_key = (settings.gemini_api_key or "").strip()
-    if api_key:
-        return GeminiLLMProvider(
-            api_key=api_key,
-            model_name=model_name,
-            fallback_models=settings.gemini_fallback_models,
-            timeout_seconds=timeout_seconds,
-            http_client=http_client,
-            max_transient_retries=settings.gemini_transient_retry_attempts,
-            retry_delay_seconds=_resolve_retry_delay(settings),
-        )
+    fallback_base_url = (settings.fallback_llm_base_url or "").strip()
+    fallback_api_key = (
+        settings.fallback_llm_api_key.get_secret_value().strip()
+        if settings.fallback_llm_api_key is not None
+        else ""
+    )
+    fallback_configured = bool(
+        fallback_base_url and fallback_api_key and settings.fallback_llm_models
+    )
+
+    provider_order = [
+        name.strip().lower() for name in settings.llm_provider_order.split(",") if name.strip()
+    ]
+    if not provider_order:
+        provider_order = ["gemini", "fallback"]
+
+    gemini_enabled = bool(api_key and "gemini" in provider_order)
+    fallback_enabled = bool(fallback_configured and "fallback" in provider_order)
+    chained_with_fallback = gemini_enabled and fallback_enabled
+
+    ordered_providers: list[tuple[str, LLMProvider]] = []
+    for provider_name in provider_order:
+        if provider_name == "gemini" and api_key:
+            ordered_providers.append(
+                (
+                    "gemini",
+                    GeminiLLMProvider(
+                        api_key=api_key,
+                        model_name=model_name,
+                        fallback_models=settings.gemini_fallback_models,
+                        timeout_seconds=timeout_seconds,
+                        http_client=http_client,
+                        # Fail over immediately after 1 fast round when fallback LLM is chained.
+                        max_transient_retries=(
+                            0 if chained_with_fallback else settings.gemini_transient_retry_attempts
+                        ),
+                        retry_delay_seconds=_resolve_retry_delay(settings),
+                    ),
+                )
+            )
+        elif provider_name == "fallback" and fallback_configured:
+            ordered_providers.append(
+                (
+                    "fallback",
+                    OpenAICompatibleLLMProvider(
+                        base_url=fallback_base_url,
+                        api_key=fallback_api_key,
+                        models=settings.fallback_llm_models,
+                        timeout_seconds=settings.fallback_llm_timeout_seconds,
+                        http_client=http_client,
+                    ),
+                )
+            )
+
+    if len(ordered_providers) > 1:
+        return ChainedLLMProvider(ordered_providers)
+    if len(ordered_providers) == 1:
+        return ordered_providers[0][1]
+
     if settings.env in ("development", "test"):
         return DeterministicStubLLMProvider()
     raise ExternalServiceError(
