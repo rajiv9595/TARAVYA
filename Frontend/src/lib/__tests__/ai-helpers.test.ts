@@ -1,0 +1,70 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import type { ConsultResponsePayload } from "../../types/ai.ts";
+import {
+  AI_QUICK_PROMPTS,
+  formatConvergenceBadge,
+  formatEmotionDisplayLabel,
+  formatSystemDisplayName,
+  getStanceBadgeStyle,
+  mapConsultResponseToAssistantMessage,
+  validateKpHoraryInput,
+} from "../ai-helpers.ts";
+
+describe("ai-helpers", () => {
+  it("validates KP 1..249 horary number strictly", () => {
+    assert.deepEqual(validateKpHoraryInput("   "), { ok: true, value: null });
+    assert.deepEqual(validateKpHoraryInput("108"), { ok: true, value: 108 });
+    assert.equal(validateKpHoraryInput("0").ok, false);
+    assert.equal(validateKpHoraryInput("250").ok, false);
+    assert.equal(validateKpHoraryInput("12.5").ok, false);
+    assert.equal(validateKpHoraryInput("abc").ok, false);
+  });
+
+  it("formats convergence percentages, stances, and emotion labels cleanly", () => {
+    const high = formatConvergenceBadge(0.884, "high_convergence");
+    assert.equal(high.pctText, "88%");
+    assert.equal(high.labelText, "88% High Convergence");
+
+    const div = formatConvergenceBadge(0.32, "divergent");
+    assert.equal(div.labelText, "32% Divergent Signals");
+
+    assert.equal(getStanceBadgeStyle("favorable").label, "FAVORABLE");
+    assert.equal(getStanceBadgeStyle("challenging").label, "CHALLENGING");
+    assert.equal(formatSystemDisplayName("gochar_varshaphal"), "Gochar & Varshaphal");
+    assert.equal(formatEmotionDisplayLabel("angry_skeptical"), "Deep Evidence Mode");
+    assert.equal(AI_QUICK_PROMPTS.length, 4);
+  });
+
+  it("maps ConsultResponsePayload into normalized assistant chat transcript item", () => {
+    const payload: ConsultResponsePayload = {
+      session_id: "s-1",
+      user_message_id: "u-1",
+      assistant_message_id: "a-1",
+      response: "Verified answer.",
+      emotion_state: "calm_curious",
+      domain: "career",
+      deep_rethink_mode: false,
+      compassionate_remedy_mode: false,
+      safety_bypass: false,
+      convergence_score: 0.87,
+      convergence_label: "high_convergence",
+      specialist_summaries: [],
+      cited_rules: [],
+      verification_report: {
+        passed: true,
+        checks_run: 5,
+        violations: [],
+        repaired: false,
+        safety_bypass: false,
+      },
+      created_at: "2026-12-08T00:00:00Z",
+    };
+
+    const msg = mapConsultResponseToAssistantMessage(payload);
+    assert.equal(msg.id, "a-1");
+    assert.equal(msg.role, "assistant");
+    assert.equal(msg.content, "Verified answer.");
+    assert.equal(msg.verification_report?.checks_run, 5);
+  });
+});

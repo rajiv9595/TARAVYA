@@ -32,6 +32,14 @@ import type {
 } from "@/types/transits";
 import type { VedicChartEnvelope, VedicChartRequestPayload } from "@/types/vedic";
 import type {
+  AiMessageListResponsePayload,
+  AiSessionListResponsePayload,
+  AiSessionPayload,
+  ConsultRequestPayload,
+  ConsultResponsePayload,
+  CreateAiSessionRequestPayload,
+} from "@/types/ai";
+import type {
   AstrologicalRulePayload,
   DevAccessResponsePayload,
   IngestionJobListResponsePayload,
@@ -477,6 +485,58 @@ export async function searchDevRag(
 ): Promise<RagSearchResponsePayload> {
   const { data } = await apiFetch<RagSearchResponsePayload>(
     "/api/v1/dev/rag/search",
+    auth,
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    },
+  );
+  return data;
+}
+
+export async function createAiSession(
+  auth: ApiFetchAuthContext,
+  payload: CreateAiSessionRequestPayload,
+): Promise<AiSessionPayload> {
+  const { data } = await apiFetch<AiSessionPayload>("/api/v1/ai/sessions", auth, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+  return data;
+}
+
+export async function fetchAiSessions(
+  auth: ApiFetchAuthContext,
+  profileId?: string,
+): Promise<AiSessionListResponsePayload> {
+  const qs = profileId ? `?profile_id=${encodeURIComponent(profileId)}` : "";
+  const { data } = await apiFetch<AiSessionListResponsePayload>(
+    `/api/v1/ai/sessions${qs}`,
+    auth,
+    { method: "GET" },
+  );
+  return data;
+}
+
+export async function fetchAiSessionMessages(
+  auth: ApiFetchAuthContext,
+  sessionId: string,
+): Promise<AiMessageListResponsePayload> {
+  const { data } = await apiFetch<AiMessageListResponsePayload>(
+    `/api/v1/ai/sessions/${encodeURIComponent(sessionId)}/messages`,
+    auth,
+    { method: "GET" },
+  );
+  return data;
+}
+
+export async function consultAiAstrologer(
+  auth: ApiFetchAuthContext,
+  sessionId: string,
+  payload: ConsultRequestPayload,
+): Promise<ConsultResponsePayload> {
+  const { data } = await apiFetch<ConsultResponsePayload>(
+    `/api/v1/ai/sessions/${encodeURIComponent(sessionId)}/consult`,
     auth,
     {
       method: "POST",

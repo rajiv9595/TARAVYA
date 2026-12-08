@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { BirthProfileFormModal } from "@/components/workspace/BirthProfileFormModal";
 import { BirthProfilesLedger } from "@/components/workspace/BirthProfilesLedger";
+import { AiAstrologerWorkspace } from "@/components/workspace/ai/AiAstrologerWorkspace";
 import { JaiminiWorkspace } from "@/components/workspace/jaimini/JaiminiWorkspace";
 import { KPWorkspace } from "@/components/workspace/kp/KPWorkspace";
 import { MatchmakingWorkspace } from "@/components/workspace/matchmaking/MatchmakingWorkspace";
@@ -28,6 +29,7 @@ type NavSectionId =
   | "matchmaking"
   | "panchang"
   | "transits"
+  | "ai-astrologer"
   | "kundli_pdf";
 
 interface NavItem {
@@ -46,6 +48,7 @@ const NAV_ITEMS: readonly NavItem[] = [
   { id: "matchmaking", label: "Matchmaking" },
   { id: "panchang", label: "Panchang" },
   { id: "transits", label: "Transits (Gochar)" },
+  { id: "ai-astrologer", label: "AI Astrologer" },
   { id: "kundli_pdf", label: "PDF Kundli" },
 ];
 
@@ -75,6 +78,7 @@ export function WorkspaceClient() {
     urlSection === "matchmaking" ||
     urlSection === "panchang" ||
     urlSection === "transits" ||
+    urlSection === "ai-astrologer" ||
     urlSection === "kundli_pdf"
       ? urlSection
       : "profiles";
@@ -439,6 +443,13 @@ export function WorkspaceClient() {
           ) : activeNav === "transits" ? (
             <TransitsWorkspace
               key={activeProfile?.id ?? "no-profile-transits"}
+              activeProfile={activeProfile}
+              onSelectProfilesTab={() => setSection("profiles")}
+              onOpenNewProfileDrawer={() => setDrawerOpen(true)}
+            />
+          ) : activeNav === "ai-astrologer" ? (
+            <AiAstrologerWorkspace
+              key={activeProfile?.id ?? "no-profile-ai"}
               activeProfile={activeProfile}
               onSelectProfilesTab={() => setSection("profiles")}
               onOpenNewProfileDrawer={() => setDrawerOpen(true)}

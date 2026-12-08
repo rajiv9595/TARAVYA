@@ -15,19 +15,23 @@ from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 from timezonefinder import TimezoneFinder
 
+from src.ai_council.graph import NeuroSymbolicCouncilService
 from src.astro_engine.core.ephemeris import EphemerisEngine
 from src.core.config import Settings
 from src.core.exceptions import AuthenticationError, AuthorizationError
 from src.integrations.gemini_client import (
     EmbeddingProvider,
+    LLMProvider,
     RuleExtractor,
     build_embedding_provider,
+    build_llm_provider,
     build_rule_extractor,
 )
 from src.models.user import User
 from src.repositories.user_repo import UserRepository
 from src.repositories.webhook_repo import WebhookEventRepository
 from src.services.ai_analysis_service import AIAnalysisService
+from src.services.ai_fact_pack import AiFactPackBuilder
 from src.services.auth_service import AuthService, decode_access_token
 from src.services.chart_service import ChartService
 from src.services.idempotency_service import IdempotencyService
@@ -333,4 +337,45 @@ def get_dev_knowledge_service(
     return DevKnowledgeService(
         embedding_provider=embedding_provider,
         rule_extractor=rule_extractor,
+    )
+
+
+def get_llm_provider(
+    request: Request,
+    settings: Annotated[Settings, Depends(get_app_settings)],
+) -> LLMProvider:
+    """Resolve active ``LLMProvider`` honoring non-dev secret enforcement."""
+    return build_llm_provider(
+        settings,
+        http_client=get_gemini_http_client(request),
+    )
+
+
+def get_ai_fact_pack_builder(
+    request: Request,
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    ephemeris: Annotated[EphemerisEngine, Depends(get_ephemeris_engine)],
+    settings: Annotated[Settings, Depends(get_app_settings)],
+    compute_semaphore: Annotated[asyncio.Semaphore, Depends(get_compute_semaphore)],
+) -> AiFactPackBuilder:
+    """Build request-scoped ``AiFactPackBuilder`` reusing fail-open Redis L1."""
+    return AiFactPackBuilder(
+        session=session,
+        redis=_resolve_optional_redis(request),
+        ephemeris=ephemeris,
+        settings=settings,
+        compute_semaphore=compute_semaphore,
+    )
+
+
+def get_neuro_symbolic_council_service(
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    llm_provider: Annotated[LLMProvider, Depends(get_llm_provider)],
+    rag_service: Annotated[HybridRAGService, Depends(get_hybrid_rag_service)],
+) -> NeuroSymbolicCouncilService:
+    """Build request-scoped ``NeuroSymbolicCouncilService``."""
+    return NeuroSymbolicCouncilService(
+        session=session,
+        llm_provider=llm_provider,
+        rag_service=rag_service,
     )

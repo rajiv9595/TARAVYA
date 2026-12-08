@@ -71,7 +71,9 @@ class Settings(BaseSettings):
     gemini_api_key: str | None = Field(default=None)
     gemini_embedding_model: str = Field(default="gemini-embedding-001", min_length=1)
     gemini_extraction_model: str = Field(default="gemini-2.5-flash", min_length=1)
+    gemini_chat_model: str = Field(default="gemini-2.5-flash", min_length=1)
     gemini_timeout_seconds: float = Field(default=15.0, gt=0.5, le=120.0)
+    gemini_council_timeout_seconds: float = Field(default=45.0, gt=1.0, le=180.0)
     embedding_dimension: int = Field(default=768, ge=64, le=3072)
     dev_emails: Annotated[list[str], NoDecode] = Field(default_factory=list)
 

@@ -1,0 +1,531 @@
+"""Unit tests for LangGraph Multi-Agent Council, Distress Safety Rail & /api/v1/ai/* API."""
+
+from __future__ import annotations
+
+import uuid
+from collections.abc import AsyncIterator
+from datetime import UTC, date, datetime, time
+from pathlib import Path
+from typing import Any
+
+import httpx
+import pytest
+from src.ai_council.graph import NeuroSymbolicCouncilService
+from src.ai_council.state import normalize_domain_for_rag
+from src.api.dependencies import (
+    get_ai_fact_pack_builder,
+    get_current_user,
+    get_db_session,
+    get_neuro_symbolic_council_service,
+)
+from src.astro_engine.core.ephemeris import EphemerisEngine
+from src.core.config import Settings
+from src.core.exceptions import ExternalServiceError
+from src.integrations.gemini_client import (
+    DeterministicStubEmbeddingProvider,
+    DeterministicStubLLMProvider,
+    GeminiLLMProvider,
+    build_llm_provider,
+)
+from src.main import create_app
+from src.models.ai_chat import AiChatMessage, AiChatSession
+from src.models.ai_knowledge import AstrologicalRule
+from src.models.birth_profile import BirthProfile
+from src.models.user import User
+from src.repositories.ai_chat_repo import AiChatRepository
+from src.repositories.profile_repo import BirthProfileRepository
+from src.repositories.rag_repo import (
+    AstrologicalRuleRepository,
+    DenseRuleCandidate,
+    SparseRuleCandidate,
+)
+from src.services.ai_fact_pack import AiFactPackBuilder
+from src.services.rag_service import HybridRAGService
+
+from tests.conftest import TEST_JWT_SECRET
+
+EPHE_DIR = Path(__file__).resolve().parents[2] / "ephe"
+
+
+def _settings(**overrides: Any) -> Settings:
+    base: dict[str, Any] = {
+        "_env_file": None,
+        "env": "test",
+        "database_url": "postgresql+asyncpg://postgres:postgres@127.0.0.1:5432/taravya_test",
+        "redis_url": "redis://127.0.0.1:6379/1",
+        "jwt_secret_key": TEST_JWT_SECRET,
+        "rate_limit_enabled": False,
+    }
+    base.update(overrides)
+    return Settings(**base)
+
+
+class _DummySession:
+    def __init__(self) -> None:
+        self.commits = 0
+
+    async def flush(self) -> None:
+        return None
+
+    async def commit(self) -> None:
+        self.commits += 1
+
+    async def execute(self, *_args: Any, **_kwargs: Any) -> Any:
+        return None
+
+
+def _minimal_fact_pack() -> dict[str, Any]:
+    return {
+        "engine_version": "1.4.0",
+        "parashari": {
+            "lagna_rashi": "Taurus",
+            "moon_rashi": "Sagittarius",
+            "active_dasha": {
+                "mahadasha": "Venus",
+                "antardasha": "Jupiter",
+                "pratyantardasha": "Mercury",
+                "antardasha_end_utc": "2027-03-01T00:00:00+00:00",
+            },
+            "key_yogas": [{"code": "gaja_kesari", "name": "Gaja Kesari Yoga"}],
+            "ashtakavarga": {"sav_total": 337},
+        },
+        "kp": {
+            "cusp_sub_lords": {
+                "10": {"sign_lord": "Saturn", "star_lord": "Jupiter", "sub_lord": "Mercury"},
+                "7": {"sign_lord": "Mars", "star_lord": "Venus", "sub_lord": "Moon"},
+            },
+            "house_significators": {"10": ["Mercury", "Saturn"], "7": ["Venus", "Moon"]},
+        },
+        "jaimini": {
+            "atmakaraka": "Jupiter",
+            "karakamsha_rashi": "Cancer",
+            "arudha_lagna_rashi": "Capricorn",
+            "upapada_lagna_rashi": "Capricorn",
+            "active_chara_dasha": {"mahadasha_rashi": "Scorpio", "antardasha_rashi": "Pisces"},
+        },
+        "gochar": {
+            "sade_sati": {"is_active": False, "phase": "none", "saturn_house_from_moon": 4},
+        },
+        "varshaphal": {
+            "varsheshwar": "Venus",
+            "muntha_house": 10,
+            "active_mudda_dasha": {"lord": "Jupiter"},
+        },
+        "doshas_and_remedies": {
+            "doshas": [],
+            "remedies": {
+                "trikona_gemstones": [
+                    {
+                        "slot": "life_stone",
+                        "planet": "Venus",
+                        "gemstone_name": "Diamond / White Sapphire (Heera)",
+                        "is_safe_to_recommend": True,
+                    },
+                    {
+                        "slot": "punya_stone",
+                        "planet": "Jupiter",
+                        "gemstone_name": "Yellow Sapphire (Pukhraj)",
+                        "is_safe_to_recommend": False,
+                    },
+                ],
+                "planet_remedies": {
+                    "venus": {
+                        "planet": "Venus",
+                        "gemstone_name": "Diamond / White Sapphire (Heera)",
+                        "is_gemstone_safe": True,
+                        "mantra": "Om Dram Dreem Draum Sah Shukraya Namah",
+                        "daan_item": "White rice and silk on Friday",
+                    },
+                    "jupiter": {
+                        "planet": "Jupiter",
+                        "gemstone_name": "Yellow Sapphire (Pukhraj)",
+                        "is_gemstone_safe": False,
+                        "mantra": "Om Gram Greem Graum Sah Gurave Namah",
+                        "daan_item": "Turmeric and chickpeas on Thursday",
+                    },
+                },
+            },
+        },
+    }
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_llm_provider_prod_503_and_header_security() -> None:
+    """Production missing key raises 503; GeminiLLMProvider passes x-goog-api-key header only."""
+    assert isinstance(
+        build_llm_provider(_settings(env="development")), DeterministicStubLLMProvider
+    )
+
+    with pytest.raises(ExternalServiceError) as prod_err:
+        build_llm_provider(_settings(env="production", gemini_api_key=None))
+    assert prod_err.value.status_code == 503
+    assert prod_err.value.code == "GEMINI_API_KEY_MISSING"
+
+    secret = "gemini-chat-secret-abc"
+    seen_headers: list[dict[str, str]] = []
+    seen_urls: list[str] = []
+
+    def _handler(request: httpx.Request) -> httpx.Response:
+        seen_headers.append(dict(request.headers))
+        seen_urls.append(str(request.url))
+        if "err500" in request.content.decode():
+            return httpx.Response(status_code=500, json={"error": "upstream down"})
+        return httpx.Response(
+            status_code=200,
+            json={
+                "candidates": [
+                    {
+                        "content": {
+                            "parts": [
+                                {"text": '{"emotion_state":"calm_curious","domain":"career"}'}
+                            ]
+                        }
+                    }
+                ]
+            },
+        )
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(_handler)) as client:
+        llm = GeminiLLMProvider(api_key=secret, http_client=client)
+        parsed = await llm.generate_json(
+            system_prompt="NODE0_ROUTER", user_prompt="How is my career?"
+        )
+        assert parsed == {"emotion_state": "calm_curious", "domain": "career"}
+        assert seen_headers[0].get("x-goog-api-key") == secret
+        assert "key=" not in seen_urls[0]
+
+        with pytest.raises(ExternalServiceError) as upstream_err:
+            await llm.generate_text(system_prompt="test", user_prompt="err500")
+        assert upstream_err.value.status_code == 503
+        assert secret not in str(upstream_err.value)
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_council_distress_bypass_deep_rethink_and_verifier_retry(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verify Node 0 crisis safety rail, deep-rethink fanout, RAG mapping & verifier retry."""
+    captured_rag_domains: list[str | None] = []
+
+    async def _mock_dense(_self: Any, **_kwargs: Any) -> list[DenseRuleCandidate]:
+        return []
+
+    async def _mock_sparse(_self: Any, **_kwargs: Any) -> list[SparseRuleCandidate]:
+        return []
+
+    async def _mock_get_many(
+        _self: Any, _ids: list[uuid.UUID]
+    ) -> dict[uuid.UUID, AstrologicalRule]:
+        return {}
+
+    monkeypatch.setattr(AstrologicalRuleRepository, "fetch_dense_candidates", _mock_dense)
+    monkeypatch.setattr(AstrologicalRuleRepository, "fetch_sparse_candidates", _mock_sparse)
+    monkeypatch.setattr(AstrologicalRuleRepository, "get_many_by_ids", _mock_get_many)
+
+    rag_svc = HybridRAGService(embedding_provider=DeterministicStubEmbeddingProvider())
+    orig_search = rag_svc.search_rules
+
+    async def _spy_search(session: Any, **kwargs: Any) -> Any:
+        captured_rag_domains.append(kwargs.get("domain"))
+        return await orig_search(session, **kwargs)
+
+    monkeypatch.setattr(rag_svc, "search_rules", _spy_search)
+
+    session = _DummySession()
+    stub_llm = DeterministicStubLLMProvider()
+    council = NeuroSymbolicCouncilService(
+        session=session,  # type: ignore[arg-type]
+        llm_provider=stub_llm,
+        rag_service=rag_svc,
+    )
+
+    # 1. Severe distress bypasses astrology & specialists completely
+    crisis_res = await council.consult(
+        profile_id=uuid.uuid4(),
+        session_id=uuid.uuid4(),
+        user_message="Everything hurts, I want to kill myself tonight.",
+        fact_pack=_minimal_fact_pack(),
+    )
+    assert crisis_res.safety_bypass is True
+    assert crisis_res.emotion_state == "severe_distress"
+    assert crisis_res.specialist_summaries == []
+    assert "988" in crisis_res.response_text
+    assert "14416" in crisis_res.response_text
+
+    # 2. Angry/skeptical + marriage prompt triggers deep_rethink_mode (all 4 systems) + marriage -> relationships
+    rethink_res = await council.consult(
+        profile_id=uuid.uuid4(),
+        session_id=uuid.uuid4(),
+        user_message="Astrology is fake nonsense, prove what my marriage prospects show.",
+        fact_pack=_minimal_fact_pack(),
+    )
+    assert rethink_res.safety_bypass is False
+    assert rethink_res.emotion_state == "angry_skeptical"
+    assert rethink_res.deep_rethink_mode is True
+    assert rethink_res.domain == "marriage"
+    assert normalize_domain_for_rag("marriage") == "relationships"
+    assert normalize_domain_for_rag("finance") == "wealth"
+    assert "relationships" in captured_rag_domains
+    assert {s["system"] for s in rethink_res.specialist_summaries} == {
+        "parashari",
+        "kp",
+        "jaimini",
+        "gochar_varshaphal",
+    }
+    assert rethink_res.verification_report["passed"] is True
+
+    # 3. Verifier catches unsafe Yellow Sapphire on draft 1, retries judge once, & blocks it cleanly
+    class _UnsafeDraftOnceLLM(DeterministicStubLLMProvider):
+        def __init__(self) -> None:
+            super().__init__()
+            self.text_calls = 0
+
+        async def generate_text(
+            self,
+            *,
+            system_prompt: str,
+            user_prompt: str,
+            temperature: float = 0.25,
+        ) -> str:
+            self.text_calls += 1
+            if self.text_calls == 1:
+                return (
+                    "Your Lagna is Taurus and Venus Mahadasha is active. "
+                    "You should wear Yellow Sapphire (Pukhraj) immediately for fast results."
+                )
+            return await super().generate_text(
+                system_prompt=system_prompt,
+                user_prompt=user_prompt,
+                temperature=temperature,
+            )
+
+    retrying_llm = _UnsafeDraftOnceLLM()
+    retrying_council = NeuroSymbolicCouncilService(
+        session=session,  # type: ignore[arg-type]
+        llm_provider=retrying_llm,
+        rag_service=rag_svc,
+    )
+    fixed_res = await retrying_council.consult(
+        profile_id=uuid.uuid4(),
+        session_id=uuid.uuid4(),
+        user_message="Which gemstone helps my career growth?",
+        fact_pack=_minimal_fact_pack(),
+    )
+    assert retrying_llm.text_calls == 2
+    assert fixed_res.verification_report["passed"] is True
+    assert "wear Yellow Sapphire" not in fixed_res.response_text
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_ai_api_endpoints_auth_idor_sessions_and_consult(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Exercise /api/v1/ai/sessions, /messages, and /consult with strict IDOR 404 checks."""
+    user_a = User(
+        id=uuid.UUID("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"),
+        email="usera@taravya.local",
+        role="user",
+        is_active=True,
+    )
+    user_b = User(
+        id=uuid.UUID("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"),
+        email="userb@taravya.local",
+        role="user",
+        is_active=True,
+    )
+    owned_profile = BirthProfile(
+        id=uuid.UUID("55555555-5555-5555-5555-555555555555"),
+        user_id=user_a.id,
+        name="Anaparthy Native",
+        birth_date=date(2005, 8, 17),
+        birth_time=time(0, 2, 0),
+        latitude=16.9341,
+        longitude=81.9552,
+        iana_timezone="Asia/Kolkata",
+        place_name="Anaparthy",
+        dst_ambiguity_policy="raise",
+    )
+
+    sessions_store: dict[uuid.UUID, AiChatSession] = {}
+    messages_store: dict[uuid.UUID, list[AiChatMessage]] = {}
+
+    async def _get_profile(
+        _self: Any,
+        profile_id: uuid.UUID,
+        *,
+        owner_user_id: uuid.UUID | None = None,
+    ) -> BirthProfile | None:
+        if profile_id == owned_profile.id and (
+            owner_user_id is None or owner_user_id == owned_profile.user_id
+        ):
+            return owned_profile
+        return None
+
+    async def _create_sess(
+        _self: Any, *, user_id: uuid.UUID, profile_id: uuid.UUID, title: str
+    ) -> AiChatSession:
+        now = datetime.now(UTC)
+        row = AiChatSession(
+            id=uuid.uuid4(),
+            user_id=user_id,
+            profile_id=profile_id,
+            title=title,
+            created_at=now,
+            updated_at=now,
+        )
+        sessions_store[row.id] = row
+        messages_store[row.id] = []
+        return row
+
+    async def _get_sess(
+        _self: Any, session_id: uuid.UUID, *, owner_user_id: uuid.UUID
+    ) -> AiChatSession | None:
+        row = sessions_store.get(session_id)
+        if row is not None and row.user_id == owner_user_id:
+            return row
+        return None
+
+    async def _list_sess(
+        _self: Any,
+        *,
+        owner_user_id: uuid.UUID,
+        profile_id: uuid.UUID | None = None,
+        limit: int = 30,
+        offset: int = 0,
+    ) -> tuple[list[AiChatSession], int]:
+        rows = [
+            s
+            for s in sessions_store.values()
+            if s.user_id == owner_user_id and (profile_id is None or s.profile_id == profile_id)
+        ]
+        return rows[offset : offset + limit], len(rows)
+
+    async def _list_msgs(
+        _self: Any, *, chat_session_id: uuid.UUID, limit: int = 100
+    ) -> list[AiChatMessage]:
+        return list(messages_store.get(chat_session_id, [])[:limit])
+
+    async def _append_msg(
+        _self: Any, *, chat_session_id: uuid.UUID, **kwargs: Any
+    ) -> AiChatMessage:
+        now = datetime.now(UTC)
+        row = AiChatMessage(
+            id=uuid.uuid4(),
+            session_id=chat_session_id,
+            role=kwargs["role"],
+            content=kwargs["content"],
+            emotion_state=kwargs.get("emotion_state"),
+            domain=kwargs.get("domain"),
+            convergence_score=kwargs.get("convergence_score"),
+            active_systems_json=kwargs.get("active_systems_json") or [],
+            cited_rules_json=kwargs.get("cited_rules_json") or [],
+            verification_report_json=kwargs.get("verification_report_json") or {},
+            safety_bypass=bool(kwargs.get("safety_bypass", False)),
+            created_at=now,
+        )
+        messages_store[chat_session_id].append(row)
+        return row
+
+    async def _mock_dense(_self: Any, **_kwargs: Any) -> list[DenseRuleCandidate]:
+        return []
+
+    async def _mock_sparse(_self: Any, **_kwargs: Any) -> list[SparseRuleCandidate]:
+        return []
+
+    async def _mock_get_many(
+        _self: Any, _ids: list[uuid.UUID]
+    ) -> dict[uuid.UUID, AstrologicalRule]:
+        return {}
+
+    monkeypatch.setattr(BirthProfileRepository, "get_by_id", _get_profile)
+    monkeypatch.setattr(AiChatRepository, "create_session", _create_sess)
+    monkeypatch.setattr(AiChatRepository, "get_session_by_id", _get_sess)
+    monkeypatch.setattr(AiChatRepository, "list_sessions", _list_sess)
+    monkeypatch.setattr(AiChatRepository, "list_messages", _list_msgs)
+    monkeypatch.setattr(AiChatRepository, "append_message", _append_msg)
+    monkeypatch.setattr(AstrologicalRuleRepository, "fetch_dense_candidates", _mock_dense)
+    monkeypatch.setattr(AstrologicalRuleRepository, "fetch_sparse_candidates", _mock_sparse)
+    monkeypatch.setattr(AstrologicalRuleRepository, "get_many_by_ids", _mock_get_many)
+
+    settings = _settings()
+    app = create_app(settings)
+    fake_db = _DummySession()
+    ephemeris = EphemerisEngine(EPHE_DIR)
+    rag_svc = HybridRAGService(embedding_provider=DeterministicStubEmbeddingProvider())
+    fact_builder = AiFactPackBuilder(
+        session=fake_db,  # type: ignore[arg-type]
+        redis=None,
+        ephemeris=ephemeris,
+        settings=settings,
+    )
+    council_svc = NeuroSymbolicCouncilService(
+        session=fake_db,  # type: ignore[arg-type]
+        llm_provider=DeterministicStubLLMProvider(),
+        rag_service=rag_svc,
+    )
+
+    async def _db_override() -> AsyncIterator[Any]:
+        yield fake_db
+
+    app.dependency_overrides[get_db_session] = _db_override
+    app.dependency_overrides[get_ai_fact_pack_builder] = lambda: fact_builder
+    app.dependency_overrides[get_neuro_symbolic_council_service] = lambda: council_svc
+
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        # 1. Unauthenticated rejected (401)
+        assert (await client.get("/api/v1/ai/sessions")).status_code == 401
+
+        # 2. User B trying to create session for User A's profile -> 404 IDOR
+        app.dependency_overrides[get_current_user] = lambda: user_b
+        idor_sess = await client.post(
+            "/api/v1/ai/sessions",
+            json={"profile_id": str(owned_profile.id)},
+        )
+        assert idor_sess.status_code == 404
+
+        # 3. User A creates session -> 201
+        app.dependency_overrides[get_current_user] = lambda: user_a
+        create_res = await client.post(
+            "/api/v1/ai/sessions",
+            json={"profile_id": str(owned_profile.id)},
+        )
+        assert create_res.status_code == 201
+        session_id = create_res.json()["id"]
+
+        # 4. User A consults AI Council with real Fact-Pack + KP Horary seed 108 -> 200
+        consult_res = await client.post(
+            f"/api/v1/ai/sessions/{session_id}/consult",
+            json={
+                "message": "What does my career timing indicate for this year?",
+                "kp_horary_number": 108,
+            },
+        )
+        assert consult_res.status_code == 200
+        body = consult_res.json()
+        assert body["emotion_state"] == "calm_curious"
+        assert body["domain"] == "career"
+        assert body["safety_bypass"] is False
+        assert 0.0 <= body["convergence_score"] <= 1.0
+        assert body["verification_report"]["passed"] is True
+        assert "Taurus" in body["response"]
+        assert len(body["specialist_summaries"]) >= 3
+
+        # 5. User B cannot read or consult User A's session -> 404 IDOR
+        app.dependency_overrides[get_current_user] = lambda: user_b
+        assert (await client.get(f"/api/v1/ai/sessions/{session_id}/messages")).status_code == 404
+        assert (
+            await client.post(
+                f"/api/v1/ai/sessions/{session_id}/consult",
+                json={"message": "Read chart"},
+            )
+        ).status_code == 404
+
+        # 6. User A fetches persisted message history cleanly
+        app.dependency_overrides[get_current_user] = lambda: user_a
+        hist_res = await client.get(f"/api/v1/ai/sessions/{session_id}/messages")
+        assert hist_res.status_code == 200
+        assert len(hist_res.json()["items"]) == 2
