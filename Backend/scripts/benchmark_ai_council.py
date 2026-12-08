@@ -8,7 +8,7 @@ Evaluates cleanly without live Gemini API keys (and supports ``--live-embeddings
    Recall@5, MRR@5, and NDCG@5 for Dense-Only, Lexical-Only BM25, & Hybrid RRF (k=60)
 3. Node 0 Emotion/Intent Router, greeting short-circuit & severe-distress bypass accuracy
 4. Rodden-Style Synthetic/Historical Multi-Chart Convergence & Verifier Testbed
-   grounded in read-only Swiss Ephemeris ``astro_engine`` calculations (`v1.4.0`)
+   grounded in read-only Swiss Ephemeris ``astro_engine`` calculations (``ENGINE_VERSION``)
 
 Usage:
     uv run python scripts/benchmark_ai_council.py
@@ -43,6 +43,7 @@ from src.ai_council.verifier import (  # noqa: E402
 )
 from src.astro_engine.core.ephemeris import EphemerisEngine  # noqa: E402
 from src.astro_engine.core.types import Ayanamsa, NodeType  # noqa: E402
+from src.astro_engine.core.versioning import ENGINE_VERSION  # noqa: E402
 from src.core.config import Settings  # noqa: E402
 from src.integrations.gemini_client import (  # noqa: E402
     DeterministicStubEmbeddingProvider,
@@ -76,7 +77,7 @@ class RetrievalEvalQuery:
 
 def _benchmark_fact_pack() -> dict[str, Any]:
     return {
-        "engine_version": "1.4.0",
+        "engine_version": ENGINE_VERSION,
         "profile_id": "bench-chart-1",
         "profile_name": "Benchmark Native",
         "ayanamsa": "lahiri",
@@ -1214,7 +1215,7 @@ def evaluate_convergence_testbed() -> dict[str, Any]:
         )
         audit = verify_and_repair_response(draft, pack, apply_repair=False)
         band_match = label == item["expected_band"]
-        chart_ok = audit.passed and band_match and pack["engine_version"] == "1.4.0"
+        chart_ok = audit.passed and band_match and pack["engine_version"] == ENGINE_VERSION
         if chart_ok:
             verified_count += 1
 
@@ -1249,7 +1250,7 @@ async def run_full_benchmark(*, live_embeddings: bool = False) -> dict[str, Any]
     convergence_testbed = evaluate_convergence_testbed()
     return {
         "generated_utc": datetime.now(UTC).isoformat(),
-        "engine_version": "1.4.0",
+        "engine_version": ENGINE_VERSION,
         "symbolic_verifier": verifier,
         "retrieval_comparison": retrieval,
         "node0_routing_and_safety": routing,

@@ -51,6 +51,12 @@ import type {
   UserResponse,
 } from "../types/taravya.ts";
 import type {
+  MuhurtaPatrikaPdfDownloadResult,
+  MuhurtaSearchRequestPayload,
+  MuhurtaSearchResponsePayload,
+  PatrikaPdfRequestPayload,
+} from "../types/muhurta.ts";
+import type {
   TransitEventsEnvelope,
   TransitEventsRequestPayload,
   TransitSnapshotEnvelope,
@@ -608,7 +614,50 @@ export function createTaravyaApiClient(config: TaravyaApiClientConfig) {
       );
       return data;
     },
+
+    buildMuhurtaPatrikaPdfPath(): string {
+      return buildMuhurtaPatrikaPdfPath(baseUrl);
+    },
+
+    async fetchMuhurtaSearch(
+      payload: MuhurtaSearchRequestPayload,
+    ): Promise<MuhurtaSearchResponsePayload> {
+      const { data } = await apiFetch<MuhurtaSearchResponsePayload>("/api/v1/muhurta/search", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      });
+      return data;
+    },
+
+    async downloadMuhurtaPatrikaPdf(
+      payload: PatrikaPdfRequestPayload,
+      fallbackFilename = "taravya-sumuhurtam-patrika.pdf",
+    ): Promise<MuhurtaPatrikaPdfDownloadResult> {
+      const response = await fetchRawWithAuthRetry(buildMuhurtaPatrikaPdfPath(), {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/pdf",
+        },
+        body: JSON.stringify(payload),
+      });
+      if (!response.ok) {
+        const body = await safeParseJson(response);
+        throw parseTaravyaError(response.status, body, response.headers);
+      }
+      const disposition = response.headers.get("Content-Disposition") ?? "";
+      const filenameMatch = /filename="?([^";]+)"?/i.exec(disposition);
+      const filename = filenameMatch?.[1]?.trim() || fallbackFilename;
+      const contentType = response.headers.get("Content-Type") ?? "application/pdf";
+      const blob = await response.blob();
+      return { blob, filename, contentType };
+    },
   };
+}
+
+export function buildMuhurtaPatrikaPdfPath(baseUrl = ""): string {
+  const cleanBase = baseUrl.replace(/\/+$/, "");
+  return `${cleanBase}/api/v1/muhurta/patrika-pdf`;
 }
 
 export type TaravyaApiClient = ReturnType<typeof createTaravyaApiClient>;

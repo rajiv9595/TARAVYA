@@ -95,7 +95,7 @@ class _DummySession:
 
 def _minimal_fact_pack() -> dict[str, Any]:
     return {
-        "engine_version": "1.4.0",
+        "engine_version": "1.5.0",
         "parashari": {
             "lagna_rashi": "Taurus",
             "moon_rashi": "Sagittarius",

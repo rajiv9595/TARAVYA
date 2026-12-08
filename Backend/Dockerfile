@@ -20,6 +20,7 @@ COPY pyproject.toml uv.lock README.md ./
 RUN uv sync --locked --no-install-project --no-dev
 
 COPY src ./src
+COPY assets ./assets
 COPY alembic ./alembic
 COPY alembic.ini ./
 COPY scripts ./scripts
@@ -41,6 +42,7 @@ WORKDIR /app
 
 COPY --from=builder --chown=taravya:taravya /app/.venv /app/.venv
 COPY --from=builder --chown=taravya:taravya /app/src /app/src
+COPY --from=builder --chown=taravya:taravya /app/assets /app/assets
 COPY --from=builder --chown=taravya:taravya /app/alembic /app/alembic
 COPY --from=builder --chown=taravya:taravya /app/alembic.ini /app/alembic.ini
 COPY --from=builder --chown=taravya:taravya /app/scripts /app/scripts

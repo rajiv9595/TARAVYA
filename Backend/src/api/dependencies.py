@@ -40,6 +40,7 @@ from src.services.idempotency_service import IdempotencyService
 from src.services.ingestion_service import DevKnowledgeService
 from src.services.job_service import JobService
 from src.services.location_service import GeoapifyLocationService
+from src.services.muhurta_service import MuhurtaService
 from src.services.profile_service import ProfileService
 from src.services.rag_service import HybridRAGService
 from src.services.storage import ArtifactStorage
@@ -208,6 +209,23 @@ def get_transit_service(
 ) -> TransitService:
     """Build request-scoped ``TransitService`` reusing optional fail-open Redis."""
     return TransitService(
+        session=session,
+        redis=_resolve_optional_redis(request),
+        ephemeris=ephemeris,
+        settings=settings,
+        compute_semaphore=compute_semaphore,
+    )
+
+
+def get_muhurta_service(
+    request: Request,
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    ephemeris: Annotated[EphemerisEngine, Depends(get_ephemeris_engine)],
+    settings: Annotated[Settings, Depends(get_app_settings)],
+    compute_semaphore: Annotated[asyncio.Semaphore, Depends(get_compute_semaphore)],
+) -> MuhurtaService:
+    """Build request-scoped ``MuhurtaService`` reusing optional fail-open Redis."""
+    return MuhurtaService(
         session=session,
         redis=_resolve_optional_redis(request),
         ephemeris=ephemeris,

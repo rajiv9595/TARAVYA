@@ -1,0 +1,794 @@
+"""Muhurta search orchestration & server-verified Patrika PDF generation service."""
+
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import json
+import logging
+import re
+from dataclasses import dataclass
+from datetime import UTC, date, datetime
+from typing import Any, Final, Literal
+from uuid import UUID
+from zoneinfo import ZoneInfo
+
+from redis.asyncio import Redis
+from redis.exceptions import RedisError
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from src.astro_engine.core.ayanamsa import calculate_ayanamsa_ut
+from src.astro_engine.core.ephemeris import EphemerisEngine
+from src.astro_engine.core.exceptions import InvalidAstroConfigError
+from src.astro_engine.core.houses import calculate_houses
+from src.astro_engine.core.julian import datetime_utc_to_jd_ut, jd_ut_to_datetime_utc
+from src.astro_engine.core.root_finding import wrap_signed_degrees
+from src.astro_engine.core.timezone import (
+    DstAmbiguityPolicy,
+    local_to_utc,
+    resolve_iana_timezone,
+)
+from src.astro_engine.core.types import (
+    Ayanamsa,
+    GeoLocation,
+    HouseSystem,
+    NodeType,
+    PlanetBody,
+    SunriseConvention,
+)
+from src.astro_engine.core.versioning import ENGINE_VERSION, canonical_rule_fingerprint
+from src.astro_engine.muhurta import (
+    MUHURTA_EVENT_RULES,
+    MuhurtaEventType,
+    MuhurtaKundliSnapshot,
+    MuhurtaPlanetSnapshot,
+    MuhurtaScorecard,
+    MuhurtaSearchConfig,
+    MuhurtaVerdict,
+    MuhurtaWindow,
+    NatalCompatibilityInput,
+    classify_window_verdict,
+    evaluate_lagna_shuddhi_layer,
+    evaluate_macro_calendar_layer,
+    evaluate_mahadosha_layer,
+    evaluate_micro_boosters_layer,
+    evaluate_panchanga_shuddhi_layer,
+    evaluate_partner_compatibility,
+    find_sumuhurtam,
+)
+from src.astro_engine.vedic.config import CombustionOrbs, HoraRule
+from src.astro_engine.vedic.constants import (
+    VEDIC_NINE_PLANETS,
+    Rashi,
+    circular_distance_deg,
+    degree_in_sign,
+    nakshatra_and_pada_from_longitude,
+    rashi_from_longitude,
+    whole_sign_house,
+)
+from src.astro_engine.vedic.panchang import (
+    calculate_panchang,
+    compute_karana,
+    compute_tithi,
+    compute_yoga,
+)
+from src.astro_engine.vedic.vargas import VargaDivision, calculate_varga_sign_and_degree
+from src.core.config import Settings
+from src.core.exceptions import NotFoundError
+from src.models.birth_profile import BirthProfile
+from src.repositories.profile_repo import BirthProfileRepository
+from src.services.patrika_pdf_service import (
+    PatrikaChartStyle,
+    PatrikaNativeInfo,
+    PatrikaPdfGenerator,
+    PatrikaScript,
+)
+from src.services.serializers import serialize_astro_payload
+
+logger = logging.getLogger(__name__)
+
+_DEFAULT_ORBS: Final[CombustionOrbs] = CombustionOrbs()
+_RASHI_ENGLISH_NAMES: Final[tuple[str, ...]] = (
+    "Mesha (Aries)",
+    "Vrishabha (Taurus)",
+    "Mithuna (Gemini)",
+    "Karka (Cancer)",
+    "Simha (Leo)",
+    "Kanya (Virgo)",
+    "Tula (Libra)",
+    "Vrischika (Scorpio)",
+    "Dhanu (Sagittarius)",
+    "Makara (Capricorn)",
+    "Kumbha (Aquarius)",
+    "Meena (Pisces)",
+)
+
+
+@dataclass(frozen=True, slots=True)
+class _ResolvedNative:
+    profile: BirthProfile
+    natal: NatalCompatibilityInput
+    native_info: PatrikaNativeInfo
+    summary_dict: dict[str, Any]
+
+
+def compute_window_score(window: MuhurtaWindow) -> int:
+    """Compute a deterministic 0..100 auspiciousness score aligned with the 4-tier verdict."""
+    if window.verdict == MuhurtaVerdict.MOST_FAVOURABLE:
+        raw = (
+            86 + min(len(window.boosters), 4) * 3 + (2 if window.pushkara_navamsha.is_active else 0)
+        )
+        return min(100, raw)
+    if window.verdict == MuhurtaVerdict.FAVOURABLE:
+        notes = len(window.scorecard.layer_4_lagna.strength_notes)
+        return min(84, 74 + min(notes, 3) * 3)
+    if window.verdict == MuhurtaVerdict.CAUTION:
+        return max(50, 68 - len(window.cautions) * 6)
+    return max(5, 38 - len(window.disqualifiers) * 7)
+
+
+def _degree_in_slice_lagna(
+    jd_ut: float,
+    *,
+    lagna_rashi: Rashi,
+    location: GeoLocation,
+    ayanamsa: Ayanamsa,
+    engine: EphemerisEngine,
+) -> float:
+    asc = calculate_houses(
+        jd_ut,
+        location,
+        house_system=HouseSystem.WHOLE_SIGN,
+        ayanamsa=ayanamsa,
+        engine=engine,
+    ).ascendant
+    base = float((int(lagna_rashi) - 1) * 30)
+    prog = wrap_signed_degrees(asc - base)
+    if prog < 0.0:
+        return 0.0 if abs(prog) < 1.0 else min(30.0, prog + 30.0)
+    return min(30.0, prog)
+
+
+def _safe_filename_slug(value: str) -> str:
+    cleaned = re.sub(r"[^a-zA-Z0-9_-]+", "-", value).strip("-")
+    return cleaned or "muhurta"
+
+
+class MuhurtaService:
+    """Orchestrates Sumuhurtam searches, Redis L1 caching, and Patrika PDF verification."""
+
+    def __init__(
+        self,
+        *,
+        session: AsyncSession,
+        redis: Redis | None,
+        ephemeris: EphemerisEngine,
+        settings: Settings,
+        compute_semaphore: asyncio.Semaphore | None = None,
+        pdf_generator: PatrikaPdfGenerator | None = None,
+    ) -> None:
+        self._session = session
+        self._redis = redis
+        self._ephemeris = ephemeris
+        self._settings = settings
+        self._profile_repo = BirthProfileRepository(session)
+        self._semaphore = compute_semaphore or asyncio.Semaphore(
+            settings.astro_compute_max_concurrency
+        )
+        self._pdf_generator = pdf_generator or PatrikaPdfGenerator()
+
+    async def _require_profile(
+        self,
+        profile_id: UUID,
+        *,
+        owner_user_id: UUID | None,
+    ) -> BirthProfile:
+        profile = await self._profile_repo.get_by_id(profile_id, owner_user_id=owner_user_id)
+        if profile is None:
+            raise NotFoundError(
+                f"Birth profile {profile_id} was not found",
+                code="PROFILE_NOT_FOUND",
+                details={"profile_id": str(profile_id)},
+            )
+        return profile
+
+    def _compute_natal_anchor(
+        self,
+        profile: BirthProfile,
+        *,
+        ayanamsa: Ayanamsa,
+        label: str,
+    ) -> _ResolvedNative:
+        localized = local_to_utc(
+            profile.birth_date,
+            profile.birth_time,
+            profile.iana_timezone,
+            ambiguity_policy=DstAmbiguityPolicy(profile.dst_ambiguity_policy),
+        )
+        jd_ut = self._ephemeris.compute_julian_day_info(localized.utc_datetime).jd_ut
+        birth_loc = GeoLocation(latitude=profile.latitude, longitude=profile.longitude)
+        lagna_lon = calculate_houses(
+            jd_ut,
+            birth_loc,
+            house_system=HouseSystem.WHOLE_SIGN,
+            ayanamsa=ayanamsa,
+            engine=self._ephemeris,
+        ).ascendant
+        moon_lon = self._ephemeris.calculate_planet_position(
+            jd_ut,
+            PlanetBody.MOON,
+            ayanamsa=ayanamsa,
+            node_type=NodeType.TRUE,
+        ).longitude
+        lagna_rashi = rashi_from_longitude(lagna_lon)
+        moon_rashi = rashi_from_longitude(moon_lon)
+        nak_meta, pada, _ = nakshatra_and_pada_from_longitude(moon_lon)
+
+        janma_rashi = _RASHI_ENGLISH_NAMES[int(moon_rashi) - 1]
+        janma_nak = f"{nak_meta.name} (Pada {pada})"
+        return _ResolvedNative(
+            profile=profile,
+            natal=NatalCompatibilityInput(
+                natal_moon_longitude=moon_lon,
+                natal_lagna_rashi=lagna_rashi,
+                label=label,
+            ),
+            native_info=PatrikaNativeInfo(
+                name=profile.name,
+                janma_rashi=janma_rashi,
+                janma_nakshatra=janma_nak,
+            ),
+            summary_dict={
+                "profile_id": str(profile.id),
+                "name": profile.name,
+                "janma_rashi": janma_rashi,
+                "janma_nakshatra": janma_nak,
+            },
+        )
+
+    async def _resolve_location_and_partners(
+        self,
+        *,
+        event_type: MuhurtaEventType,
+        profile_id: UUID | None,
+        secondary_profile_id: UUID | None,
+        latitude: float | None,
+        longitude: float | None,
+        iana_timezone: str | None,
+        location_name: str | None,
+        ayanamsa: Ayanamsa,
+        owner_user_id: UUID | None,
+    ) -> tuple[
+        GeoLocation,
+        str,
+        str,
+        _ResolvedNative | None,
+        _ResolvedNative | None,
+    ]:
+        if not ayanamsa.is_sidereal:
+            raise InvalidAstroConfigError("Muhurta calculation requires a sidereal ayanamsa")
+
+        primary_profile = (
+            await self._require_profile(profile_id, owner_user_id=owner_user_id)
+            if profile_id is not None
+            else None
+        )
+        secondary_profile = (
+            await self._require_profile(secondary_profile_id, owner_user_id=owner_user_id)
+            if secondary_profile_id is not None
+            else None
+        )
+
+        def _resolve_sync() -> tuple[
+            GeoLocation, str, str, _ResolvedNative | None, _ResolvedNative | None
+        ]:
+            primary_label = (
+                "Bride / Partner 1"
+                if (event_type == MuhurtaEventType.MARRIAGE and secondary_profile is not None)
+                else "Primary"
+            )
+            secondary_label = (
+                "Groom / Partner 2" if event_type == MuhurtaEventType.MARRIAGE else "Partner 2"
+            )
+            resolved_primary = (
+                self._compute_natal_anchor(primary_profile, ayanamsa=ayanamsa, label=primary_label)
+                if primary_profile is not None
+                else None
+            )
+            resolved_secondary = (
+                self._compute_natal_anchor(
+                    secondary_profile, ayanamsa=ayanamsa, label=secondary_label
+                )
+                if secondary_profile is not None
+                else None
+            )
+
+            eff_lat = (
+                latitude
+                if latitude is not None
+                else (primary_profile.latitude if primary_profile is not None else 0.0)
+            )
+            eff_lon = (
+                longitude
+                if longitude is not None
+                else (primary_profile.longitude if primary_profile is not None else 0.0)
+            )
+            loc = GeoLocation(latitude=eff_lat, longitude=eff_lon)
+
+            if iana_timezone is not None and iana_timezone.strip():
+                eff_tz = iana_timezone.strip()
+            elif latitude is None and primary_profile is not None:
+                eff_tz = primary_profile.iana_timezone
+            else:
+                eff_tz = resolve_iana_timezone(eff_lat, eff_lon)
+
+            if location_name is not None and location_name.strip():
+                eff_name = location_name.strip()
+            elif latitude is None and primary_profile is not None and primary_profile.place_name:
+                eff_name = primary_profile.place_name
+            else:
+                eff_name = f"{eff_lat:.4f}, {eff_lon:.4f}"
+
+            return loc, eff_tz, eff_name, resolved_primary, resolved_secondary
+
+        return await asyncio.to_thread(_resolve_sync)
+
+    async def _safe_redis_get(self, key: str) -> dict[str, Any] | None:
+        if self._redis is None:
+            return None
+        try:
+            raw = await self._redis.get(key)
+        except RedisError as exc:
+            logger.warning("Redis muhurta GET failed cleanly: %s", exc)
+            return None
+        if not raw:
+            return None
+        try:
+            parsed = json.loads(raw)
+            return parsed if isinstance(parsed, dict) else None
+        except json.JSONDecodeError:
+            return None
+
+    async def _safe_redis_set(self, key: str, value: dict[str, Any]) -> None:
+        if self._redis is None:
+            return
+        try:
+            await self._redis.set(
+                key,
+                json.dumps(value, separators=(",", ":")),
+                ex=self._settings.chart_cache_ttl_seconds,
+            )
+        except RedisError as exc:
+            logger.warning("Redis muhurta SET failed cleanly: %s", exc)
+
+    async def search_muhurta(
+        self,
+        *,
+        event_type: MuhurtaEventType,
+        from_date: date,
+        to_date: date,
+        profile_id: UUID | None,
+        secondary_profile_id: UUID | None,
+        latitude: float | None,
+        longitude: float | None,
+        iana_timezone: str | None,
+        location_name: str | None,
+        ayanamsa: Ayanamsa,
+        daytime_only: bool,
+        min_window_minutes: int,
+        include_caution_windows: bool,
+        include_rejected_windows: bool,
+        owner_user_id: UUID | None,
+    ) -> dict[str, Any]:
+        """Run 6-layer Sumuhurtam search with IDOR profile validation & graceful Redis caching."""
+        (
+            loc,
+            eff_tz,
+            eff_name,
+            res_primary,
+            res_secondary,
+        ) = await self._resolve_location_and_partners(
+            event_type=event_type,
+            profile_id=profile_id,
+            secondary_profile_id=secondary_profile_id,
+            latitude=latitude,
+            longitude=longitude,
+            iana_timezone=iana_timezone,
+            location_name=location_name,
+            ayanamsa=ayanamsa,
+            owner_user_id=owner_user_id,
+        )
+
+        fp_inputs: dict[str, str | bool | float | int] = {
+            "event": event_type.value,
+            "from": from_date.isoformat(),
+            "to": to_date.isoformat(),
+            "lat": round(loc.latitude, 6),
+            "lon": round(loc.longitude, 6),
+            "tz": eff_tz,
+            "aya": ayanamsa.value,
+            "daytime_only": daytime_only,
+            "min_win": min_window_minutes,
+            "inc_caution": include_caution_windows,
+            "inc_rejected": include_rejected_windows,
+            "p1_id": str(profile_id) if profile_id else "none",
+            "p2_id": str(secondary_profile_id) if secondary_profile_id else "none",
+        }
+        rule_fp = canonical_rule_fingerprint("muhurta_search", fp_inputs)
+        cache_key = f"taravya:muhurta:search:v1:{ENGINE_VERSION}:{rule_fp}"
+        etag = f'"{hashlib.sha256(f"{ENGINE_VERSION}:{rule_fp}".encode()).hexdigest()[:24]}"'
+
+        cached = await self._safe_redis_get(cache_key)
+        if cached is not None and isinstance(cached.get("response"), dict):
+            hit_payload = dict(cached["response"])
+            hit_payload["cache_status"] = "redis_hit"
+            return hit_payload
+
+        cfg = MuhurtaSearchConfig(
+            ayanamsa=ayanamsa,
+            node_type=NodeType.TRUE,
+            sunrise_convention=SunriseConvention.APPARENT_UPPER_LIMB,
+            min_window_minutes=min_window_minutes,
+            daytime_only=daytime_only,
+            include_caution_windows=include_caution_windows,
+            include_rejected_windows=include_rejected_windows,
+        )
+
+        def _compute_sync() -> dict[str, Any]:
+            result = find_sumuhurtam(
+                event_type=event_type,
+                from_date=from_date,
+                to_date=to_date,
+                location=loc,
+                iana_timezone=eff_tz,
+                config=cfg,
+                primary_natal=res_primary.natal if res_primary else None,
+                secondary_natal=res_secondary.natal if res_secondary else None,
+                engine=self._ephemeris,
+            )
+            serialized = serialize_astro_payload(result)
+            # Attach deterministic 0..100 score onto each serialized window cleanly.
+            scored_windows: list[dict[str, Any]] = []
+            for win_obj, win_dict in zip(result.windows, serialized["windows"], strict=True):
+                win_item = dict(win_dict)
+                win_item["score"] = compute_window_score(win_obj)
+                scored_windows.append(win_item)
+
+            return {
+                "summary": serialized["summary"],
+                "daily_overview": serialized["daily_overview"],
+                "windows": scored_windows,
+                "rule_title": result.event_rule.title,
+                "sanskrit_name": result.event_rule.sanskrit_name,
+            }
+
+        async with self._semaphore:
+            computed_bundle = await asyncio.to_thread(_compute_sync)
+
+        now = datetime.now(UTC)
+        total_days = (to_date - from_date).days + 1
+        response_payload: dict[str, Any] = {
+            "engine_version": ENGINE_VERSION,
+            "cache_status": "computed",
+            "etag": etag,
+            "computed_at": now.isoformat(),
+            "event_type": event_type.value,
+            "event_title": computed_bundle["rule_title"],
+            "sanskrit_name": computed_bundle["sanskrit_name"],
+            "date_range": {
+                "from_date": from_date.isoformat(),
+                "to_date": to_date.isoformat(),
+                "total_days": total_days,
+            },
+            "location": {
+                "name": eff_name,
+                "latitude": loc.latitude,
+                "longitude": loc.longitude,
+                "iana_timezone": eff_tz,
+            },
+            "primary_profile": res_primary.summary_dict if res_primary else None,
+            "secondary_profile": res_secondary.summary_dict if res_secondary else None,
+            "summary": computed_bundle["summary"],
+            "daily_overview": computed_bundle["daily_overview"],
+            "windows": computed_bundle["windows"],
+        }
+
+        await self._safe_redis_set(cache_key, {"response": response_payload})
+        return response_payload
+
+    def _reverify_window_sync(
+        self,
+        *,
+        event_type: MuhurtaEventType,
+        start_utc: datetime,
+        end_utc: datetime,
+        location: GeoLocation,
+        iana_timezone: str,
+        ayanamsa: Ayanamsa,
+        partners: tuple[NatalCompatibilityInput, ...],
+    ) -> tuple[MuhurtaWindow, int]:
+        """Server-side re-verification of an exact requested Muhurta window for Patrika PDF."""
+        tz = ZoneInfo(iana_timezone)
+        start_jd = datetime_utc_to_jd_ut(start_utc.astimezone(UTC))
+        end_jd = datetime_utc_to_jd_ut(end_utc.astimezone(UTC))
+        mid_jd = 0.5 * (start_jd + end_jd)
+        mid_utc = jd_ut_to_datetime_utc(mid_jd)
+        local_dt = start_utc.astimezone(tz).date()
+
+        rule = MUHURTA_EVENT_RULES[event_type]
+        panchang = calculate_panchang(
+            mid_jd,
+            location,
+            iana_timezone=iana_timezone,
+            ayanamsa=ayanamsa,
+            node_type=NodeType.TRUE,
+            sunrise_convention=SunriseConvention.APPARENT_UPPER_LIMB,
+            engine=self._ephemeris,
+            include_almanac=True,
+        )
+        almanac = panchang.almanac
+        if almanac is None:
+            raise RuntimeError("Muhurta almanac payload unavailable")
+
+        # Collect any blocked Kalam / Durmuhurtam / Varjyam overlapping [start_jd, end_jd)
+        eps = 1e-6
+        timing_blockers: list[str] = []
+        checks = [
+            ("Rahu Kalam", almanac.rahu_kalam.start_jd_ut, almanac.rahu_kalam.end_jd_ut),
+            ("Yamagandam", almanac.yamagandam.start_jd_ut, almanac.yamagandam.end_jd_ut),
+            ("Gulika Kalam", almanac.gulika_kalam.start_jd_ut, almanac.gulika_kalam.end_jd_ut),
+            *[
+                (f"Durmuhurtam ({d.period.title()} #{d.muhurta_index})", d.start_jd_ut, d.end_jd_ut)
+                for d in almanac.durmuhurtam
+            ],
+            *[
+                (f"Varjyam ({v.nakshatra_name})", v.start_jd_ut, v.end_jd_ut)
+                for v in almanac.varjyam
+            ],
+        ]
+        for lbl, b_start, b_end in checks:
+            if min(end_jd, b_end) - max(start_jd, b_start) > eps:
+                timing_blockers.append(lbl)
+
+        aya_deg = calculate_ayanamsa_ut(mid_jd, ayanamsa=ayanamsa, engine=self._ephemeris)
+        lagna_lon = calculate_houses(
+            mid_jd,
+            location,
+            house_system=HouseSystem.WHOLE_SIGN,
+            ayanamsa=ayanamsa,
+            engine=self._ephemeris,
+        ).ascendant
+        lagna_rashi = rashi_from_longitude(lagna_lon)
+        d9_lagna_rashi, _, _, _ = calculate_varga_sign_and_degree(
+            lagna_lon,
+            VargaDivision.D9,
+            hora_rule=HoraRule.PARASHARI,
+        )
+
+        raw_positions = {
+            body: self._ephemeris.calculate_planet_position(
+                mid_jd,
+                body,
+                ayanamsa=ayanamsa,
+                node_type=NodeType.TRUE,
+            )
+            for body in VEDIC_NINE_PLANETS
+        }
+        planet_lons = {body: raw_positions[body].longitude for body in VEDIC_NINE_PLANETS}
+        sun_lon = planet_lons[PlanetBody.SUN]
+        moon_lon = planet_lons[PlanetBody.MOON]
+
+        tithi_info = compute_tithi(sun_lon, moon_lon)
+        nak_meta, _, _ = nakshatra_and_pada_from_longitude(moon_lon)
+        yoga_info = compute_yoga(sun_lon, moon_lon)
+        karana_info = compute_karana(sun_lon, moon_lon)
+
+        macro_audit = evaluate_macro_calendar_layer(
+            rule=rule,
+            lunar_info=almanac.lunar_calendar,
+            tithi_number=tithi_info.number,
+            sun_longitude=sun_lon,
+            jupiter_longitude=planet_lons[PlanetBody.JUPITER],
+            venus_longitude=planet_lons[PlanetBody.VENUS],
+            venus_is_retrograde=raw_positions[PlanetBody.VENUS].is_retrograde,
+        )
+        panchanga_audit = evaluate_panchanga_shuddhi_layer(
+            rule=rule,
+            vara=panchang.vara,
+            tithi_number=tithi_info.number,
+            tithi_name=tithi_info.name,
+            paksha=tithi_info.paksha,
+            nakshatra=nak_meta,
+            yoga_number=yoga_info.number,
+            yoga_name=yoga_info.name,
+            karana_name=karana_info.name,
+        )
+        compat_audits = tuple(
+            evaluate_partner_compatibility(
+                natal=partner,
+                muhurta_moon_longitude=moon_lon,
+                muhurta_lagna_rashi=lagna_rashi,
+            )
+            for partner in partners
+        )
+        lagna_audit = evaluate_lagna_shuddhi_layer(
+            rule=rule,
+            lagna_longitude=lagna_lon,
+            planet_longitudes=planet_lons,
+            vara=panchang.vara,
+            tithi_number=tithi_info.number,
+            nakshatra_number=nak_meta.number,
+        )
+        mahadosha_audit = evaluate_mahadosha_layer(
+            lagna_longitude=lagna_lon,
+            planet_longitudes=planet_lons,
+        )
+        boosters_audit = evaluate_micro_boosters_layer(
+            rule=rule,
+            start_jd=start_jd,
+            end_jd=end_jd,
+            midpoint_jd=mid_jd,
+            lagna_longitude=lagna_lon,
+            abhijit_muhurta=almanac.abhijit_muhurta,
+            choghadiyas=almanac.choghadiyas,
+            horas=almanac.horas,
+        )
+
+        verdict, cautions, disqualifiers, all_boosters = classify_window_verdict(
+            macro=macro_audit,
+            panchanga=panchanga_audit,
+            compatibilities=compat_audits,
+            lagna=lagna_audit,
+            mahadosha=mahadosha_audit,
+            boosters=boosters_audit,
+            timing_blockers=tuple(timing_blockers),
+        )
+
+        start_deg = _degree_in_slice_lagna(
+            start_jd + eps,
+            lagna_rashi=lagna_rashi,
+            location=location,
+            ayanamsa=ayanamsa,
+            engine=self._ephemeris,
+        )
+        end_deg = _degree_in_slice_lagna(
+            end_jd - eps,
+            lagna_rashi=lagna_rashi,
+            location=location,
+            ayanamsa=ayanamsa,
+            engine=self._ephemeris,
+        )
+        if end_deg < start_deg and abs(30.0 - end_deg) < 1.0:
+            end_deg = 30.0
+
+        period: Literal["day", "night"] = "day" if mid_jd < panchang.sunset_jd_ut else "night"
+
+        snaps: list[MuhurtaPlanetSnapshot] = []
+        for body in VEDIC_NINE_PLANETS:
+            pos = raw_positions[body]
+            p_sign = rashi_from_longitude(pos.longitude)
+            p_nak, p_pada, _ = nakshatra_and_pada_from_longitude(pos.longitude)
+            orb = _DEFAULT_ORBS.orb_for(body, is_retrograde=pos.is_retrograde)
+            is_comb = (
+                (circular_distance_deg(pos.longitude, sun_lon) <= orb) if orb is not None else False
+            )
+            snaps.append(
+                MuhurtaPlanetSnapshot(
+                    body=body,
+                    rashi=p_sign,
+                    whole_sign_house=whole_sign_house(p_sign, lagna_rashi),
+                    degree_in_sign=round(degree_in_sign(pos.longitude), 4),
+                    nakshatra_name=p_nak.name,
+                    pada=p_pada,
+                    is_retrograde=pos.is_retrograde,
+                    is_combust=is_comb,
+                )
+            )
+
+        window = MuhurtaWindow(
+            start_utc=start_utc.astimezone(UTC),
+            end_utc=end_utc.astimezone(UTC),
+            start_local_iso=start_utc.astimezone(tz).isoformat(),
+            end_local_iso=end_utc.astimezone(tz).isoformat(),
+            local_date=local_dt,
+            duration_minutes=round((end_jd - start_jd) * 1440.0, 2),
+            period=period,
+            verdict=verdict,
+            lagna_rashi=lagna_rashi,
+            lagna_start_deg_in_sign=round(start_deg, 3),
+            lagna_end_deg_in_sign=round(end_deg, 3),
+            d9_lagna_rashi=d9_lagna_rashi,
+            panchaka_rahita=lagna_audit.panchaka_rahita,
+            pushkara_navamsha=boosters_audit.pushkara_navamsha,
+            pushkara_bhaga=boosters_audit.pushkara_bhaga,
+            cautions=cautions,
+            disqualifiers=disqualifiers,
+            boosters=all_boosters,
+            scorecard=MuhurtaScorecard(
+                layer_1_macro=macro_audit,
+                layer_2_panchanga=panchanga_audit,
+                layer_3_compatibility=compat_audits,
+                layer_4_lagna=lagna_audit,
+                layer_5_mahadosha=mahadosha_audit,
+                layer_6_boosters=boosters_audit,
+            ),
+            kundli_snapshot=MuhurtaKundliSnapshot(
+                midpoint_utc=mid_utc,
+                ayanamsa_deg=round(aya_deg, 6),
+                d1_lagna_rashi=lagna_rashi,
+                d1_lagna_longitude=round(lagna_lon, 6),
+                d9_lagna_rashi=d9_lagna_rashi,
+                planets=tuple(snaps),
+            ),
+        )
+        return window, compute_window_score(window)
+
+    async def generate_patrika_pdf(
+        self,
+        *,
+        event_type: MuhurtaEventType,
+        start_utc: datetime,
+        end_utc: datetime,
+        profile_id: UUID | None,
+        secondary_profile_id: UUID | None,
+        latitude: float | None,
+        longitude: float | None,
+        iana_timezone: str | None,
+        location_name: str | None,
+        ayanamsa: Ayanamsa,
+        script: PatrikaScript,
+        chart_style: PatrikaChartStyle,
+        owner_user_id: UUID | None,
+    ) -> tuple[bytes, str]:
+        """Re-verify exact window server-side and render the Turmeric-Cornered Patrika PDF."""
+        (
+            loc,
+            eff_tz,
+            eff_name,
+            res_primary,
+            res_secondary,
+        ) = await self._resolve_location_and_partners(
+            event_type=event_type,
+            profile_id=profile_id,
+            secondary_profile_id=secondary_profile_id,
+            latitude=latitude,
+            longitude=longitude,
+            iana_timezone=iana_timezone,
+            location_name=location_name,
+            ayanamsa=ayanamsa,
+            owner_user_id=owner_user_id,
+        )
+
+        partners = tuple(p.natal for p in (res_primary, res_secondary) if p is not None)
+
+        def _render_sync() -> tuple[bytes, MuhurtaWindow]:
+            window, score = self._reverify_window_sync(
+                event_type=event_type,
+                start_utc=start_utc,
+                end_utc=end_utc,
+                location=loc,
+                iana_timezone=eff_tz,
+                ayanamsa=ayanamsa,
+                partners=partners,
+            )
+            pdf_bytes = self._pdf_generator.render(
+                window=window,
+                score=score,
+                event_type=event_type,
+                script=script,
+                chart_style=chart_style,
+                location_name=eff_name,
+                iana_timezone=eff_tz,
+                ayanamsa_label=ayanamsa.value.upper(),
+                engine_version=ENGINE_VERSION,
+                primary_native=res_primary.native_info if res_primary else None,
+                secondary_native=res_secondary.native_info if res_secondary else None,
+            )
+            return pdf_bytes, window
+
+        async with self._semaphore:
+            pdf_bytes, verified_window = await asyncio.to_thread(_render_sync)
+
+        event_slug = _safe_filename_slug(event_type.value)
+        filename = f"taravya-sumuhurtam-patrika-{event_slug}-{verified_window.local_date.isoformat()}-{script}.pdf"
+        return pdf_bytes, filename

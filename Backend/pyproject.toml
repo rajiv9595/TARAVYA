@@ -25,6 +25,7 @@ dependencies = [
     "sqlalchemy[asyncio]>=2.0.36,<3.0.0",
     "timezonefinder>=6.5.0,<9.0.0",
     "tzdata>=2024.2",
+    "uharfbuzz>=0.57.0",
     "uvicorn[standard]>=0.32.0,<1.0.0",
 ]
 

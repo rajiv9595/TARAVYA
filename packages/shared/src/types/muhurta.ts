@@ -1,0 +1,312 @@
+import type { AyanamsaOption, VedicPlanetKey } from "./vedic.ts";
+
+export type MuhurtaEventType =
+  | "new_vehicle"
+  | "griha_pravesh"
+  | "land_property"
+  | "business_opening"
+  | "gold_jewelry"
+  | "marriage"
+  | "general_auspicious";
+
+export type MuhurtaVerdict =
+  | "most_favourable"
+  | "favourable"
+  | "caution"
+  | "not_considerable";
+
+export type NakshatraNature =
+  | "dhruva"
+  | "chara"
+  | "kshipra"
+  | "mridu"
+  | "mishra"
+  | "ugra"
+  | "tikshna";
+
+export type TithiClass = "nanda" | "bhadra" | "jaya" | "rikta" | "purna" | "amavasya";
+
+export type PatrikaScript = "en" | "te" | "hi" | "sa";
+
+export type PatrikaChartStyle = "north" | "south";
+
+export interface MuhurtaSearchRequestPayload {
+  event_type: MuhurtaEventType;
+  from_date: string;
+  to_date: string;
+  profile_id?: string | null;
+  secondary_profile_id?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  iana_timezone?: string | null;
+  location_name?: string | null;
+  ayanamsa?: AyanamsaOption;
+  daytime_only?: boolean;
+  min_window_minutes?: number;
+  include_caution_windows?: boolean;
+  include_rejected_windows?: boolean;
+}
+
+export interface PatrikaPdfRequestPayload {
+  event_type: MuhurtaEventType;
+  start_utc: string;
+  end_utc: string;
+  profile_id?: string | null;
+  secondary_profile_id?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  iana_timezone?: string | null;
+  location_name?: string | null;
+  ayanamsa?: AyanamsaOption;
+  script?: PatrikaScript;
+  chart_style?: PatrikaChartStyle;
+}
+
+export interface MacroCalendarAuditPayload {
+  amanta_masa: string;
+  purnimanta_masa: string;
+  sun_rashi: number;
+  is_adhika_masa: boolean;
+  is_kharmas: boolean;
+  is_chaturmas: boolean;
+  is_pitru_paksha: boolean;
+  guru_moudhya: boolean;
+  shukra_moudhya: boolean;
+  guru_sun_distance_deg: number;
+  shukra_sun_distance_deg: number;
+  active_flags: string[];
+  fatal_reasons: string[];
+  caution_reasons: string[];
+}
+
+export interface PanchangaShuddhiAuditPayload {
+  vara: string;
+  vara_name: string;
+  vara_number: number;
+  tithi_number: number;
+  tithi_name: string;
+  paksha: string;
+  tithi_class: TithiClass;
+  nakshatra_number: number;
+  nakshatra_name: string;
+  nakshatra_nature: NakshatraNature;
+  yoga_number: number;
+  yoga_name: string;
+  karana_name: string;
+  special_yogas: string[];
+  fatal_reasons: string[];
+  caution_reasons: string[];
+}
+
+export interface PartnerCompatibilityAuditPayload {
+  label: string;
+  natal_moon_nakshatra_number: number;
+  natal_moon_rashi: number;
+  natal_lagna_rashi: number;
+  tara_number: number;
+  tara_name: string;
+  tara_status: "good" | "caution" | "rejected";
+  moon_house_from_natal_moon: number;
+  chandrabala_status: "good" | "neutral" | "caution" | "rejected";
+  is_ashtama_lagna_from_natal_lagna: boolean;
+  is_ashtama_lagna_from_natal_moon: boolean;
+  fatal_reasons: string[];
+  caution_reasons: string[];
+}
+
+export interface PanchakaRahitaAuditPayload {
+  tithi_number: number;
+  weekday_number: number;
+  nakshatra_number: number;
+  lagna_rashi_number: number;
+  total: number;
+  remainder: number;
+  label: string;
+  is_clean: boolean;
+  is_banned_for_event: boolean;
+}
+
+export interface LagnaShuddhiAuditPayload {
+  lagna_rashi: number;
+  lagna_modality: string;
+  d9_lagna_rashi: number;
+  eighth_house_planets: VedicPlanetKey[];
+  seventh_house_planets: VedicPlanetKey[];
+  kendra_benefics: VedicPlanetKey[];
+  trikona_benefics: VedicPlanetKey[];
+  house_11_count: number;
+  house_12_count: number;
+  panchaka_rahita: PanchakaRahitaAuditPayload;
+  fatal_reasons: string[];
+  caution_reasons: string[];
+  strength_notes: string[];
+}
+
+export interface MahadoshaAuditPayload {
+  kartari_dosha: boolean;
+  kuja_ashtama: boolean;
+  bhrigu_shatka: boolean;
+  shad_ashta_chandra: boolean;
+  sagraha_chandra: boolean;
+  moon_gandanta: boolean;
+  lagna_gandanta: boolean;
+  sankranti_overlap: boolean;
+  kunavamsha: boolean;
+  detected_doshas: string[];
+}
+
+export interface PushkaraNavamshaInfoPayload {
+  is_active: boolean;
+  d1_sign: number;
+  d9_sign: number | null;
+  arc_start_deg: number | null;
+  arc_end_deg: number | null;
+}
+
+export interface PushkaraBhagaInfoPayload {
+  is_active: boolean;
+  exact_deg: number | null;
+  start_utc: string | null;
+  end_utc: string | null;
+}
+
+export interface MicroTimingBoostersPayload {
+  pushkara_navamsha: PushkaraNavamshaInfoPayload;
+  pushkara_bhaga: PushkaraBhagaInfoPayload;
+  abhijit_overlap: boolean;
+  abhijit_avoided_wednesday: boolean;
+  choghadiya_name: string;
+  choghadiya_quality: "auspicious" | "neutral" | "inauspicious";
+  hora_lord: VedicPlanetKey;
+  hora_aligned: boolean;
+  booster_labels: string[];
+}
+
+export interface MuhurtaPlanetSnapshotPayload {
+  body: VedicPlanetKey;
+  rashi: number;
+  whole_sign_house: number;
+  degree_in_sign: number;
+  nakshatra_name: string;
+  pada: number;
+  is_retrograde: boolean;
+  is_combust: boolean;
+}
+
+export interface MuhurtaKundliSnapshotPayload {
+  midpoint_utc: string;
+  ayanamsa_deg: number;
+  d1_lagna_rashi: number;
+  d1_lagna_longitude: number;
+  d9_lagna_rashi: number;
+  planets: MuhurtaPlanetSnapshotPayload[];
+}
+
+export interface MuhurtaScorecardPayload {
+  layer_1_macro: MacroCalendarAuditPayload;
+  layer_2_panchanga: PanchangaShuddhiAuditPayload;
+  layer_3_compatibility: PartnerCompatibilityAuditPayload[];
+  layer_4_lagna: LagnaShuddhiAuditPayload;
+  layer_5_mahadosha: MahadoshaAuditPayload;
+  layer_6_boosters: MicroTimingBoostersPayload;
+}
+
+export interface MuhurtaWindowPayload {
+  start_utc: string;
+  end_utc: string;
+  start_local_iso: string;
+  end_local_iso: string;
+  local_date: string;
+  duration_minutes: number;
+  period: "day" | "night";
+  verdict: MuhurtaVerdict;
+  score: number;
+  lagna_rashi: number;
+  lagna_start_deg_in_sign: number;
+  lagna_end_deg_in_sign: number;
+  d9_lagna_rashi: number;
+  panchaka_rahita: PanchakaRahitaAuditPayload;
+  pushkara_navamsha: PushkaraNavamshaInfoPayload;
+  pushkara_bhaga: PushkaraBhagaInfoPayload;
+  cautions: string[];
+  disqualifiers: string[];
+  boosters: string[];
+  scorecard: MuhurtaScorecardPayload;
+  kundli_snapshot: MuhurtaKundliSnapshotPayload;
+}
+
+export interface MuhurtaDailyOverviewPayload {
+  local_date: string;
+  best_verdict: MuhurtaVerdict;
+  window_count: number;
+  most_favourable_count: number;
+  favourable_count: number;
+  caution_count: number;
+  vara: string;
+  vara_name: string;
+  tithi_number: number;
+  tithi_name: string;
+  paksha: string;
+  nakshatra_number: number;
+  nakshatra_name: string;
+  yoga_name: string;
+  karana_name: string;
+  macro_flags: string[];
+  top_reasons: string[];
+}
+
+export interface MuhurtaSearchSummaryPayload {
+  total_days: number;
+  total_windows: number;
+  most_favourable_windows: number;
+  favourable_windows: number;
+  caution_windows: number;
+  not_considerable_windows: number;
+  most_favourable_days: number;
+  favourable_days: number;
+  caution_days: number;
+  not_considerable_days: number;
+}
+
+export interface MuhurtaDateRangePayload {
+  from_date: string;
+  to_date: string;
+  total_days: number;
+}
+
+export interface MuhurtaLocationPayload {
+  name: string | null;
+  latitude: number;
+  longitude: number;
+  iana_timezone: string;
+}
+
+export interface MuhurtaNativeSummaryPayload {
+  profile_id: string;
+  name: string;
+  janma_rashi: string;
+  janma_nakshatra: string;
+}
+
+export interface MuhurtaSearchResponsePayload {
+  engine_version: string;
+  cache_status: "redis_hit" | "computed";
+  etag: string;
+  computed_at: string;
+  event_type: MuhurtaEventType;
+  event_title: string;
+  sanskrit_name: string;
+  date_range: MuhurtaDateRangePayload;
+  location: MuhurtaLocationPayload;
+  primary_profile: MuhurtaNativeSummaryPayload | null;
+  secondary_profile: MuhurtaNativeSummaryPayload | null;
+  summary: MuhurtaSearchSummaryPayload;
+  daily_overview: MuhurtaDailyOverviewPayload[];
+  windows: MuhurtaWindowPayload[];
+}
+
+export interface MuhurtaPatrikaPdfDownloadResult {
+  blob: Blob;
+  filename: string;
+  contentType: string;
+}
