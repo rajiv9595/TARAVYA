@@ -52,6 +52,12 @@ import type {
   CreateAiSessionRequestPayload,
 } from "@/types/ai";
 import type {
+  MuhurtaPatrikaPdfDownloadResult,
+  MuhurtaSearchRequestPayload,
+  MuhurtaSearchResponsePayload,
+  PatrikaPdfRequestPayload,
+} from "@/types/muhurta";
+import type {
   AstrologicalRulePayload,
   CaseStudyCaptureRequestPayload,
   CaseStudyCreateRequestPayload,
@@ -271,6 +277,21 @@ export function consultAiAstrologer(
   payload: ConsultRequestPayload,
 ): Promise<ConsultResponsePayload> {
   return getWebClient(auth).consultAiAstrologer(sessionId, payload);
+}
+
+export function fetchMuhurtaSearch(
+  auth: ApiFetchAuthContext,
+  payload: MuhurtaSearchRequestPayload,
+): Promise<MuhurtaSearchResponsePayload> {
+  return getWebClient(auth).fetchMuhurtaSearch(payload);
+}
+
+export function downloadMuhurtaPatrikaPdf(
+  auth: ApiFetchAuthContext,
+  payload: PatrikaPdfRequestPayload,
+  fallbackFilename?: string,
+): Promise<MuhurtaPatrikaPdfDownloadResult> {
+  return getWebClient(auth).downloadMuhurtaPatrikaPdf(payload, fallbackFilename);
 }
 
 // ============================================================================

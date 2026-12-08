@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { BirthProfileFormModal } from "@/components/workspace/BirthProfileFormModal";
@@ -10,6 +10,7 @@ import { DoshasRemediesWorkspace } from "@/components/workspace/doshas/DoshasRem
 import { JaiminiWorkspace } from "@/components/workspace/jaimini/JaiminiWorkspace";
 import { KPWorkspace } from "@/components/workspace/kp/KPWorkspace";
 import { MatchmakingWorkspace } from "@/components/workspace/matchmaking/MatchmakingWorkspace";
+import { MuhurtaWorkspace } from "@/components/workspace/muhurta/MuhurtaWorkspace";
 import { NumerologyWorkspace } from "@/components/workspace/numerology/NumerologyWorkspace";
 import { PanchangWorkspace } from "@/components/workspace/panchang/PanchangWorkspace";
 import { PrashnaWorkspace } from "@/components/workspace/prashna/PrashnaWorkspace";
@@ -36,6 +37,7 @@ type NavSectionId =
   | "varshaphal"
   | "prashna"
   | "doshas-remedies"
+  | "muhurta"
   | "ai-astrologer"
   | "kundli_pdf";
 
@@ -58,14 +60,20 @@ const NAV_ITEMS: readonly NavItem[] = [
   { id: "varshaphal", label: "Varshaphal (Annual)" },
   { id: "prashna", label: "Prashna & KP-249" },
   { id: "doshas-remedies", label: "Doshas & Remedies" },
+  { id: "muhurta", label: "Sumuhurtam (Muhurta)" },
   { id: "ai-astrologer", label: "AI Astrologer" },
   { id: "kundli_pdf", label: "PDF Kundli" },
 ];
 
 const PAGE_LIMIT = 20;
 
-export function WorkspaceClient() {
+interface WorkspaceClientProps {
+  initialSection?: NavSectionId;
+}
+
+export function WorkspaceClient({ initialSection }: WorkspaceClientProps = {}) {
   const router = useRouter();
+  const pathname = usePathname();
   const searchParams = useSearchParams();
   const { status, user, apiAuth, logout } = useAuth();
 
@@ -96,10 +104,11 @@ export function WorkspaceClient() {
     urlSection === "varshaphal" ||
     urlSection === "prashna" ||
     urlSection === "doshas-remedies" ||
+    urlSection === "muhurta" ||
     urlSection === "ai-astrologer" ||
     urlSection === "kundli_pdf"
       ? urlSection
-      : "profiles";
+      : (initialSection ?? "profiles");
   const [selectedProfileId, setSelectedProfileId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -197,9 +206,10 @@ export function WorkspaceClient() {
       setSelectedProfileId(profileId);
       const nextParams = new URLSearchParams(searchParams.toString());
       nextParams.set("profileId", profileId);
-      router.replace(`/workspace?${nextParams.toString()}`);
+      const basePath = pathname === "/muhurta" && !urlSection ? "/muhurta" : "/workspace";
+      router.replace(`${basePath}?${nextParams.toString()}`);
     },
-    [router, searchParams],
+    [pathname, router, searchParams, urlSection],
   );
 
   const setSection = useCallback(
@@ -256,10 +266,11 @@ export function WorkspaceClient() {
       setSelectedProfileId(profile.id);
       const nextParams = new URLSearchParams(searchParams.toString());
       nextParams.set("profileId", profile.id);
-      router.replace(`/workspace?${nextParams.toString()}`);
+      const basePath = pathname === "/muhurta" && !urlSection ? "/muhurta" : "/workspace";
+      router.replace(`${basePath}?${nextParams.toString()}`);
       void loadProfiles(0);
     },
-    [loadProfiles, router, searchParams],
+    [loadProfiles, pathname, router, searchParams, urlSection],
   );
 
   if (status === "loading" || status === "unauthenticated") {
@@ -511,6 +522,12 @@ export function WorkspaceClient() {
               onSelectProfilesTab={() => setSection("profiles")}
               onOpenNewProfileDrawer={() => setDrawerOpen(true)}
               onNavigateToMatchmaking={() => setSection("matchmaking")}
+            />
+          ) : activeNav === "muhurta" ? (
+            <MuhurtaWorkspace
+              key={activeProfile?.id ?? "adhoc-muhurta"}
+              profiles={profiles}
+              activeProfile={activeProfile}
             />
           ) : activeNav === "ai-astrologer" ? (
             <AiAstrologerWorkspace
