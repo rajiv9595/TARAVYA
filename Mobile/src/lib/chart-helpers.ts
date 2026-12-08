@@ -19,6 +19,7 @@ export type ChartSystemKey =
   | "kp"
   | "jaimini"
   | "varshaphal"
+  | "doshas"
   | "western"
   | "numerology";
 
@@ -31,6 +32,7 @@ export const CHART_SYSTEM_TABS: readonly {
   { key: "kp", label: "KP 249", subtitle: "Cusps & Significators" },
   { key: "jaimini", label: "Jaimini", subtitle: "Karakas & Chara Dasha" },
   { key: "varshaphal", label: "Varshaphal", subtitle: "Tajika Solar Return" },
+  { key: "doshas", label: "Doshas", subtitle: "Doshas & Safe Remedies" },
   { key: "western", label: "Western", subtitle: "Tropical & Aspects" },
   { key: "numerology", label: "Numerology", subtitle: "Chaldean & Pythagorean" },
 ] as const;

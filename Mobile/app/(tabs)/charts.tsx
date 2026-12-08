@@ -10,12 +10,16 @@ import {
   SIDEREAL_AYANAMSA_OPTIONS,
 } from "@taravya/shared/helpers/vedic-helpers";
 import {
+  buildDefaultDoshasRemediesRequest,
   buildDefaultVarshaphalRequest,
   clampVarshaYear,
   computeActiveTajikaYear,
 } from "@taravya/shared/helpers/m6-helpers";
 import type { LocationSuggestion } from "@taravya/shared/types/locations";
-import type { VarshaphalPayload } from "@taravya/shared/types/m6-engines";
+import type {
+  DoshasAndRemediesPayload,
+  VarshaphalPayload,
+} from "@taravya/shared/types/m6-engines";
 import type {
   JaiminiChartPayload,
   KPChartPayload,
@@ -24,6 +28,7 @@ import type {
 } from "@taravya/shared/types/multi-system";
 import type {
   AyanamsaOption,
+  NodeDignityRuleOption,
   VedicChartPayload,
 } from "@taravya/shared/types/vedic";
 import { router, useLocalSearchParams } from "expo-router";
@@ -36,6 +41,7 @@ import {
   Text,
   View,
 } from "react-native";
+import { DoshasRemediesStudyPanel } from "@/components/charts/DoshasRemediesStudyPanel";
 import { JaiminiStudyPanel } from "@/components/charts/JaiminiStudyPanel";
 import { KpStudyPanel } from "@/components/charts/KpStudyPanel";
 import { NumerologyStudyPanel } from "@/components/charts/NumerologyStudyPanel";
@@ -67,6 +73,11 @@ type CachedChartData =
   | { system: "kp"; payload: KPChartPayload; cacheStatus: string | null }
   | { system: "jaimini"; payload: JaiminiChartPayload; cacheStatus: string | null }
   | { system: "varshaphal"; payload: VarshaphalPayload; cacheStatus: string | null }
+  | {
+      system: "doshas";
+      payload: DoshasAndRemediesPayload;
+      cacheStatus: string | null;
+    }
   | { system: "western"; payload: WesternChartPayload; cacheStatus: string | null }
   | {
       system: "numerology";
@@ -88,6 +99,9 @@ export default function ChartsWorkspaceScreen() {
   const { system: routeSystemParam } = useLocalSearchParams<{ system?: string }>();
 
   const [selectedSystem, setSelectedSystem] = useState<ChartSystemKey>("vedic");
+  const [nodeDignityRule, setNodeDignityRule] = useState<NodeDignityRuleOption>(
+    "taurus_scorpio_exaltation",
+  );
   const [chartCache, setChartCache] = useState<Record<string, CachedChartData>>({});
   const [varshaphalConfigByProfile, setVarshaphalConfigByProfile] = useState<
     Record<string, VarshaphalConfig>
@@ -200,6 +214,14 @@ export default function ChartsWorkspaceScreen() {
         subVariant: `${currentVarshaphalConfig.varshaYear}:${locKey}`,
       });
     }
+    if (activeSystem === "doshas") {
+      return buildMobileChartCacheKey({
+        profileId: activeProfile.id,
+        ayanamsa: preferences.ayanamsa,
+        system: "doshas",
+        subVariant: nodeDignityRule,
+      });
+    }
     return buildMobileChartCacheKey({
       profileId: activeProfile.id,
       ayanamsa: preferences.ayanamsa,
@@ -211,6 +233,7 @@ export default function ChartsWorkspaceScreen() {
     preferences.ayanamsa,
     numerologyTargetDate,
     currentVarshaphalConfig,
+    nodeDignityRule,
   ]);
 
   const fetchSystemData = useCallback(
@@ -220,6 +243,7 @@ export default function ChartsWorkspaceScreen() {
       ayanamsa: AyanamsaOption,
       targetDate: string,
       varshaConfig: VarshaphalConfig,
+      dignityRule: NodeDignityRuleOption,
     ): Promise<CachedChartData> => {
       const profileId = profile.id;
       if (system === "vedic") {
@@ -264,6 +288,18 @@ export default function ChartsWorkspaceScreen() {
         });
         return {
           system: "varshaphal",
+          payload: res.chart.payload,
+          cacheStatus: res.headerCacheStatus ?? res.chart.cache_status,
+        };
+      }
+      if (system === "doshas") {
+        const res = await mobileApi.fetchDoshasAndRemedies({
+          ...buildDefaultDoshasRemediesRequest(profileId),
+          ayanamsa,
+          node_dignity_rule: dignityRule,
+        });
+        return {
+          system: "doshas",
           payload: res.chart.payload,
           cacheStatus: res.headerCacheStatus ?? res.chart.cache_status,
         };
@@ -317,6 +353,7 @@ export default function ChartsWorkspaceScreen() {
     const ayanamsa = preferences.ayanamsa;
     const targetDate = numerologyTargetDate;
     const varshaConfigSnapshot = currentVarshaphalConfig;
+    const dignityRuleSnapshot = nodeDignityRule;
 
     void (async () => {
       try {
@@ -326,6 +363,7 @@ export default function ChartsWorkspaceScreen() {
           ayanamsa,
           targetDate,
           varshaConfigSnapshot,
+          dignityRuleSnapshot,
         );
         if (!cancelled) {
           setChartCache((prev) => ({ ...prev, [targetKey]: fetched }));
@@ -352,6 +390,7 @@ export default function ChartsWorkspaceScreen() {
     preferences.ayanamsa,
     numerologyTargetDate,
     currentVarshaphalConfig,
+    nodeDignityRule,
     fetchSystemData,
   ]);
 
@@ -368,6 +407,7 @@ export default function ChartsWorkspaceScreen() {
         preferences.ayanamsa,
         numerologyTargetDate,
         currentVarshaphalConfig,
+        nodeDignityRule,
       );
       setChartCache((prev) => ({ ...prev, [activeCacheKey]: fetched }));
     } catch (err) {
@@ -385,6 +425,7 @@ export default function ChartsWorkspaceScreen() {
     preferences.ayanamsa,
     numerologyTargetDate,
     currentVarshaphalConfig,
+    nodeDignityRule,
     fetchSystemData,
   ]);
 
@@ -468,7 +509,7 @@ export default function ChartsWorkspaceScreen() {
             </ScrollView>
           </ArchivalCard>
 
-          {activeSystem !== "varshaphal" && activeError ? (
+          {activeSystem !== "varshaphal" && activeSystem !== "doshas" && activeError ? (
             <ArchivalCard variant="crimson" style={styles.errorCard}>
               <Text style={styles.errorText}>{activeError}</Text>
               <ArchivalButton
@@ -480,13 +521,28 @@ export default function ChartsWorkspaceScreen() {
             </ArchivalCard>
           ) : null}
 
-          {activeSystem !== "varshaphal" && loadingChart && !activeEntry ? (
+          {activeSystem !== "varshaphal" &&
+          activeSystem !== "doshas" &&
+          loadingChart &&
+          !activeEntry ? (
             <ArchivalCard style={styles.loadingCard}>
               <ActivityIndicator size="small" color={ARCHIVAL_COLORS.crimson} />
               <Text style={ARCHIVAL_TYPOGRAPHY.bodyMuted}>
                 Computing {CHART_SYSTEM_TABS.find((t) => t.key === activeSystem)?.label} chart via Swiss Ephemeris…
               </Text>
             </ArchivalCard>
+          ) : null}
+
+          {activeSystem === "doshas" ? (
+            <DoshasRemediesStudyPanel
+              payload={activeEntry?.system === "doshas" ? activeEntry.payload : null}
+              loading={loadingChart}
+              error={activeError}
+              onRetry={() => void handleRefresh()}
+              nodeDignityRule={nodeDignityRule}
+              onChangeNodeDignityRule={setNodeDignityRule}
+              ayanamsaLabel={ayanamsaLabel}
+            />
           ) : null}
 
           {activeSystem === "varshaphal" ? (
