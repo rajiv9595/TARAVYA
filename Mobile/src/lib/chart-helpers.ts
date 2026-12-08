@@ -14,7 +14,13 @@ import type {
   VedicPlanetStatePayload,
 } from "@taravya/shared/types/vedic";
 
-export type ChartSystemKey = "vedic" | "kp" | "jaimini" | "western" | "numerology";
+export type ChartSystemKey =
+  | "vedic"
+  | "kp"
+  | "jaimini"
+  | "varshaphal"
+  | "western"
+  | "numerology";
 
 export const CHART_SYSTEM_TABS: readonly {
   key: ChartSystemKey;
@@ -24,6 +30,7 @@ export const CHART_SYSTEM_TABS: readonly {
   { key: "vedic", label: "Vedic", subtitle: "Parashari D1–D60" },
   { key: "kp", label: "KP 249", subtitle: "Cusps & Significators" },
   { key: "jaimini", label: "Jaimini", subtitle: "Karakas & Chara Dasha" },
+  { key: "varshaphal", label: "Varshaphal", subtitle: "Tajika Solar Return" },
   { key: "western", label: "Western", subtitle: "Tropical & Aspects" },
   { key: "numerology", label: "Numerology", subtitle: "Chaldean & Pythagorean" },
 ] as const;

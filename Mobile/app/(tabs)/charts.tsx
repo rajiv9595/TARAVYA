@@ -9,6 +9,13 @@ import {
   buildDefaultVedicRequest,
   SIDEREAL_AYANAMSA_OPTIONS,
 } from "@taravya/shared/helpers/vedic-helpers";
+import {
+  buildDefaultVarshaphalRequest,
+  clampVarshaYear,
+  computeActiveTajikaYear,
+} from "@taravya/shared/helpers/m6-helpers";
+import type { LocationSuggestion } from "@taravya/shared/types/locations";
+import type { VarshaphalPayload } from "@taravya/shared/types/m6-engines";
 import type {
   JaiminiChartPayload,
   KPChartPayload,
@@ -19,7 +26,7 @@ import type {
   AyanamsaOption,
   VedicChartPayload,
 } from "@taravya/shared/types/vedic";
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
@@ -32,6 +39,7 @@ import {
 import { JaiminiStudyPanel } from "@/components/charts/JaiminiStudyPanel";
 import { KpStudyPanel } from "@/components/charts/KpStudyPanel";
 import { NumerologyStudyPanel } from "@/components/charts/NumerologyStudyPanel";
+import { VarshaphalStudyPanel } from "@/components/charts/VarshaphalStudyPanel";
 import { VedicStudyPanel } from "@/components/charts/VedicStudyPanel";
 import { WesternStudyPanel } from "@/components/charts/WesternStudyPanel";
 import { ArchivalBadge } from "@/components/ui/ArchivalBadge";
@@ -58,6 +66,7 @@ type CachedChartData =
   | { system: "vedic"; payload: VedicChartPayload; cacheStatus: string | null }
   | { system: "kp"; payload: KPChartPayload; cacheStatus: string | null }
   | { system: "jaimini"; payload: JaiminiChartPayload; cacheStatus: string | null }
+  | { system: "varshaphal"; payload: VarshaphalPayload; cacheStatus: string | null }
   | { system: "western"; payload: WesternChartPayload; cacheStatus: string | null }
   | {
       system: "numerology";
@@ -66,15 +75,81 @@ type CachedChartData =
       cacheStatus: string | null;
     };
 
+interface VarshaphalConfig {
+  varshaYear: number;
+  latitude: number | null;
+  longitude: number | null;
+  ianaTimezone: string | null;
+  placeLabel: string | null;
+}
+
 export default function ChartsWorkspaceScreen() {
   const { activeProfile, preferences, setChartStyle, setSwitcherOpen } = useProfiles();
+  const { system: routeSystemParam } = useLocalSearchParams<{ system?: string }>();
 
-  const [activeSystem, setActiveSystem] = useState<ChartSystemKey>("vedic");
+  const [selectedSystem, setSelectedSystem] = useState<ChartSystemKey>("vedic");
   const [chartCache, setChartCache] = useState<Record<string, CachedChartData>>({});
+  const [varshaphalConfigByProfile, setVarshaphalConfigByProfile] = useState<
+    Record<string, VarshaphalConfig>
+  >({});
   const [errorState, setErrorState] = useState<{ key: string; message: string } | null>(
     null,
   );
   const [manualRefreshing, setManualRefreshing] = useState(false);
+
+  const paramSystem =
+    typeof routeSystemParam === "string" &&
+    CHART_SYSTEM_TABS.some((tab) => tab.key === routeSystemParam)
+      ? (routeSystemParam as ChartSystemKey)
+      : null;
+  const activeSystem = paramSystem ?? selectedSystem;
+
+  const birthYear = activeProfile
+    ? Number.parseInt(activeProfile.birth_date.slice(0, 4), 10) || 2000
+    : 2000;
+  const activeTajikaYear = activeProfile
+    ? computeActiveTajikaYear(activeProfile.birth_date)
+    : 2026;
+
+  const currentVarshaphalConfig: VarshaphalConfig = useMemo(() => {
+    if (!activeProfile) {
+      return {
+        varshaYear: 2026,
+        latitude: null,
+        longitude: null,
+        ianaTimezone: null,
+        placeLabel: null,
+      };
+    }
+    return (
+      varshaphalConfigByProfile[activeProfile.id] ?? {
+        varshaYear: computeActiveTajikaYear(activeProfile.birth_date),
+        latitude: null,
+        longitude: null,
+        ianaTimezone: null,
+        placeLabel: null,
+      }
+    );
+  }, [activeProfile, varshaphalConfigByProfile]);
+
+  const updateVarshaphalConfig = useCallback(
+    (updater: (prev: VarshaphalConfig) => VarshaphalConfig) => {
+      if (!activeProfile) {
+        return;
+      }
+      setVarshaphalConfigByProfile((prev) => {
+        const current = prev[activeProfile.id] ?? {
+          varshaYear: computeActiveTajikaYear(activeProfile.birth_date),
+          latitude: null,
+          longitude: null,
+          ianaTimezone: null,
+          placeLabel: null,
+        };
+        return { ...prev, [activeProfile.id]: updater(current) };
+      });
+    },
+    [activeProfile],
+  );
 
   const ayanamsaLabel =
     SIDEREAL_AYANAMSA_OPTIONS.find((opt) => opt.value === preferences.ayanamsa)?.label ??
@@ -112,20 +187,41 @@ export default function ChartsWorkspaceScreen() {
         subVariant: numerologyTargetDate,
       });
     }
+    if (activeSystem === "varshaphal") {
+      const locKey =
+        currentVarshaphalConfig.latitude !== null &&
+        currentVarshaphalConfig.longitude !== null
+          ? `${currentVarshaphalConfig.latitude.toFixed(4)},${currentVarshaphalConfig.longitude.toFixed(4)}`
+          : "birth";
+      return buildMobileChartCacheKey({
+        profileId: activeProfile.id,
+        ayanamsa: preferences.ayanamsa,
+        system: "varshaphal",
+        subVariant: `${currentVarshaphalConfig.varshaYear}:${locKey}`,
+      });
+    }
     return buildMobileChartCacheKey({
       profileId: activeProfile.id,
       ayanamsa: preferences.ayanamsa,
       system: activeSystem,
     });
-  }, [activeProfile, activeSystem, preferences.ayanamsa, numerologyTargetDate]);
+  }, [
+    activeProfile,
+    activeSystem,
+    preferences.ayanamsa,
+    numerologyTargetDate,
+    currentVarshaphalConfig,
+  ]);
 
   const fetchSystemData = useCallback(
     async (
-      profileId: string,
+      profile: NonNullable<typeof activeProfile>,
       system: ChartSystemKey,
       ayanamsa: AyanamsaOption,
       targetDate: string,
+      varshaConfig: VarshaphalConfig,
     ): Promise<CachedChartData> => {
+      const profileId = profile.id;
       if (system === "vedic") {
         const res = await mobileApi.fetchVedicChart({
           ...buildDefaultVedicRequest(profileId),
@@ -153,6 +249,21 @@ export default function ChartsWorkspaceScreen() {
         });
         return {
           system: "jaimini",
+          payload: res.chart.payload,
+          cacheStatus: res.headerCacheStatus ?? res.chart.cache_status,
+        };
+      }
+      if (system === "varshaphal") {
+        const res = await mobileApi.fetchVarshaphalChart({
+          ...buildDefaultVarshaphalRequest(profile),
+          varsha_year: varshaConfig.varshaYear,
+          varsha_latitude: varshaConfig.latitude,
+          varsha_longitude: varshaConfig.longitude,
+          iana_timezone: varshaConfig.ianaTimezone,
+          ayanamsa,
+        });
+        return {
+          system: "varshaphal",
           payload: res.chart.payload,
           cacheStatus: res.headerCacheStatus ?? res.chart.cache_status,
         };
@@ -201,14 +312,21 @@ export default function ChartsWorkspaceScreen() {
 
     let cancelled = false;
     const targetKey = activeCacheKey;
-    const profileId = activeProfile.id;
+    const profileSnapshot = activeProfile;
     const system = activeSystem;
     const ayanamsa = preferences.ayanamsa;
     const targetDate = numerologyTargetDate;
+    const varshaConfigSnapshot = currentVarshaphalConfig;
 
     void (async () => {
       try {
-        const fetched = await fetchSystemData(profileId, system, ayanamsa, targetDate);
+        const fetched = await fetchSystemData(
+          profileSnapshot,
+          system,
+          ayanamsa,
+          targetDate,
+          varshaConfigSnapshot,
+        );
         if (!cancelled) {
           setChartCache((prev) => ({ ...prev, [targetKey]: fetched }));
         }
@@ -233,6 +351,7 @@ export default function ChartsWorkspaceScreen() {
     activeSystem,
     preferences.ayanamsa,
     numerologyTargetDate,
+    currentVarshaphalConfig,
     fetchSystemData,
   ]);
 
@@ -244,10 +363,11 @@ export default function ChartsWorkspaceScreen() {
     setErrorState((prev) => (prev?.key === activeCacheKey ? null : prev));
     try {
       const fetched = await fetchSystemData(
-        activeProfile.id,
+        activeProfile,
         activeSystem,
         preferences.ayanamsa,
         numerologyTargetDate,
+        currentVarshaphalConfig,
       );
       setChartCache((prev) => ({ ...prev, [activeCacheKey]: fetched }));
     } catch (err) {
@@ -264,6 +384,7 @@ export default function ChartsWorkspaceScreen() {
     activeSystem,
     preferences.ayanamsa,
     numerologyTargetDate,
+    currentVarshaphalConfig,
     fetchSystemData,
   ]);
 
@@ -328,7 +449,12 @@ export default function ChartsWorkspaceScreen() {
                 return (
                   <Pressable
                     key={tab.key}
-                    onPress={() => setActiveSystem(tab.key)}
+                    onPress={() => {
+                      setSelectedSystem(tab.key);
+                      if (paramSystem) {
+                        router.setParams({ system: undefined });
+                      }
+                    }}
                     style={[styles.systemPill, active && styles.systemPillActive]}
                   >
                     <Text
@@ -342,7 +468,7 @@ export default function ChartsWorkspaceScreen() {
             </ScrollView>
           </ArchivalCard>
 
-          {activeError ? (
+          {activeSystem !== "varshaphal" && activeError ? (
             <ArchivalCard variant="crimson" style={styles.errorCard}>
               <Text style={styles.errorText}>{activeError}</Text>
               <ArchivalButton
@@ -354,13 +480,63 @@ export default function ChartsWorkspaceScreen() {
             </ArchivalCard>
           ) : null}
 
-          {loadingChart && !activeEntry ? (
+          {activeSystem !== "varshaphal" && loadingChart && !activeEntry ? (
             <ArchivalCard style={styles.loadingCard}>
               <ActivityIndicator size="small" color={ARCHIVAL_COLORS.crimson} />
               <Text style={ARCHIVAL_TYPOGRAPHY.bodyMuted}>
                 Computing {CHART_SYSTEM_TABS.find((t) => t.key === activeSystem)?.label} chart via Swiss Ephemeris…
               </Text>
             </ArchivalCard>
+          ) : null}
+
+          {activeSystem === "varshaphal" ? (
+            <VarshaphalStudyPanel
+              payload={activeEntry?.system === "varshaphal" ? activeEntry.payload : null}
+              loading={loadingChart}
+              error={activeError}
+              onRetry={() => void handleRefresh()}
+              varshaYear={currentVarshaphalConfig.varshaYear}
+              birthYear={birthYear}
+              activeTajikaYear={activeTajikaYear}
+              onStepYear={(delta) =>
+                updateVarshaphalConfig((prev) => ({
+                  ...prev,
+                  varshaYear: clampVarshaYear(prev.varshaYear + delta, birthYear),
+                }))
+              }
+              onJumpActiveYear={() =>
+                updateVarshaphalConfig((prev) => ({
+                  ...prev,
+                  varshaYear: activeTajikaYear,
+                }))
+              }
+              relocatedPlaceLabel={currentVarshaphalConfig.placeLabel}
+              isRelocated={
+                currentVarshaphalConfig.latitude !== null &&
+                currentVarshaphalConfig.longitude !== null
+              }
+              onSelectRelocation={(suggestion: LocationSuggestion) =>
+                updateVarshaphalConfig((prev) => ({
+                  ...prev,
+                  latitude: suggestion.latitude,
+                  longitude: suggestion.longitude,
+                  ianaTimezone: suggestion.iana_timezone || null,
+                  placeLabel: suggestion.place_name,
+                }))
+              }
+              onResetRelocation={() =>
+                updateVarshaphalConfig((prev) => ({
+                  ...prev,
+                  latitude: null,
+                  longitude: null,
+                  ianaTimezone: null,
+                  placeLabel: null,
+                }))
+              }
+              chartStyle={preferences.chartStyle}
+              onChangeChartStyle={(style) => void setChartStyle(style)}
+              ayanamsaLabel={ayanamsaLabel}
+            />
           ) : null}
 
           {activeEntry?.system === "vedic" ? (

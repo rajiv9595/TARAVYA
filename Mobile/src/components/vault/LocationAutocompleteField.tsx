@@ -23,6 +23,9 @@ export interface LocationAutocompleteFieldProps {
   onChangeText: (text: string) => void;
   onSelectSuggestion: (suggestion: LocationSuggestion) => void;
   error?: string | null;
+  label?: string;
+  placeholder?: string;
+  helperText?: string;
 }
 
 export function LocationAutocompleteField({
@@ -30,6 +33,9 @@ export function LocationAutocompleteField({
   onChangeText,
   onSelectSuggestion,
   error,
+  label = "Birthplace Search (City / Town)",
+  placeholder = "e.g. Varanasi, India or Austin, TX",
+  helperText = "Type 3+ characters to search Geoapify coordinates & timezone.",
 }: LocationAutocompleteFieldProps) {
   const [suggestions, setSuggestions] = useState<LocationSuggestion[]>([]);
   const [loading, setLoading] = useState(false);
@@ -115,16 +121,12 @@ export function LocationAutocompleteField({
   return (
     <View style={styles.wrapper}>
       <ArchivalInput
-        label="Birthplace Search (City / Town)"
-        placeholder="e.g. Varanasi, India or Austin, TX"
+        label={label}
+        placeholder={placeholder}
         value={value}
         onChangeText={handleTextChange}
         error={error}
-        helperText={
-          !error && !notice
-            ? "Type 3+ characters to search Geoapify coordinates & timezone."
-            : undefined
-        }
+        helperText={!error && !notice ? helperText : undefined}
       />
 
       {loading ? (
