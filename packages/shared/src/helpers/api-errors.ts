@@ -107,3 +107,16 @@ export async function safeParseJson(response: Response): Promise<unknown> {
     return { raw: text };
   }
 }
+
+export function extractApiErrorMessage(
+  err: unknown,
+  fallback = "Something went wrong. Please try again.",
+): string {
+  if (err instanceof TaravyaApiError) {
+    return err.message || fallback;
+  }
+  if (err instanceof Error && err.message.trim().length > 0) {
+    return err.message.trim();
+  }
+  return fallback;
+}

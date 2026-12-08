@@ -3,7 +3,8 @@
   "private": true,
   "workspaces": [
     "packages/shared",
-    "Frontend"
+    "Frontend",
+    "Mobile"
   ],
   "scripts": {
     "test:shared": "npm --workspace=@taravya/shared test",
@@ -11,6 +12,9 @@
     "test:web": "npm --workspace=taravya-frontend test",
     "lint:web": "npm --workspace=taravya-frontend run lint -- --max-warnings=0",
     "typecheck:web": "npm --workspace=taravya-frontend run typecheck",
-    "build:web": "npm --workspace=taravya-frontend run build"
+    "build:web": "npm --workspace=taravya-frontend run build",
+    "test:mobile": "npm --workspace=@taravya/mobile test",
+    "typecheck:mobile": "npm --workspace=@taravya/mobile run typecheck",
+    "lint:mobile": "npm --workspace=@taravya/mobile run lint"
   }
 }

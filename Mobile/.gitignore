@@ -1,0 +1,26 @@
+# Expo & native artifacts
+.expo/
+.expo-shared/
+dist/
+web-build/
+expo-env.d.ts
+
+# Native prebuild directories (managed workflow)
+android/
+ios/
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+*.orig.*
+
+# Local secrets / device URLs
+.env
+.env*.local
+
+# Logs & OS caches
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+.DS_Store
