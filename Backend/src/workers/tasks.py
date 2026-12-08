@@ -266,6 +266,11 @@ async def ingest_knowledge_source_task(
     """Extract candidate astrological rules from uploaded text/PDF and store for review."""
     job_id = UUID(job_id_str)
     ingestion_job_id = UUID(ingestion_job_id_str)
+    session_factory = cast(async_sessionmaker[AsyncSession], ctx["session_factory"])
+
+    async with session_factory() as run_session:
+        await IngestionJobRepository(run_session).mark_running(ingestion_job_id)
+        await run_session.commit()
 
     async def _do_work(session: AsyncSession) -> dict[str, Any]:
         settings = cast(Settings, ctx["settings"])

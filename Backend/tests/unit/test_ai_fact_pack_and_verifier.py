@@ -243,11 +243,11 @@ def test_symbolic_verifier_blocks_unsafe_gemstones_and_allows_explicit_warnings(
     assert "Safety Audit Note" in repaired.verified_text
     assert "Om Gram Greem Graum Sah Gurave Namah" in repaired.verified_text
 
-    # 3. Warning/exclusion sentence MUST NOT trigger false-positive violation
+    # 3. Warning/exclusion sentence MUST NOT trigger false-positive violation (including natural scholar phrasing)
     safe_caution_draft = (
         "Natal Lagna is Taurus and Janma Rashi is Sagittarius. You are currently running Venus Mahadasha. "
-        "Sade Sati is not active. Avoid wearing Yellow Sapphire (Pukhraj) and never wear Blue Sapphire (Neelam) "
-        "because Jupiter rules dusthana houses; practice Mantra instead."
+        "Sade Sati is not active. Avoid wearing Yellow Sapphire (Pukhraj), and Blue Sapphire (Neelam) "
+        "is not advisable here because Saturn's dual lordship brings strain; practice Mantra instead."
     )
     clean_res = verify_and_repair_response(safe_caution_draft, fact_pack, apply_repair=False)
     assert clean_res.passed is True

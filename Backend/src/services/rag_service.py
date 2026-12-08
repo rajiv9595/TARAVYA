@@ -141,6 +141,23 @@ class HybridRAGService:
 
     def __init__(self, *, embedding_provider: EmbeddingProvider) -> None:
         self._embedding_provider = embedding_provider
+        self._query_vector_cache: dict[tuple[str, str], list[float]] = {}
+
+    async def _embed_query_cached(self, cleaned_query: str) -> tuple[list[float], float]:
+        cache_key = (self._embedding_provider.model_name, cleaned_query)
+        cached = self._query_vector_cache.get(cache_key)
+        if cached is not None:
+            return cached, 0.0
+        t0 = time.perf_counter()
+        vector = await self._embedding_provider.embed_text(
+            cleaned_query,
+            task_type="RETRIEVAL_QUERY",
+        )
+        elapsed_ms = (time.perf_counter() - t0) * 1000.0
+        if len(self._query_vector_cache) >= 32:
+            self._query_vector_cache.clear()
+        self._query_vector_cache[cache_key] = vector
+        return vector, elapsed_ms
 
     async def search_rules(
         self,
@@ -176,11 +193,7 @@ class HybridRAGService:
             )
 
         t0 = time.perf_counter()
-        query_vector = await self._embedding_provider.embed_text(
-            cleaned_query,
-            task_type="RETRIEVAL_QUERY",
-        )
-        t_embed = (time.perf_counter() - t0) * 1000.0
+        query_vector, t_embed = await self._embed_query_cached(cleaned_query)
 
         repo = AstrologicalRuleRepository(session)
         bounded_candidates = max(limit, candidate_limit)

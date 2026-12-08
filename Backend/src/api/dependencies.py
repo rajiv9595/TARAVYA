@@ -33,6 +33,7 @@ from src.repositories.webhook_repo import WebhookEventRepository
 from src.services.ai_analysis_service import AIAnalysisService
 from src.services.ai_fact_pack import AiFactPackBuilder
 from src.services.auth_service import AuthService, decode_access_token
+from src.services.case_study_service import CaseStudyService
 from src.services.chart_service import ChartService
 from src.services.idempotency_service import IdempotencyService
 from src.services.ingestion_service import DevKnowledgeService
@@ -338,6 +339,13 @@ def get_dev_knowledge_service(
         embedding_provider=embedding_provider,
         rule_extractor=rule_extractor,
     )
+
+
+def get_dev_case_study_service(
+    embedding_provider: Annotated[EmbeddingProvider, Depends(get_embedding_provider)],
+) -> CaseStudyService:
+    """Build request-scoped ``CaseStudyService`` for PII-stripped Practice Vault workflows."""
+    return CaseStudyService(embedding_provider=embedding_provider)
 
 
 def get_llm_provider(

@@ -20,6 +20,7 @@ export type AstroDomain =
   | "general";
 
 export type RuleStatus = "pending_review" | "approved" | "rejected";
+export type CaseStudyStatus = "draft" | "approved" | "archived";
 export type IngestionStatus = "queued" | "running" | "completed" | "failed";
 
 export interface DevAccessResponsePayload {
@@ -153,4 +154,81 @@ export interface RagSearchResponsePayload {
   sparse_latency_ms: number;
   total_latency_ms: number;
   hits: RagSearchHitPayload[];
+}
+
+export interface CaseStudySummaryCountsPayload {
+  total: number;
+  draft: number;
+  approved: number;
+  archived: number;
+  indexed_approved: number;
+  dpo_ready: number;
+}
+
+export interface CaseStudyPayload {
+  id: string;
+  case_code: string;
+  title: string;
+  system: AstroSystem;
+  domain: AstroDomain;
+  chart_summary_text: string;
+  question_text: string;
+  ai_draft_text: string;
+  expert_correction_text: string;
+  outcome_notes: string;
+  rating: number | null;
+  signatures_json: Record<string, unknown>;
+  source_reference: string;
+  status: CaseStudyStatus;
+  embedding_model: string | null;
+  has_embedding: boolean;
+  source_session_id: string | null;
+  source_message_id: string | null;
+  approved_by_user_id: string | null;
+  approved_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CaseStudyListResponsePayload {
+  items: CaseStudyPayload[];
+  total: number;
+  limit: number;
+  offset: number;
+  summary: CaseStudySummaryCountsPayload;
+}
+
+export interface CaseStudyCaptureRequestPayload {
+  session_id: string;
+  message_id: string;
+}
+
+export interface CaseStudyCreateRequestPayload {
+  case_code: string;
+  title: string;
+  system: AstroSystem;
+  domain: AstroDomain;
+  chart_summary_text: string;
+  question_text: string;
+  ai_draft_text: string;
+  expert_correction_text: string;
+  outcome_notes: string;
+  rating: number | null;
+  signatures_json?: Record<string, unknown>;
+  source_reference?: string;
+  status: CaseStudyStatus;
+}
+
+export interface CaseStudyPatchRequestPayload {
+  status?: CaseStudyStatus;
+  system?: AstroSystem;
+  domain?: AstroDomain;
+  title?: string;
+  chart_summary_text?: string;
+  question_text?: string;
+  ai_draft_text?: string;
+  expert_correction_text?: string;
+  outcome_notes?: string;
+  rating?: number | null;
+  source_reference?: string;
 }

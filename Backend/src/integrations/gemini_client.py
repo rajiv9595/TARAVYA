@@ -566,7 +566,7 @@ class GeminiEmbeddingProvider:
         self._api_key = cleaned_key
         self._model_name = _validate_model_id(model_name)
         self._dimension = dimension
-        self._timeout = httpx.Timeout(timeout_seconds)
+        self._timeout = httpx.Timeout(timeout_seconds, connect=10.0)
         self._http_client = http_client
         self._max_transient_retries = max(0, max_transient_retries)
         self._retry_delay_seconds = max(0.0, retry_delay_seconds)
@@ -795,7 +795,7 @@ class GeminiRuleExtractor:
         self._api_key = cleaned_key
         self._candidate_models = _build_candidate_model_chain(model_name, fallback_models)
         self._model_name = self._candidate_models[0]
-        self._timeout = httpx.Timeout(timeout_seconds)
+        self._timeout = httpx.Timeout(timeout_seconds, connect=10.0)
         self._http_client = http_client
         self._max_transient_retries = max(0, max_transient_retries)
         self._retry_delay_seconds = max(0.0, retry_delay_seconds)
@@ -1052,7 +1052,7 @@ class GeminiLLMProvider:
         self._api_key = cleaned_key
         self._candidate_models = _build_candidate_model_chain(model_name, fallback_models)
         self._model_name = self._candidate_models[0]
-        self._timeout = httpx.Timeout(timeout_seconds)
+        self._timeout = httpx.Timeout(timeout_seconds, connect=10.0)
         self._http_client = http_client
         self._max_transient_retries = max(0, max_transient_retries)
         self._retry_delay_seconds = max(0.0, retry_delay_seconds)
@@ -1410,38 +1410,46 @@ class DeterministicStubLLMProvider:
         lines: list[str] = []
         if compassionate:
             lines.append(
-                "Take a steady breath—challenging planetary periods are temporary chapters rather than permanent verdicts, "
-                "and your verified natal and transit indicators show concrete relief windows."
+                "Take heart—challenging planetary periods are passing chapters rather than permanent verdicts, "
+                "and your natal and transit chart already points toward steadier relief."
             )
         elif deep_rethink:
             lines.append(
-                "Cross-Verified Multi-System Assessment (strictly anchored to computed ephemeris data and classical rules):"
+                "### Multi-System Jyotish Assessment\n\n"
+                "Below is a close reading synthesized across Parashari, KP, Jaimini, and Gochar placements."
             )
 
         lines.append(
-            f"**Core Verified Chart Baseline ({domain.title()} Focus):** "
-            f"Your natal Lagna is {lagna} and Moon sign is {moon}. You are currently in "
-            f"Vimshottari {md} Mahadasha and {ad} Antardasha. In Gochar transits, {ss_text}, "
-            f"and the active Varsheshwar for the year is {varshaphal.get('varsheshwar', 'n/a')}."
+            f"### {domain.title()} Outlook & Active Timing\n\n"
+            f"With **{lagna}** Lagna and **{moon}** Moon, you are currently walking through "
+            f"**{md} Mahadasha** and **{ad} Antardasha**. In current transits, {ss_text}, "
+            f"while your annual Varshaphal chart is led by **{varshaphal.get('varsheshwar', 'n/a')}**."
         )
 
         if isinstance(opinions, list) and opinions:
-            lines.append("**Multi-System Synthesis:**")
+            bullet_lines = ["### Classical Perspectives"]
             for op in opinions:
                 if isinstance(op, dict):
-                    lines.append(
+                    bullet_lines.append(
                         f"- **{str(op.get('system', 'system')).upper()} ({op.get('stance', 'neutral')}):** "
-                        f"{op.get('key_findings', '')} Timing: {op.get('timing_window', 'n/a')}."
+                        f"{op.get('key_findings', '')} *Window:* {op.get('timing_window', 'n/a')}."
                     )
+            lines.append("\n".join(bullet_lines))
 
-        remedy_clause = f"**Safe Remedial Guidance:** Grounded Mantra (`{mantra}`) and Daan ({daan}) are safe and constructive."
+        remedy_section = [
+            "### Gentle Remedial Support",
+            f"> Mantra: `{mantra}`",
+            f"- **Daan & Pacification:** Offering {daan} helps harmonize the active period cleanly.",
+        ]
         if safe_gems:
-            remedy_clause += (
-                f" Eligible strengthening stone per safety audit: {', '.join(safe_gems[:1])}."
+            remedy_section.append(
+                f"- **Gemstone Guidance:** If desired after consultation, **{', '.join(safe_gems[:1])}** aligns cleanly with your Lagna lordships."
             )
         else:
-            remedy_clause += " No gemstones are recommended here because safety exclusions protect against amplifying dusthana or maraka lordships."
-        lines.append(remedy_clause)
+            remedy_section.append(
+                "- **Gemstone Guidance:** No gemstones are recommended right now, as avoiding ratna amplification protects weaker dusthana or maraka lordships."
+            )
+        lines.append("\n\n".join(remedy_section))
 
         if isinstance(cited_rules, list) and cited_rules:
             refs = [
@@ -1450,7 +1458,7 @@ class DeterministicStubLLMProvider:
                 if isinstance(r, dict)
             ]
             if refs:
-                lines.append(f"**Classical References Grounded:** {'; '.join(refs)}.")
+                lines.append(f"**Classical Principles Referenced:** {'; '.join(refs)}.")
 
         return "\n\n".join(lines)
 

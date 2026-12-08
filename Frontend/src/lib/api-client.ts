@@ -41,6 +41,11 @@ import type {
 } from "@/types/ai";
 import type {
   AstrologicalRulePayload,
+  CaseStudyCaptureRequestPayload,
+  CaseStudyCreateRequestPayload,
+  CaseStudyListResponsePayload,
+  CaseStudyPatchRequestPayload,
+  CaseStudyPayload,
   DevAccessResponsePayload,
   IngestionJobListResponsePayload,
   IngestionJobPayload,
@@ -492,6 +497,91 @@ export async function searchDevRag(
     },
   );
   return data;
+}
+
+export async function fetchDevCaseStudies(
+  auth: ApiFetchAuthContext,
+  queryString = "",
+): Promise<CaseStudyListResponsePayload> {
+  const { data } = await apiFetch<CaseStudyListResponsePayload>(
+    `/api/v1/dev/case-studies${queryString}`,
+    auth,
+    { method: "GET" },
+  );
+  return data;
+}
+
+export async function captureDevCaseStudy(
+  auth: ApiFetchAuthContext,
+  payload: CaseStudyCaptureRequestPayload,
+): Promise<CaseStudyPayload> {
+  const { data } = await apiFetch<CaseStudyPayload>(
+    "/api/v1/dev/case-studies/capture",
+    auth,
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    },
+  );
+  return data;
+}
+
+export async function createDevCaseStudy(
+  auth: ApiFetchAuthContext,
+  payload: CaseStudyCreateRequestPayload,
+): Promise<CaseStudyPayload> {
+  const { data } = await apiFetch<CaseStudyPayload>(
+    "/api/v1/dev/case-studies",
+    auth,
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    },
+  );
+  return data;
+}
+
+export async function patchDevCaseStudy(
+  auth: ApiFetchAuthContext,
+  caseStudyId: string,
+  payload: CaseStudyPatchRequestPayload,
+): Promise<CaseStudyPayload> {
+  const { data } = await apiFetch<CaseStudyPayload>(
+    `/api/v1/dev/case-studies/${encodeURIComponent(caseStudyId)}`,
+    auth,
+    {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    },
+  );
+  return data;
+}
+
+export async function downloadDevDpoDataset(
+  auth: ApiFetchAuthContext,
+  queryString = "",
+): Promise<{ blob: Blob; filename: string; recordCount: number }> {
+  const response = await fetchWithAuthRetry(
+    `/api/v1/dev/case-studies/export/dpo${queryString}`,
+    auth,
+    { method: "GET" },
+  );
+  if (!response.ok) {
+    const errBody = await safeParseJson(response);
+    throw parseTaravyaError(response.status, errBody, response.headers);
+  }
+  const blob = await response.blob();
+  const filename = parseContentDispositionFilename(
+    response.headers.get("Content-Disposition"),
+    "taravya_dpo_dataset.jsonl",
+  );
+  const countRaw = response.headers.get("X-DPO-Record-Count");
+  const parsedCount = countRaw ? Number.parseInt(countRaw, 10) : 0;
+  return {
+    blob,
+    filename,
+    recordCount: Number.isFinite(parsedCount) ? parsedCount : 0,
+  };
 }
 
 export async function createAiSession(

@@ -661,3 +661,22 @@ def test_starter_seed_catalog_integrity() -> None:
         assert 0.0 <= spec.confidence <= 1.0
         assert len(spec.title.strip()) >= 4
         assert len(spec.effect_text.strip()) >= 20
+
+
+@pytest.mark.unit
+def test_arq_ingestion_task_timeout_and_chunk_target_sizing() -> None:
+    """Book PDF ingestion gets dedicated >= 900s ARQ timeout without altering short job default."""
+    from src.workers.worker import WorkerSettings
+
+    assert WorkerSettings.job_timeout == 120
+    ingest_fn = next(
+        (
+            fn
+            for fn in WorkerSettings.functions
+            if getattr(fn, "name", None) == "ingest_knowledge_source_task"
+        ),
+        None,
+    )
+    assert ingest_fn is not None
+    assert ingest_fn.timeout_s is not None and ingest_fn.timeout_s >= 900
+    assert _make_settings().arq_ingestion_timeout_seconds == 900

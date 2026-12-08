@@ -48,6 +48,7 @@ export interface VerificationReportPayload {
   violations: string[];
   repaired: boolean;
   safety_bypass: boolean;
+  is_greeting?: boolean;
 }
 
 export interface AiMessagePayload {

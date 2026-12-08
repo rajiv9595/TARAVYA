@@ -5,13 +5,14 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { IngestionTab } from "@/components/dev/IngestionTab";
+import { PracticeVaultTab } from "@/components/dev/PracticeVaultTab";
 import { RagDebuggerTab } from "@/components/dev/RagDebuggerTab";
 import { RuleVaultTab } from "@/components/dev/RuleVaultTab";
 import { checkDevAccess } from "@/lib/api-client";
 import { TaravyaApiError } from "@/lib/api-errors";
 import type { DevAccessResponsePayload, RuleSummaryCountsPayload } from "@/types/dev";
 
-type DevTabId = "vault" | "ingest" | "rag";
+type DevTabId = "vault" | "ingest" | "rag" | "practice";
 
 export function DevGatewayClient() {
   const router = useRouter();
@@ -132,6 +133,7 @@ export function DevGatewayClient() {
     { id: "vault", label: `Knowledge Vault (${summary.total})` },
     { id: "ingest", label: "Source Ingestion" },
     { id: "rag", label: "Hybrid RAG Debugger" },
+    { id: "practice", label: "Practice Vault" },
   ];
 
   return (
@@ -233,6 +235,7 @@ export function DevGatewayClient() {
           <IngestionTab apiAuth={apiAuth} onRulesChanged={handleRulesChanged} />
         )}
         {activeTab === "rag" && <RagDebuggerTab apiAuth={apiAuth} />}
+        {activeTab === "practice" && <PracticeVaultTab apiAuth={apiAuth} />}
       </div>
     </div>
   );

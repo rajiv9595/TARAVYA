@@ -32,6 +32,7 @@ AstroDomainLiteral = Literal[
 ]
 
 RuleStatusLiteral = Literal["pending_review", "approved", "rejected"]
+CaseStudyStatusLiteral = Literal["draft", "approved", "archived"]
 IngestionStatusLiteral = Literal["queued", "running", "completed", "failed"]
 
 
@@ -231,3 +232,123 @@ class RagSearchResponse(BaseModel):
     sparse_latency_ms: float
     total_latency_ms: float
     hits: list[RagSearchHitResponse]
+
+
+class CaseStudySummaryCounts(BaseModel):
+    """Aggregate Practice Vault counts by status, indexed vectors, and DPO-ready pairs."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    total: int
+    draft: int
+    approved: int
+    archived: int
+    indexed_approved: int
+    dpo_ready: int
+
+
+class CaseStudyResponse(BaseModel):
+    """Serialized PII-stripped Practice Vault case study without raw embedding payload."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: UUID
+    case_code: str
+    title: str
+    system: AstroSystemLiteral
+    domain: AstroDomainLiteral
+    chart_summary_text: str
+    question_text: str
+    ai_draft_text: str
+    expert_correction_text: str
+    outcome_notes: str
+    rating: int | None
+    signatures_json: dict[str, Any]
+    source_reference: str
+    status: CaseStudyStatusLiteral
+    embedding_model: str | None
+    has_embedding: bool
+    source_session_id: UUID | None
+    source_message_id: UUID | None
+    approved_by_user_id: UUID | None
+    approved_at: datetime | None
+    created_at: datetime
+    updated_at: datetime
+
+
+class CaseStudyListResponse(BaseModel):
+    """Paginated Practice Vault listing alongside aggregate status counters."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[CaseStudyResponse]
+    total: int
+    limit: int
+    offset: int
+    summary: CaseStudySummaryCounts
+
+
+class CaseStudyCaptureRequest(BaseModel):
+    """Payload to capture & anonymize an owned AI Astrologer chat message into Practice Vault."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    session_id: UUID
+    message_id: UUID
+
+
+class CaseStudyCreateRequest(BaseModel):
+    """Payload to manually insert an anonymized case study into Practice Vault."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    case_code: str = Field(min_length=2, max_length=96)
+    title: str = Field(min_length=2, max_length=240)
+    system: AstroSystemLiteral = "vedic"
+    domain: AstroDomainLiteral = "general"
+    chart_summary_text: str = Field(min_length=2, max_length=5000)
+    question_text: str = Field(min_length=1, max_length=4000)
+    ai_draft_text: str = Field(default="", max_length=20000)
+    expert_correction_text: str = Field(default="", max_length=20000)
+    outcome_notes: str = Field(default="", max_length=10000)
+    rating: int | None = Field(default=None, ge=1, le=5)
+    signatures_json: dict[str, Any] = Field(default_factory=dict)
+    source_reference: str = Field(default="", max_length=180)
+    status: CaseStudyStatusLiteral = "draft"
+
+
+class CaseStudyPatchRequest(BaseModel):
+    """Partial update allowing expert correction, rating, outcome notes, or status transition."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    status: CaseStudyStatusLiteral | None = None
+    system: AstroSystemLiteral | None = None
+    domain: AstroDomainLiteral | None = None
+    title: str | None = Field(default=None, min_length=2, max_length=240)
+    chart_summary_text: str | None = Field(default=None, min_length=2, max_length=5000)
+    question_text: str | None = Field(default=None, min_length=1, max_length=4000)
+    ai_draft_text: str | None = Field(default=None, max_length=20000)
+    expert_correction_text: str | None = Field(default=None, max_length=20000)
+    outcome_notes: str | None = Field(default=None, max_length=10000)
+    rating: int | None = Field(default=None, ge=1, le=5)
+    source_reference: str | None = Field(default=None, max_length=180)
+
+    @model_validator(mode="after")
+    def _ensure_non_empty_patch(self) -> Self:
+        fields = (
+            self.status,
+            self.system,
+            self.domain,
+            self.title,
+            self.chart_summary_text,
+            self.question_text,
+            self.ai_draft_text,
+            self.expert_correction_text,
+            self.outcome_notes,
+            self.rating,
+            self.source_reference,
+        )
+        if all(item is None for item in fields):
+            raise ValueError("At least one field must be provided when updating a case study.")
+        return self

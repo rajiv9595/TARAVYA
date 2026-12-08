@@ -17,7 +17,7 @@ export function CouncilVerificationDrawer({ message }: CouncilVerificationDrawer
   const conv = formatConvergenceBadge(message.convergence_score, message.convergence_label);
   const verif = message.verification_report;
 
-  if (message.safety_bypass) {
+  if (message.safety_bypass || verif?.is_greeting) {
     return null;
   }
 

@@ -48,6 +48,7 @@ class Settings(BaseSettings):
 
     artifacts_dir: Path = Field(default=Path("./artifacts"))
     arq_job_timeout_seconds: int = Field(default=120, ge=5, le=3600)
+    arq_ingestion_timeout_seconds: int = Field(default=900, ge=30, le=3600)
     arq_max_tries: int = Field(default=3, ge=1, le=10)
     arq_retry_base_seconds: float = Field(default=2.0, gt=0.0, le=300.0)
     idempotency_cleanup_batch_size: int = Field(default=500, ge=10, le=10000)

@@ -50,8 +50,10 @@ _GEMSTONE_ALIASES: Final[dict[str, tuple[str, ...]]] = {
 }
 
 _NEGATION_OR_CAUTION_RE: Final[re.Pattern[str]] = re.compile(
-    r"\b(?:avoid|never|do not|don't|cannot|not safe|unsafe|exclude|excluded|contraindicated|"
-    r"no gemstones?|without gemstone|ineligible|refrain from|discouraged|harmful|strictly caution)\b",
+    r"\b(?:avoid|best\s+avoided|should\s+be\s+avoided|never|do not|don't|cannot|"
+    r"not\s+(?:safe|recommended|advisable)|unsafe|inadvisable|exclude|excluded|"
+    r"contraindicated|no gemstones?|without gemstone|ineligible|refrain from|"
+    r"discouraged|harmful|strictly caution)\b",
     re.IGNORECASE,
 )
 

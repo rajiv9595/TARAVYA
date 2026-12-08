@@ -55,6 +55,12 @@ RULE_STATUSES: Final[tuple[str, ...]] = (
     "rejected",
 )
 
+CASE_STUDY_STATUSES: Final[tuple[str, ...]] = (
+    "draft",
+    "approved",
+    "archived",
+)
+
 INGESTION_STATUSES: Final[tuple[str, ...]] = (
     "queued",
     "running",
@@ -318,7 +324,31 @@ class CaseStudy(Base):
         server_default=text("'general'"),
     )
     chart_summary_text: Mapped[str] = mapped_column(Text, nullable=False)
-    outcome_notes: Mapped[str] = mapped_column(Text, nullable=False)
+    question_text: Mapped[str] = mapped_column(
+        Text,
+        nullable=False,
+        default="",
+        server_default=text("''"),
+    )
+    ai_draft_text: Mapped[str] = mapped_column(
+        Text,
+        nullable=False,
+        default="",
+        server_default=text("''"),
+    )
+    expert_correction_text: Mapped[str] = mapped_column(
+        Text,
+        nullable=False,
+        default="",
+        server_default=text("''"),
+    )
+    outcome_notes: Mapped[str] = mapped_column(
+        Text,
+        nullable=False,
+        default="",
+        server_default=text("''"),
+    )
+    rating: Mapped[int | None] = mapped_column(Integer, nullable=True)
     signatures_json: Mapped[dict[str, Any]] = mapped_column(
         JSONB,
         nullable=False,
@@ -334,11 +364,29 @@ class CaseStudy(Base):
     status: Mapped[str] = mapped_column(
         String(24),
         nullable=False,
-        default="approved",
-        server_default=text("'approved'"),
+        default="draft",
+        server_default=text("'draft'"),
     )
     embedding: Mapped[list[float] | None] = mapped_column(
         Vector(EMBEDDING_VECTOR_DIM),
+        nullable=True,
+    )
+    embedding_model: Mapped[str | None] = mapped_column(String(96), nullable=True)
+    source_session_id: Mapped[uuid.UUID | None] = mapped_column(
+        PG_UUID(as_uuid=True),
+        nullable=True,
+    )
+    source_message_id: Mapped[uuid.UUID | None] = mapped_column(
+        PG_UUID(as_uuid=True),
+        nullable=True,
+    )
+    approved_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        PG_UUID(as_uuid=True),
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    approved_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
         nullable=True,
     )
     created_at: Mapped[datetime] = mapped_column(
@@ -365,10 +413,20 @@ class CaseStudy(Base):
             name="domain_valid",
         ),
         CheckConstraint(
-            "status IN ('pending_review', 'approved', 'rejected')",
+            "status IN ('draft', 'approved', 'archived')",
             name="status_valid",
         ),
+        CheckConstraint(
+            "rating IS NULL OR (rating >= 1 AND rating <= 5)",
+            name="rating_bounds",
+        ),
         Index("ix_ai_case_studies_status_system_domain", "status", "system", "domain"),
+        Index(
+            "ix_ai_case_studies_source_message_id",
+            "source_message_id",
+            unique=True,
+            postgresql_where=text("source_message_id IS NOT NULL"),
+        ),
         Index(
             "ix_ai_case_studies_embedding_hnsw",
             "embedding",

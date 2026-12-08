@@ -34,7 +34,7 @@ class CouncilExecutionResult:
 
 
 def _route_after_node0(state: CouncilState) -> str:
-    if state.get("safety_bypass"):
+    if state.get("safety_bypass") or state.get("is_greeting"):
         return "end"
     return "rag"
 

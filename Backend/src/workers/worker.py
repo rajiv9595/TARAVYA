@@ -7,6 +7,7 @@ import os
 from typing import Any, ClassVar
 
 import httpx
+from arq import func
 from arq.cron import CronJob, cron
 from sqlalchemy.ext.asyncio import AsyncEngine
 
@@ -42,7 +43,7 @@ async def startup(ctx: dict[str, Any], *, settings: Settings | None = None) -> N
     pdf_generator = VedicKundliPdfGenerator()
     compute_semaphore = asyncio.Semaphore(runtime_settings.astro_compute_max_concurrency)
     gemini_http_client = httpx.AsyncClient(
-        timeout=httpx.Timeout(runtime_settings.gemini_timeout_seconds),
+        timeout=httpx.Timeout(runtime_settings.gemini_timeout_seconds, connect=10.0),
         follow_redirects=False,
     )
 
@@ -75,7 +76,10 @@ class WorkerSettings:
 
     functions: ClassVar[list[Any]] = [
         generate_kundli_pdf_task,
-        ingest_knowledge_source_task,
+        func(
+            ingest_knowledge_source_task,
+            timeout=int(os.environ.get("TARAVYA_ARQ_INGESTION_TIMEOUT_SECONDS", "900")),
+        ),
         process_meta_webhook_task,
     ]
     cron_jobs: ClassVar[list[CronJob]] = [

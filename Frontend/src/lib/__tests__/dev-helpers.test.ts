@@ -3,8 +3,10 @@ import { describe, it } from "node:test";
 import type { RagSearchHitPayload } from "../../types/dev.ts";
 import {
   MAX_PDF_UPLOAD_BYTES,
+  buildCaseStudiesQueryString,
   buildRulesQueryString,
   formatRrfScoreBreakdown,
+  getCaseStudyStatusBadgeStyle,
   validateConditionJsonText,
   validatePdfUploadCandidate,
 } from "../dev-helpers.ts";
@@ -100,5 +102,19 @@ describe("dev-helpers", () => {
     assert.equal(formatted.denseLabel, "#2 (87.4%)");
     assert.equal(formatted.sparseLabel, "#2 (0.412)");
     assert.equal(formatted.fusionChannelsLabel, "Dense + Lexical");
+  });
+
+  it("builds Practice Vault queries and status badge styles cleanly", () => {
+    assert.equal(
+      buildCaseStudiesQueryString({ status: "all", domain: "career", limit: 20, offset: 0 }),
+      "?domain=career&limit=20&offset=0",
+    );
+    assert.equal(
+      buildCaseStudiesQueryString({ status: "approved", domain: "all", system: "vedic" }),
+      "?status=approved&system=vedic",
+    );
+    assert.equal(getCaseStudyStatusBadgeStyle("draft").label, "DRAFT");
+    assert.equal(getCaseStudyStatusBadgeStyle("approved").label, "APPROVED");
+    assert.equal(getCaseStudyStatusBadgeStyle("archived").label, "ARCHIVED");
   });
 });

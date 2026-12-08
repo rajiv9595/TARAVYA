@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import io
 import re
@@ -14,7 +15,11 @@ from pypdf.errors import PdfReadError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.exceptions import ConflictError, NotFoundError, ValidationDomainError
-from src.integrations.gemini_client import EmbeddingProvider, RuleExtractor
+from src.integrations.gemini_client import (
+    EmbeddingProvider,
+    ExtractedRuleCandidate,
+    RuleExtractor,
+)
 from src.models.ai_knowledge import (
     ASTRO_DOMAINS,
     ASTRO_SYSTEMS,
@@ -28,8 +33,9 @@ from src.services.rag_service import format_rule_for_embedding
 MAX_PDF_UPLOAD_BYTES: Final[int] = 10 * 1024 * 1024
 MAX_PDF_PAGES: Final[int] = 150
 MAX_RAW_TEXT_CHARS: Final[int] = 500_000
-CHUNK_TARGET_CHARS: Final[int] = 2800
-CHUNK_OVERLAP_CHARS: Final[int] = 300
+CHUNK_TARGET_CHARS: Final[int] = 7000
+CHUNK_OVERLAP_CHARS: Final[int] = 350
+EXTRACTION_CHUNK_CONCURRENCY: Final[int] = 2
 
 
 def sanitize_extracted_text(raw: str) -> str:
@@ -507,14 +513,29 @@ class DevKnowledgeService:
         short_job = str(job.id).split("-")[0]
 
         try:
-            for chunk_idx, chunk in enumerate(chunks, start=1):
-                extracted = await self._rule_extractor.extract_rules(
-                    text=chunk,
-                    system=job.system,
-                    default_domain=job.default_domain,
-                    source_book=job.source_book,
-                    source_title=f"{job.source_title} (Part {chunk_idx}/{len(chunks)})",
-                )
+            extractor = self._rule_extractor
+            sem = asyncio.Semaphore(EXTRACTION_CHUNK_CONCURRENCY)
+
+            async def _extract_chunk(
+                chunk_idx: int,
+                chunk_text: str,
+            ) -> tuple[int, list[ExtractedRuleCandidate]]:
+                async with sem:
+                    extracted = await extractor.extract_rules(
+                        text=chunk_text,
+                        system=job.system,
+                        default_domain=job.default_domain,
+                        source_book=job.source_book,
+                        source_title=f"{job.source_title} (Part {chunk_idx}/{len(chunks)})",
+                    )
+                    return chunk_idx, extracted
+
+            chunk_results = await asyncio.gather(
+                *[_extract_chunk(idx, chunk) for idx, chunk in enumerate(chunks, start=1)]
+            )
+
+            # Persist staged rules strictly sequentially on SQLAlchemy AsyncSession.
+            for chunk_idx, extracted in sorted(chunk_results, key=lambda pair: pair[0]):
                 for cand_idx, cand in enumerate(extracted, start=1):
                     suffix_hash = hashlib.sha1(
                         f"{short_job}:{chunk_idx}:{cand_idx}:{cand.title}".encode(),

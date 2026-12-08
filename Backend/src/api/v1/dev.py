@@ -9,17 +9,19 @@ from uuid import UUID, uuid4
 
 from arq.connections import ArqRedis
 from fastapi import APIRouter, Depends, Header, Query, Request, status
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import ValidationError
 from redis.exceptions import RedisError
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.datastructures import UploadFile
 
 from src.api.dependencies import (
+    get_ai_fact_pack_builder,
     get_app_settings,
     get_arq_pool,
     get_current_developer,
     get_db_session,
+    get_dev_case_study_service,
     get_dev_knowledge_service,
     get_hybrid_rag_service,
 )
@@ -28,6 +30,13 @@ from src.api.schemas.dev import (
     AstroDomainLiteral,
     AstrologicalRuleResponse,
     AstroSystemLiteral,
+    CaseStudyCaptureRequest,
+    CaseStudyCreateRequest,
+    CaseStudyListResponse,
+    CaseStudyPatchRequest,
+    CaseStudyResponse,
+    CaseStudyStatusLiteral,
+    CaseStudySummaryCounts,
     DevAccessResponse,
     IngestionJobListResponse,
     IngestionJobResponse,
@@ -49,10 +58,12 @@ from src.core.exceptions import (
     ValidationDomainError,
 )
 from src.core.logging import get_correlation_id
-from src.models.ai_knowledge import AstrologicalRule, IngestionJob
+from src.models.ai_knowledge import AstrologicalRule, CaseStudy, IngestionJob
 from src.models.user import User
 from src.repositories.job_repo import JobRepository
 from src.repositories.rag_repo import IngestionJobRepository
+from src.services.ai_fact_pack import AiFactPackBuilder
+from src.services.case_study_service import CaseStudyService
 from src.services.ingestion_service import MAX_PDF_UPLOAD_BYTES, DevKnowledgeService
 from src.services.rag_service import HybridRAGService
 
@@ -105,6 +116,33 @@ def _to_ingestion_response(job: IngestionJob) -> IngestionJobResponse:
         created_at=job.created_at,
         updated_at=job.updated_at,
         completed_at=job.completed_at,
+    )
+
+
+def _to_case_study_response(row: CaseStudy) -> CaseStudyResponse:
+    return CaseStudyResponse(
+        id=row.id,
+        case_code=row.case_code,
+        title=row.title,
+        system=cast(AstroSystemLiteral, row.system),
+        domain=cast(AstroDomainLiteral, row.domain),
+        chart_summary_text=row.chart_summary_text,
+        question_text=row.question_text,
+        ai_draft_text=row.ai_draft_text,
+        expert_correction_text=row.expert_correction_text,
+        outcome_notes=row.outcome_notes,
+        rating=row.rating,
+        signatures_json=dict(row.signatures_json or {}),
+        source_reference=row.source_reference,
+        status=cast(CaseStudyStatusLiteral, row.status),
+        embedding_model=row.embedding_model,
+        has_embedding=row.embedding is not None,
+        source_session_id=row.source_session_id,
+        source_message_id=row.source_message_id,
+        approved_by_user_id=row.approved_by_user_id,
+        approved_at=row.approved_at,
+        created_at=row.created_at,
+        updated_at=row.updated_at,
     )
 
 
@@ -475,3 +513,175 @@ async def search_rag(
             for hit in result.hits
         ],
     )
+
+
+@router.post(
+    "/case-studies/capture",
+    response_model=CaseStudyResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Capture and PII-strip an owned AI consultation turn into Practice Vault",
+    dependencies=[Depends(enforce_write_rate_limit)],
+)
+async def capture_case_study(
+    payload: CaseStudyCaptureRequest,
+    developer: Annotated[User, Depends(get_current_developer)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    case_service: Annotated[CaseStudyService, Depends(get_dev_case_study_service)],
+    fact_pack_builder: Annotated[AiFactPackBuilder, Depends(get_ai_fact_pack_builder)],
+) -> JSONResponse:
+    """Capture a chat turn into Practice Vault strictly after PII scrubbing (idempotent)."""
+    row, created_newly = await case_service.capture_from_chat_message(
+        session,
+        chat_session_id=payload.session_id,
+        assistant_message_id=payload.message_id,
+        developer_user_id=developer.id,
+        developer_email=developer.email,
+        fact_pack_builder=fact_pack_builder,
+    )
+    if created_newly:
+        await session.commit()
+    body = _to_case_study_response(row).model_dump(mode="json")
+    return JSONResponse(
+        status_code=status.HTTP_201_CREATED if created_newly else status.HTTP_200_OK,
+        content=body,
+    )
+
+
+@router.post(
+    "/case-studies",
+    response_model=CaseStudyResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Manually insert an anonymized Practice Vault case study",
+    dependencies=[Depends(enforce_write_rate_limit)],
+)
+async def create_case_study(
+    payload: CaseStudyCreateRequest,
+    developer: Annotated[User, Depends(get_current_developer)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    case_service: Annotated[CaseStudyService, Depends(get_dev_case_study_service)],
+) -> CaseStudyResponse:
+    """Create a manual case study, indexing its 768-dim vector immediately if approved."""
+    row = await case_service.create_manual_case_study(
+        session,
+        actor_user_id=developer.id,
+        case_code=payload.case_code,
+        title=payload.title,
+        system=payload.system,
+        domain=payload.domain,
+        chart_summary_text=payload.chart_summary_text,
+        question_text=payload.question_text,
+        ai_draft_text=payload.ai_draft_text,
+        expert_correction_text=payload.expert_correction_text,
+        outcome_notes=payload.outcome_notes,
+        rating=payload.rating,
+        signatures_json=payload.signatures_json,
+        source_reference=payload.source_reference,
+        status=payload.status,
+    )
+    await session.commit()
+    return _to_case_study_response(row)
+
+
+@router.get(
+    "/case-studies",
+    response_model=CaseStudyListResponse,
+    status_code=status.HTTP_200_OK,
+    summary="List anonymized Practice Vault case studies with workflow counters",
+    dependencies=[Depends(enforce_read_rate_limit)],
+)
+async def list_case_studies(
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    case_service: Annotated[CaseStudyService, Depends(get_dev_case_study_service)],
+    case_status: Annotated[CaseStudyStatusLiteral | None, Query(alias="status")] = None,
+    system: AstroSystemLiteral | None = None,
+    domain: AstroDomainLiteral | None = None,
+    limit: Annotated[int, Query(ge=1, le=200)] = 25,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> CaseStudyListResponse:
+    """List Practice Vault case studies filtered by status, system, or domain."""
+    rows, total, counts = await case_service.list_case_studies(
+        session,
+        status=case_status,
+        system=system,
+        domain=domain,
+        limit=limit,
+        offset=offset,
+    )
+    return CaseStudyListResponse(
+        items=[_to_case_study_response(item) for item in rows],
+        total=total,
+        limit=limit,
+        offset=offset,
+        summary=CaseStudySummaryCounts(
+            total=counts.get("total", 0),
+            draft=counts.get("draft", 0),
+            approved=counts.get("approved", 0),
+            archived=counts.get("archived", 0),
+            indexed_approved=counts.get("indexed_approved", 0),
+            dpo_ready=counts.get("dpo_ready", 0),
+        ),
+    )
+
+
+@router.get(
+    "/case-studies/export/dpo",
+    status_code=status.HTTP_200_OK,
+    summary="Export curated Practice Vault preference pairs as downloadable JSONL",
+    dependencies=[Depends(enforce_read_rate_limit)],
+)
+async def export_case_studies_dpo(
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    case_service: Annotated[CaseStudyService, Depends(get_dev_case_study_service)],
+    case_status: Annotated[CaseStudyStatusLiteral, Query(alias="status")] = "approved",
+    domain: AstroDomainLiteral | None = None,
+) -> StreamingResponse:
+    """Stream curated DPO preference pairs (``prompt``, ``chosen``, ``rejected``, ``metadata``)."""
+    lines = await case_service.export_dpo_jsonl(
+        session,
+        status=case_status,
+        domain=domain,
+    )
+    payload_bytes = ("\n".join(lines) + ("\n" if lines else "")).encode("utf-8")
+    return StreamingResponse(
+        iter([payload_bytes]),
+        media_type="application/x-ndjson",
+        headers={
+            "Content-Disposition": 'attachment; filename="taravya_dpo_dataset.jsonl"',
+            "X-DPO-Record-Count": str(len(lines)),
+        },
+    )
+
+
+@router.patch(
+    "/case-studies/{case_study_id}",
+    response_model=CaseStudyResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Edit expert correction, rating, outcome notes, or approve/archive case study",
+    dependencies=[Depends(enforce_write_rate_limit)],
+)
+async def patch_case_study(
+    case_study_id: UUID,
+    payload: CaseStudyPatchRequest,
+    developer: Annotated[User, Depends(get_current_developer)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    case_service: Annotated[CaseStudyService, Depends(get_dev_case_study_service)],
+) -> CaseStudyResponse:
+    """Update a case study and atomically index or clear its vector embedding."""
+    row = await case_service.update_case_study(
+        session,
+        case_study_id=case_study_id,
+        actor_user_id=developer.id,
+        status=payload.status,
+        system=payload.system,
+        domain=payload.domain,
+        title=payload.title,
+        chart_summary_text=payload.chart_summary_text,
+        question_text=payload.question_text,
+        ai_draft_text=payload.ai_draft_text,
+        expert_correction_text=payload.expert_correction_text,
+        outcome_notes=payload.outcome_notes,
+        rating=payload.rating,
+        source_reference=payload.source_reference,
+    )
+    await session.commit()
+    return _to_case_study_response(row)

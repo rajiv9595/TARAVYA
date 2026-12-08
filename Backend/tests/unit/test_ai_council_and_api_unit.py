@@ -630,3 +630,231 @@ async def test_ai_api_endpoints_auth_idor_sessions_and_consult(
         hist_res = await client.get(f"/api/v1/ai/sessions/{session_id}/messages")
         assert hist_res.status_code == 200
         assert len(hist_res.json()["items"]) == 2
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_council_greeting_short_circuit_vs_real_question(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Simple greetings return warm chart openers without specialist dumps; real questions run full Council."""
+    llm_calls: list[str] = []
+
+    class _SpyStubLLM(DeterministicStubLLMProvider):
+        async def generate_json(
+            self,
+            *,
+            system_prompt: str,
+            user_prompt: str,
+            temperature: float = 0.15,
+        ) -> dict[str, Any]:
+            llm_calls.append(system_prompt.split(":", 1)[0])
+            return await super().generate_json(
+                system_prompt=system_prompt,
+                user_prompt=user_prompt,
+                temperature=temperature,
+            )
+
+        async def generate_text(
+            self,
+            *,
+            system_prompt: str,
+            user_prompt: str,
+            temperature: float = 0.25,
+        ) -> str:
+            llm_calls.append("CONVERGENCE_JUDGE")
+            return await super().generate_text(
+                system_prompt=system_prompt,
+                user_prompt=user_prompt,
+                temperature=temperature,
+            )
+
+    async def _empty_dense(_self: Any, **_kwargs: Any) -> list[DenseRuleCandidate]:
+        return []
+
+    async def _empty_sparse(_self: Any, **_kwargs: Any) -> list[SparseRuleCandidate]:
+        return []
+
+    async def _empty_many(_self: Any, _ids: list[uuid.UUID]) -> dict[uuid.UUID, AstrologicalRule]:
+        return {}
+
+    monkeypatch.setattr(AstrologicalRuleRepository, "fetch_dense_candidates", _empty_dense)
+    monkeypatch.setattr(AstrologicalRuleRepository, "fetch_sparse_candidates", _empty_sparse)
+    monkeypatch.setattr(AstrologicalRuleRepository, "get_many_by_ids", _empty_many)
+
+    rag_svc = HybridRAGService(embedding_provider=DeterministicStubEmbeddingProvider())
+    council = NeuroSymbolicCouncilService(
+        session=_DummySession(),  # type: ignore[arg-type]
+        llm_provider=_SpyStubLLM(),
+        rag_service=rag_svc,
+    )
+    fact_pack = {**_minimal_fact_pack(), "profile_name": "Meera"}
+
+    for greeting in ("hello", "Namaste Taravya!", "thank you"):
+        llm_calls.clear()
+        res = await council.consult(
+            profile_id=uuid.uuid4(),
+            session_id=uuid.uuid4(),
+            user_message=greeting,
+            fact_pack=fact_pack,
+        )
+        assert res.safety_bypass is False
+        assert res.specialist_summaries == []
+        assert res.cited_rules == []
+        assert res.verification_report.get("is_greeting") is True
+        assert llm_calls == []
+        assert "Meera" in res.response_text
+        assert "Taurus" in res.response_text
+
+    # Greeting opener WITH a real astrological question MUST run full Multi-Agent Council
+    llm_calls.clear()
+    career_res = await council.consult(
+        profile_id=uuid.uuid4(),
+        session_id=uuid.uuid4(),
+        user_message="Hi, how is my career looking right now?",
+        fact_pack=fact_pack,
+    )
+    assert not career_res.verification_report.get("is_greeting")
+    assert career_res.domain == "career"
+    assert len(career_res.specialist_summaries) >= 3
+    assert "CONVERGENCE_JUDGE" in llm_calls
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_council_hybrid_rag_two_tier_and_unfiltered_fallback(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """When strict (system, domain) returns 0 rules, node_hybrid_rag broadens cleanly to >= 3."""
+    rule_ids = [uuid.UUID(f"00000000-0000-0000-0000-00000000000{i}") for i in range(1, 5)]
+    now = datetime.now(UTC)
+    rules_by_uuid = {
+        rule_ids[0]: AstrologicalRule(
+            id=rule_ids[0],
+            rule_code="rule_general_career",
+            system="general",
+            domain="career",
+            title="10th House Kendra Strength",
+            condition_json={"house": 10},
+            effect_text="Benefics in the 10th house elevate public standing.",
+            source_book="BPHS",
+            source_reference="Ch. 24",
+            confidence=0.9,
+            status="approved",
+            created_at=now,
+            updated_at=now,
+        ),
+        rule_ids[1]: AstrologicalRule(
+            id=rule_ids[1],
+            rule_code="rule_vedic_remedy",
+            system="vedic",
+            domain="remedies",
+            title="Saturn Pacification via Saturday Daan",
+            condition_json={"planet": "Saturn"},
+            effect_text="Black sesame charity on Saturday eases Saturn's pressure.",
+            source_book="Lal Kitab",
+            source_reference="Sec. 4",
+            confidence=0.86,
+            status="approved",
+            created_at=now,
+            updated_at=now,
+        ),
+        rule_ids[2]: AstrologicalRule(
+            id=rule_ids[2],
+            rule_code="rule_kp_timing",
+            system="remedies",
+            domain="general",
+            title="Trikona Gemstone Discipline",
+            condition_json={"lordship": "trikona"},
+            effect_text="Strengthen only non-dusthana Trikona lords cleanly.",
+            source_book="Phaladeepika",
+            source_reference="Ch. 9",
+            confidence=0.88,
+            status="approved",
+            created_at=now,
+            updated_at=now,
+        ),
+        rule_ids[3]: AstrologicalRule(
+            id=rule_ids[3],
+            rule_code="rule_dasha_maturity",
+            system="lal_kitab",
+            domain="timing",
+            title="Mahadasha-Antardasha Resonance",
+            condition_json={"dasha": "vimshottari"},
+            effect_text="Mutual Kendra lords in Mahadasha and Antardasha catalyze promotions.",
+            source_book="Uttara Kalamrita",
+            source_reference="Kanda 6",
+            confidence=0.89,
+            status="approved",
+            created_at=now,
+            updated_at=now,
+        ),
+    }
+
+    filter_trace: list[tuple[str | None, str | None]] = []
+
+    async def _tiered_dense(
+        _self: Any,
+        *,
+        query_embedding: list[float],
+        top_k: int,
+        system: str | None = None,
+        domain: str | None = None,
+    ) -> list[DenseRuleCandidate]:
+        _ = (query_embedding, top_k)
+        filter_trace.append((system, domain))
+        if system is not None and domain is not None:
+            return []  # Tier 1 strict conjunction returns 0 hits
+        if system is None and domain == "career":
+            return [
+                DenseRuleCandidate(rule_id=rule_ids[0], cosine_distance=0.1, cosine_similarity=0.9)
+            ]
+        if system == "vedic" and domain is None:
+            return [
+                DenseRuleCandidate(
+                    rule_id=rule_ids[1], cosine_distance=0.15, cosine_similarity=0.85
+                )
+            ]
+        if system is None and domain is None:
+            # Includes rule_ids[0] overlap to verify deduplication alongside rules 3 & 4
+            return [
+                DenseRuleCandidate(rule_id=rule_ids[0], cosine_distance=0.1, cosine_similarity=0.9),
+                DenseRuleCandidate(rule_id=rule_ids[2], cosine_distance=0.2, cosine_similarity=0.8),
+                DenseRuleCandidate(
+                    rule_id=rule_ids[3], cosine_distance=0.25, cosine_similarity=0.75
+                ),
+            ]
+        return []
+
+    async def _empty_sparse(_self: Any, **_kwargs: Any) -> list[SparseRuleCandidate]:
+        return []
+
+    async def _get_many(_self: Any, ids: list[uuid.UUID]) -> dict[uuid.UUID, AstrologicalRule]:
+        return {rid: rules_by_uuid[rid] for rid in ids if rid in rules_by_uuid}
+
+    monkeypatch.setattr(AstrologicalRuleRepository, "fetch_dense_candidates", _tiered_dense)
+    monkeypatch.setattr(AstrologicalRuleRepository, "fetch_sparse_candidates", _empty_sparse)
+    monkeypatch.setattr(AstrologicalRuleRepository, "get_many_by_ids", _get_many)
+
+    rag_svc = HybridRAGService(embedding_provider=DeterministicStubEmbeddingProvider())
+    council = NeuroSymbolicCouncilService(
+        session=_DummySession(),  # type: ignore[arg-type]
+        llm_provider=DeterministicStubLLMProvider(),
+        rag_service=rag_svc,
+    )
+
+    res = await council.consult(
+        profile_id=uuid.uuid4(),
+        session_id=uuid.uuid4(),
+        user_message="How will my career evolve this year?",
+        fact_pack=_minimal_fact_pack(),
+    )
+
+    # Tier 1 tried strict filters, Tier 2 dropped system/domain, Tier 3 ran unfiltered (None, None)
+    assert (None, "career") in filter_trace
+    assert ("vedic", None) in filter_trace
+    assert (None, None) in filter_trace
+    returned_codes = [r["rule_code"] for r in res.cited_rules]
+    assert len(returned_codes) == 4
+    assert len(set(returned_codes)) == 4
+    assert "rule_dasha_maturity" in returned_codes

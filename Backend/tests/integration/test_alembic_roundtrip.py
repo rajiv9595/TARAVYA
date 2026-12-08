@@ -30,7 +30,7 @@ def test_alembic_upgrade_downgrade_roundtrip(integration_settings: Settings) -> 
 
     out_cur1 = io.StringIO()
     command.current(_make_alembic_config(db_url, out_cur1))
-    assert "0006_ai_phase2_chat_sessions (head)" in out_cur1.getvalue()
+    assert "0007_ai_phase3_practice_vault (head)" in out_cur1.getvalue()
 
     out_down = io.StringIO()
     command.downgrade(_make_alembic_config(db_url, out_down), "base")
@@ -42,6 +42,7 @@ def test_alembic_upgrade_downgrade_roundtrip(integration_settings: Settings) -> 
     assert "0003_milestone4_jobs_webhooks" not in out_cur_base.getvalue()
     assert "0005_ai_phase1_rag_vector_store" not in out_cur_base.getvalue()
     assert "0006_ai_phase2_chat_sessions" not in out_cur_base.getvalue()
+    assert "0007_ai_phase3_practice_vault" not in out_cur_base.getvalue()
 
     out_up2 = io.StringIO()
     command.upgrade(_make_alembic_config(db_url, out_up2), "head")

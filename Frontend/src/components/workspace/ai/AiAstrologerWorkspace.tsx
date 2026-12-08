@@ -2,9 +2,12 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useAuth } from "@/components/providers/AuthProvider";
+import { ArchivalMarkdown } from "@/components/workspace/ai/ArchivalMarkdown";
 import { CouncilVerificationDrawer } from "@/components/workspace/ai/CouncilVerificationDrawer";
 import { NoActiveProfileCard } from "@/components/workspace/shared/SystemSharedChrome";
 import {
+  captureDevCaseStudy,
+  checkDevAccess,
   consultAiAstrologer,
   createAiSession,
   fetchAiSessionMessages,
@@ -44,6 +47,27 @@ export function AiAstrologerWorkspace({
   const [loadingTranscript, setLoadingTranscript] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [isDeveloper, setIsDeveloper] = useState(false);
+  const [capturingMsgId, setCapturingMsgId] = useState<string | null>(null);
+  const [capturedMsgIds, setCapturedMsgIds] = useState<Record<string, boolean>>({});
+
+  useEffect(() => {
+    let active = true;
+    checkDevAccess(apiAuth)
+      .then((res) => {
+        if (active) {
+          setIsDeveloper(Boolean(res.authorized));
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setIsDeveloper(false);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [apiAuth]);
 
   const loadSessionsForProfile = useCallback(
     async (profileId: string, preferredSessionId?: string | null) => {
@@ -137,6 +161,29 @@ export function AiAstrologerWorkspace({
       setErrorMsg(
         err instanceof TaravyaApiError ? err.message : "Unable to start a new consultation.",
       );
+    }
+  };
+
+  const handleCaptureToPracticeVault = async (msg: AiMessagePayload) => {
+    if (!isDeveloper || capturingMsgId) {
+      return;
+    }
+    setCapturingMsgId(msg.id);
+    setErrorMsg(null);
+    try {
+      await captureDevCaseStudy(apiAuth, {
+        session_id: activeSessionId ?? msg.session_id,
+        message_id: msg.id,
+      });
+      setCapturedMsgIds((prev) => ({ ...prev, [msg.id]: true }));
+    } catch (err) {
+      setErrorMsg(
+        err instanceof TaravyaApiError
+          ? err.message
+          : "Unable to save consultation turn to Practice Vault.",
+      );
+    } finally {
+      setCapturingMsgId(null);
     }
   };
 
@@ -403,9 +450,31 @@ export function AiAstrologerWorkspace({
                       </div>
                     </div>
 
-                    <div className="text-[13px] text-[#1E1B18] leading-relaxed whitespace-pre-wrap">
-                      {msg.content}
-                    </div>
+                    <ArchivalMarkdown content={msg.content} />
+
+                    {isDeveloper &&
+                      !msg.safety_bypass &&
+                      !msg.verification_report?.is_greeting &&
+                      !msg.id.startsWith("temp-") && (
+                        <div className="flex justify-end pt-1">
+                          {capturedMsgIds[msg.id] ? (
+                            <span className="border border-[#2D6A4F] bg-[#EDF5F0] px-2.5 py-0.5 font-mono text-[10px] text-[#2D6A4F] rounded-[2px]">
+                              Captured (PII-Stripped)
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={capturingMsgId === msg.id}
+                              onClick={() => void handleCaptureToPracticeVault(msg)}
+                              className="border border-[#D8CFC0] bg-[#F5F0E6] px-2.5 py-1 font-mono text-[10px] text-[#5C5449] rounded-[2px] hover:border-[#9A6B26] hover:text-[#1E1B18] cursor-pointer disabled:opacity-50"
+                            >
+                              {capturingMsgId === msg.id
+                                ? "Capturing..."
+                                : "Save to Practice Vault"}
+                            </button>
+                          )}
+                        </div>
+                      )}
 
                     <CouncilVerificationDrawer message={msg} />
                   </article>

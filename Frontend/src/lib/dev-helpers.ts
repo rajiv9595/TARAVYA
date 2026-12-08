@@ -1,6 +1,7 @@
 import type {
   AstroDomain,
   AstroSystem,
+  CaseStudyStatus,
   IngestionStatus,
   RagSearchHitPayload,
   RuleStatus,
@@ -36,6 +37,12 @@ export const RULE_STATUS_OPTIONS: readonly { value: RuleStatus; label: string }[
   { value: "pending_review", label: "Pending Review" },
   { value: "approved", label: "Approved" },
   { value: "rejected", label: "Rejected" },
+];
+
+export const CASE_STUDY_STATUS_OPTIONS: readonly { value: CaseStudyStatus; label: string }[] = [
+  { value: "draft", label: "Draft" },
+  { value: "approved", label: "Approved" },
+  { value: "archived", label: "Archived" },
 ];
 
 export function validatePdfUploadCandidate(file: {
@@ -187,6 +194,56 @@ export function getIngestionStatusBadgeStyle(status: IngestionStatus): {
       return {
         label: "FAILED",
         className: "border-[#7C241D] bg-[#FAF0EE] text-[#7C241D]",
+      };
+  }
+}
+
+export function buildCaseStudiesQueryString(filters: {
+  status?: CaseStudyStatus | "all";
+  system?: AstroSystem | "all";
+  domain?: AstroDomain | "all";
+  limit?: number;
+  offset?: number;
+}): string {
+  const params = new URLSearchParams();
+  if (filters.status && filters.status !== "all") {
+    params.set("status", filters.status);
+  }
+  if (filters.system && filters.system !== "all") {
+    params.set("system", filters.system);
+  }
+  if (filters.domain && filters.domain !== "all") {
+    params.set("domain", filters.domain);
+  }
+  if (typeof filters.limit === "number") {
+    params.set("limit", String(filters.limit));
+  }
+  if (typeof filters.offset === "number") {
+    params.set("offset", String(filters.offset));
+  }
+  const encoded = params.toString();
+  return encoded ? `?${encoded}` : "";
+}
+
+export function getCaseStudyStatusBadgeStyle(status: CaseStudyStatus): {
+  label: string;
+  className: string;
+} {
+  switch (status) {
+    case "approved":
+      return {
+        label: "APPROVED",
+        className: "border-[#2D6A4F] bg-[#EDF5F0] text-[#2D6A4F]",
+      };
+    case "draft":
+      return {
+        label: "DRAFT",
+        className: "border-[#9A6B26] bg-[#FAF3E3] text-[#9A6B26]",
+      };
+    case "archived":
+      return {
+        label: "ARCHIVED",
+        className: "border-[#D8CFC0] bg-[#F5F0E6] text-[#5C5449]",
       };
   }
 }

@@ -84,6 +84,7 @@ class CouncilState(TypedDict, total=False):
     emotion_state: EmotionTone
     domain: AstroDomain
     rag_domain: str
+    is_greeting: bool
     safety_bypass: bool
     deep_rethink_mode: bool
     compassionate_remedy_mode: bool
