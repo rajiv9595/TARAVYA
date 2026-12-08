@@ -25,7 +25,7 @@ export async function POST(request: Request): Promise<NextResponse> {
           if (refreshed.ok && refreshed.data) {
             await postBackendJson(
               "/api/v1/auth/logout",
-              { refresh_token: refreshed.data.refresh_token },
+              { refresh_token: refreshed.data.refresh_token ?? refreshToken },
               { Authorization: `Bearer ${refreshed.data.access_token}` },
             );
           }
@@ -35,7 +35,7 @@ export async function POST(request: Request): Promise<NextResponse> {
         if (refreshed.ok && refreshed.data) {
           await postBackendJson(
             "/api/v1/auth/logout",
-            { refresh_token: refreshed.data.refresh_token },
+            { refresh_token: refreshed.data.refresh_token ?? refreshToken },
             { Authorization: `Bearer ${refreshed.data.access_token}` },
           );
         }

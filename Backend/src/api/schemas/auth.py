@@ -61,7 +61,7 @@ class RefreshTokenRequest(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    refresh_token: str = Field(min_length=16, max_length=512)
+    refresh_token: str | None = Field(default=None, min_length=16, max_length=512)
 
 
 class LogoutRequest(BaseModel):
@@ -69,7 +69,7 @@ class LogoutRequest(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    refresh_token: str = Field(min_length=16, max_length=512)
+    refresh_token: str | None = Field(default=None, min_length=16, max_length=512)
 
 
 class UserResponse(BaseModel):
@@ -85,12 +85,12 @@ class UserResponse(BaseModel):
 
 
 class AuthTokenResponse(BaseModel):
-    """JWT access + opaque refresh token pair."""
+    """JWT access token paired with optional opaque refresh token for mobile/BFF clients."""
 
     model_config = ConfigDict(extra="forbid")
 
     access_token: str
-    refresh_token: str
+    refresh_token: str | None = None
     token_type: Literal["bearer"] = "bearer"  # noqa: S105
     expires_in: int = Field(ge=1)
     user: UserResponse

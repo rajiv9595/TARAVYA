@@ -43,6 +43,7 @@ class HealthLiveResponse(BaseModel):
     status: Literal["ok"]
     service: str
     engine_version: str
+    min_mobile_version: str = "1.0.0"
 
 
 class HealthReadyResponse(BaseModel):
@@ -52,4 +53,5 @@ class HealthReadyResponse(BaseModel):
 
     status: Literal["ready", "degraded"]
     engine_version: str
+    min_mobile_version: str = "1.0.0"
     dependencies: dict[str, DependencyHealth]

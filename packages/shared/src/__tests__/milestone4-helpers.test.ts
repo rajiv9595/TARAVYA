@@ -9,7 +9,7 @@ import {
   isTerminalJobStatus,
   parseContentDispositionFilename,
   shouldContinueJobPolling,
-} from "../milestone4-helpers.ts";
+} from "../helpers/milestone4-helpers.ts";
 
 describe("milestone4-helpers", () => {
   it("sums KOOTA_DEFINITIONS max scores cleanly to 36 and classifies factual benchmarks", () => {

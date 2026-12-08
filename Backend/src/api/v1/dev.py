@@ -44,6 +44,8 @@ from src.api.schemas.dev import (
     RagSearchHitResponse,
     RagSearchRequest,
     RagSearchResponse,
+    RuleBulkActionRequest,
+    RuleBulkActionResponse,
     RuleCreateRequest,
     RuleListResponse,
     RulePatchRequest,
@@ -272,6 +274,46 @@ async def patch_rule(
     )
     await session.commit()
     return _to_rule_response(rule)
+
+
+@router.post(
+    "/rules/bulk",
+    response_model=RuleBulkActionResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Bulk approve (with vector indexing), reject, or delete Knowledge Vault rules",
+    dependencies=[Depends(enforce_write_rate_limit)],
+)
+async def bulk_rules_action(
+    payload: RuleBulkActionRequest,
+    developer: Annotated[User, Depends(get_current_developer)],
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    knowledge_service: Annotated[DevKnowledgeService, Depends(get_dev_knowledge_service)],
+) -> RuleBulkActionResponse:
+    """Apply a single bulk approve, reject, or delete operation across selected or filtered rules."""
+    affected, embedded, counts = await knowledge_service.bulk_moderate_or_delete_rules(
+        session,
+        actor_user_id=developer.id,
+        action=payload.action,
+        rule_ids=payload.rule_ids,
+        apply_to_filter=payload.apply_to_filter,
+        status=payload.status,
+        system=payload.system,
+        domain=payload.domain,
+        search=payload.search,
+    )
+    await session.commit()
+    return RuleBulkActionResponse(
+        action=payload.action,
+        affected_count=affected,
+        embedded_count=embedded,
+        summary=RuleSummaryCounts(
+            total=counts.get("total", 0),
+            approved=counts.get("approved", 0),
+            pending_review=counts.get("pending_review", 0),
+            rejected=counts.get("rejected", 0),
+            indexed_approved=counts.get("indexed_approved", 0),
+        ),
+    )
 
 
 @router.get(

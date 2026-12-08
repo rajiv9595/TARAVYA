@@ -147,6 +147,38 @@ class RulePatchRequest(BaseModel):
         return self
 
 
+class RuleBulkActionRequest(BaseModel):
+    """Bulk moderation (approve/reject) or deletion request for Knowledge Vault rules."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    action: Literal["approve", "reject", "delete"]
+    rule_ids: list[UUID] | None = Field(default=None, max_length=1000)
+    apply_to_filter: bool = False
+    status: RuleStatusLiteral | None = None
+    system: AstroSystemLiteral | None = None
+    domain: AstroDomainLiteral | None = None
+    search: str | None = Field(default=None, max_length=200)
+
+    @model_validator(mode="after")
+    def _ensure_targets(self) -> Self:
+        has_ids = bool(self.rule_ids and len(self.rule_ids) > 0)
+        if not has_ids and not self.apply_to_filter:
+            raise ValueError("Either rule_ids or apply_to_filter=True must be provided.")
+        return self
+
+
+class RuleBulkActionResponse(BaseModel):
+    """Summary returned after bulk moderation or deletion of Knowledge Vault rules."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    action: Literal["approve", "reject", "delete"]
+    affected_count: int
+    embedded_count: int = 0
+    summary: RuleSummaryCounts
+
+
 class TextIngestRequest(BaseModel):
     """JSON payload for submitting plain classical text / commentary for ingestion."""
 

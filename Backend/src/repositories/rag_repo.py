@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID, uuid4
 
-from sqlalchemy import func, or_, select, text, update
+from sqlalchemy import delete, func, or_, select, text, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -180,17 +181,14 @@ class AstrologicalRuleRepository:
         await self._session.flush()
         return rule
 
-    async def list_rules(
+    def _build_rule_filters(
         self,
         *,
         status: str | None = None,
         system: str | None = None,
         domain: str | None = None,
         search: str | None = None,
-        limit: int = 50,
-        offset: int = 0,
-    ) -> tuple[list[AstrologicalRule], int]:
-        """Return paginated rules plus total matching row count."""
+    ) -> list[Any]:
         filters: list[Any] = []
         if status:
             filters.append(AstrologicalRule.status == status)
@@ -208,6 +206,25 @@ class AstrologicalRuleRepository:
                     AstrologicalRule.source_book.ilike(pattern),
                 )
             )
+        return filters
+
+    async def list_rules(
+        self,
+        *,
+        status: str | None = None,
+        system: str | None = None,
+        domain: str | None = None,
+        search: str | None = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> tuple[list[AstrologicalRule], int]:
+        """Return paginated rules plus total matching row count."""
+        filters = self._build_rule_filters(
+            status=status,
+            system=system,
+            domain=domain,
+            search=search,
+        )
 
         count_stmt = select(func.count(AstrologicalRule.id))
         list_stmt = (
@@ -224,6 +241,45 @@ class AstrologicalRuleRepository:
         total = int((await self._session.execute(count_stmt)).scalar_one())
         rows = list((await self._session.execute(list_stmt)).scalars().all())
         return rows, total
+
+    async def list_rules_for_bulk(
+        self,
+        *,
+        rule_ids: Sequence[UUID] | None = None,
+        status: str | None = None,
+        system: str | None = None,
+        domain: str | None = None,
+        search: str | None = None,
+        limit: int = 1000,
+    ) -> list[AstrologicalRule]:
+        """Return matching rules for bulk moderation or deletion (ordered newest first)."""
+        stmt = (
+            select(AstrologicalRule)
+            .options(raiseload("*"))
+            .order_by(AstrologicalRule.updated_at.desc(), AstrologicalRule.created_at.desc())
+            .limit(limit)
+        )
+        if rule_ids:
+            stmt = stmt.where(AstrologicalRule.id.in_(list(rule_ids)))
+        else:
+            for cond in self._build_rule_filters(
+                status=status,
+                system=system,
+                domain=domain,
+                search=search,
+            ):
+                stmt = stmt.where(cond)
+        return list((await self._session.execute(stmt)).scalars().all())
+
+    async def delete_rules_by_ids(self, rule_ids: Sequence[UUID]) -> int:
+        """Delete rules by UUID list and flush within the current transaction."""
+        ids = list(rule_ids)
+        if not ids:
+            return 0
+        stmt = delete(AstrologicalRule).where(AstrologicalRule.id.in_(ids))
+        res = await self._session.execute(stmt)
+        await self._session.flush()
+        return int(getattr(res, "rowcount", 0) or 0)
 
     async def count_status_breakdown(self) -> dict[str, int]:
         """Return counts grouped by moderation status plus indexed approved count."""

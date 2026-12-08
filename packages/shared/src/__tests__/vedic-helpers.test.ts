@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import type { VargaChartPayload, VedicPlanetStatePayload, VimshottariPeriodPayload } from "../../types/vedic.ts";
+import type {
+  VargaChartPayload,
+  VedicPlanetStatePayload,
+  VimshottariPeriodPayload,
+} from "../types/vedic.ts";
 import {
   findActiveDashaPath,
   formatCivilMomentWithWeekday,
@@ -16,7 +20,7 @@ import {
   julianDayUtToIsoUtc,
   rashiForNorthHouse,
   verifySavTotal,
-} from "../vedic-helpers.ts";
+} from "../helpers/vedic-helpers.ts";
 
 describe("vedic-helpers", () => {
   it("formats DMS angles cleanly with rounding carry", () => {
@@ -45,15 +49,96 @@ describe("vedic-helpers", () => {
         shashtiamsa_deity: null,
       },
       planets: {
-        sun: { division: "D9", body: "sun", rashi: 1, degree_in_sign: 0.38, longitude: 0.38, whole_sign_house: 2, is_vargottama: false, shashtiamsa_deity: null },
-        moon: { division: "D9", body: "moon", rashi: 6, degree_in_sign: 10.77, longitude: 160.77, whole_sign_house: 7, is_vargottama: false, shashtiamsa_deity: null },
-        mars: { division: "D9", body: "mars", rashi: 5, degree_in_sign: 29.34, longitude: 149.34, whole_sign_house: 6, is_vargottama: false, shashtiamsa_deity: null },
-        mercury: { division: "D9", body: "mercury", rashi: 8, degree_in_sign: 13.56, longitude: 223.56, whole_sign_house: 9, is_vargottama: false, shashtiamsa_deity: null },
-        jupiter: { division: "D9", body: "jupiter", rashi: 4, degree_in_sign: 16.59, longitude: 106.59, whole_sign_house: 5, is_vargottama: false, shashtiamsa_deity: null },
-        venus: { division: "D9", body: "venus", rashi: 11, degree_in_sign: 20.78, longitude: 320.78, whole_sign_house: 12, is_vargottama: false, shashtiamsa_deity: null },
-        saturn: { division: "D9", body: "saturn", rashi: 7, degree_in_sign: 0.57, longitude: 180.57, whole_sign_house: 8, is_vargottama: false, shashtiamsa_deity: null },
-        rahu: { division: "D9", body: "rahu", rashi: 10, degree_in_sign: 20.94, longitude: 290.94, whole_sign_house: 11, is_vargottama: false, shashtiamsa_deity: null },
-        ketu: { division: "D9", body: "ketu", rashi: 4, degree_in_sign: 20.94, longitude: 110.94, whole_sign_house: 5, is_vargottama: false, shashtiamsa_deity: null },
+        sun: {
+          division: "D9",
+          body: "sun",
+          rashi: 1,
+          degree_in_sign: 0.38,
+          longitude: 0.38,
+          whole_sign_house: 2,
+          is_vargottama: false,
+          shashtiamsa_deity: null,
+        },
+        moon: {
+          division: "D9",
+          body: "moon",
+          rashi: 6,
+          degree_in_sign: 10.77,
+          longitude: 160.77,
+          whole_sign_house: 7,
+          is_vargottama: false,
+          shashtiamsa_deity: null,
+        },
+        mars: {
+          division: "D9",
+          body: "mars",
+          rashi: 5,
+          degree_in_sign: 29.34,
+          longitude: 149.34,
+          whole_sign_house: 6,
+          is_vargottama: false,
+          shashtiamsa_deity: null,
+        },
+        mercury: {
+          division: "D9",
+          body: "mercury",
+          rashi: 8,
+          degree_in_sign: 13.56,
+          longitude: 223.56,
+          whole_sign_house: 9,
+          is_vargottama: false,
+          shashtiamsa_deity: null,
+        },
+        jupiter: {
+          division: "D9",
+          body: "jupiter",
+          rashi: 4,
+          degree_in_sign: 16.59,
+          longitude: 106.59,
+          whole_sign_house: 5,
+          is_vargottama: false,
+          shashtiamsa_deity: null,
+        },
+        venus: {
+          division: "D9",
+          body: "venus",
+          rashi: 11,
+          degree_in_sign: 20.78,
+          longitude: 320.78,
+          whole_sign_house: 12,
+          is_vargottama: false,
+          shashtiamsa_deity: null,
+        },
+        saturn: {
+          division: "D9",
+          body: "saturn",
+          rashi: 7,
+          degree_in_sign: 0.57,
+          longitude: 180.57,
+          whole_sign_house: 8,
+          is_vargottama: false,
+          shashtiamsa_deity: null,
+        },
+        rahu: {
+          division: "D9",
+          body: "rahu",
+          rashi: 10,
+          degree_in_sign: 20.94,
+          longitude: 290.94,
+          whole_sign_house: 11,
+          is_vargottama: false,
+          shashtiamsa_deity: null,
+        },
+        ketu: {
+          division: "D9",
+          body: "ketu",
+          rashi: 4,
+          degree_in_sign: 20.94,
+          longitude: 110.94,
+          whole_sign_house: 5,
+          is_vargottama: false,
+          shashtiamsa_deity: null,
+        },
       },
     } as unknown as VargaChartPayload;
 
@@ -129,7 +214,6 @@ describe("vedic-helpers", () => {
     assert.equal(formatVaraDisplay("somavara"), "Somavara (Monday)");
     assert.equal(formatVaraDisplay("ravivara"), "Ravivara (Sunday)");
 
-    // 2026-12-07T00:52:31.114Z is 2026-12-07 06:22:31 IST (Monday)
     const sunriseIso = julianDayUtToIsoUtc(2461381.536471233);
     assert.equal(getCalendarDateKeyInTimezone(sunriseIso, "Asia/Kolkata"), "2026-12-07");
     assert.match(
@@ -137,7 +221,6 @@ describe("vedic-helpers", () => {
       /Mon.*07\/12\/2026.*06:22:3/,
     );
 
-    // 2026-12-06T20:00:00Z is 2026-12-07 01:30:00 Asia/Kolkata (after UTC midnight? Before UTC midnight!)
     const istNow = getCurrentDateTimeInTimezone(
       "Asia/Kolkata",
       Date.parse("2026-12-06T20:00:00Z"),

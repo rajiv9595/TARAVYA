@@ -9,7 +9,12 @@ from fastapi.responses import JSONResponse
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from src.api.dependencies import get_db_engine, get_ephemeris_engine, get_redis_client
+from src.api.dependencies import (
+    get_app_settings,
+    get_db_engine,
+    get_ephemeris_engine,
+    get_redis_client,
+)
 from src.api.schemas.common import (
     DependencyHealth,
     HealthLiveResponse,
@@ -18,6 +23,7 @@ from src.api.schemas.common import (
 from src.astro_engine.core.ephemeris import EphemerisEngine
 from src.astro_engine.core.exceptions import EphemerisFileError
 from src.astro_engine.core.versioning import ENGINE_VERSION
+from src.core.config import Settings
 from src.core.database import check_database_health
 from src.core.exceptions import CacheConnectionError, DatabaseConnectionError
 from src.core.redis import check_redis_health
@@ -31,12 +37,15 @@ router = APIRouter(tags=["health"])
     status_code=status.HTTP_200_OK,
     summary="Process liveness probe",
 )
-async def health_live() -> HealthLiveResponse:
+async def health_live(
+    settings: Annotated[Settings, Depends(get_app_settings)],
+) -> HealthLiveResponse:
     """Confirm the FastAPI process and event loop are responsive."""
     return HealthLiveResponse(
         status="ok",
         service="taravya-backend",
         engine_version=ENGINE_VERSION,
+        min_mobile_version=settings.min_mobile_version,
     )
 
 
@@ -49,6 +58,7 @@ async def health_ready(
     db_engine: Annotated[AsyncEngine, Depends(get_db_engine)],
     redis: Annotated[Redis, Depends(get_redis_client)],
     ephemeris: Annotated[EphemerisEngine, Depends(get_ephemeris_engine)],
+    settings: Annotated[Settings, Depends(get_app_settings)],
 ) -> JSONResponse:
     """Verify PostgreSQL 16 pool, Redis 7 client, and verified ``.se1`` ephemeris files."""
     deps: dict[str, DependencyHealth] = {}
@@ -80,6 +90,7 @@ async def health_ready(
     body = HealthReadyResponse(
         status="ready" if all_up else "degraded",
         engine_version=ENGINE_VERSION,
+        min_mobile_version=settings.min_mobile_version,
         dependencies=deps,
     )
     http_status = status.HTTP_200_OK if all_up else status.HTTP_503_SERVICE_UNAVAILABLE

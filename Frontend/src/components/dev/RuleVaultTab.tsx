@@ -1,12 +1,18 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { createDevRule, fetchDevRules, patchDevRule } from "@/lib/api-client";
+import {
+  bulkDevRulesAction,
+  createDevRule,
+  fetchDevRules,
+  patchDevRule,
+} from "@/lib/api-client";
 import { TaravyaApiError } from "@/lib/api-errors";
 import {
   ASTRO_DOMAIN_OPTIONS,
   ASTRO_SYSTEM_OPTIONS,
   RULE_STATUS_OPTIONS,
+  buildRuleBulkPayload,
   buildRulesQueryString,
   getRuleStatusBadgeStyle,
   validateConditionJsonText,
@@ -16,6 +22,7 @@ import type {
   AstroDomain,
   AstroSystem,
   AstrologicalRulePayload,
+  RuleBulkAction,
   RuleStatus,
   RuleSummaryCountsPayload,
 } from "@/types/dev";
@@ -26,7 +33,7 @@ interface RuleVaultTabProps {
   onSummaryChange: (summary: RuleSummaryCountsPayload) => void;
 }
 
-const PAGE_LIMIT = 25;
+const PAGE_LIMIT = 50;
 
 export function RuleVaultTab({
   apiAuth,
@@ -38,7 +45,21 @@ export function RuleVaultTab({
   const [offset, setOffset] = useState(0);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [noticeMsg, setNoticeMsg] = useState<string | null>(null);
   const [actionRuleId, setActionRuleId] = useState<string | null>(null);
+  const [summaryLocal, setSummaryLocal] = useState<RuleSummaryCountsPayload>({
+    total: 0,
+    approved: 0,
+    pending_review: 0,
+    rejected: 0,
+    indexed_approved: 0,
+  });
+
+  // Bulk selection state
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [selectAllMatching, setSelectAllMatching] = useState(false);
+  const [bulkBusyAction, setBulkBusyAction] = useState<RuleBulkAction | null>(null);
+  const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
 
   const [statusFilter, setStatusFilter] = useState<RuleStatus | "all">("all");
   const [systemFilter, setSystemFilter] = useState<AstroSystem | "all">("all");
@@ -80,6 +101,12 @@ export function RuleVaultTab({
     offset,
   });
 
+  const clearSelection = useCallback(() => {
+    setSelectedIds(new Set());
+    setSelectAllMatching(false);
+    setConfirmBulkDelete(false);
+  }, []);
+
   const loadRules = useCallback(async () => {
     setLoading(true);
     setErrorMsg(null);
@@ -87,6 +114,7 @@ export function RuleVaultTab({
       const data = await fetchDevRules(apiAuth, rulesQueryString);
       setRules(data.items);
       setTotal(data.total);
+      setSummaryLocal(data.summary);
       onSummaryChange(data.summary);
     } catch (err) {
       setErrorMsg(
@@ -104,8 +132,10 @@ export function RuleVaultTab({
         if (active) {
           setRules(data.items);
           setTotal(data.total);
+          setSummaryLocal(data.summary);
           onSummaryChange(data.summary);
           setErrorMsg(null);
+          clearSelection();
         }
       })
       .catch((err: unknown) => {
@@ -118,7 +148,50 @@ export function RuleVaultTab({
     return () => {
       active = false;
     };
-  }, [apiAuth, onSummaryChange, rulesQueryString, refreshSignal]);
+  }, [apiAuth, clearSelection, onSummaryChange, rulesQueryString, refreshSignal]);
+
+  const handleBulkAction = async (action: RuleBulkAction) => {
+    if (action === "delete" && !confirmBulkDelete) {
+      setConfirmBulkDelete(true);
+      return;
+    }
+    setBulkBusyAction(action);
+    setErrorMsg(null);
+    setNoticeMsg(null);
+    try {
+      const payload = buildRuleBulkPayload({
+        action,
+        selectedIds: Array.from(selectedIds),
+        selectAllMatching,
+        filters: {
+          status: statusFilter,
+          system: systemFilter,
+          domain: domainFilter,
+          search: appliedSearch,
+        },
+      });
+      const res = await bulkDevRulesAction(apiAuth, payload);
+      clearSelection();
+      setOffset(0);
+      await loadRules();
+      if (res.action === "approve") {
+        setNoticeMsg(
+          `Approved ${res.affected_count} rule(s) (${res.embedded_count} vector-indexed).`,
+        );
+      } else if (res.action === "reject") {
+        setNoticeMsg(`Marked ${res.affected_count} rule(s) as rejected.`);
+      } else {
+        setNoticeMsg(`Deleted ${res.affected_count} rule(s) from the Knowledge Vault.`);
+      }
+    } catch (err) {
+      setErrorMsg(
+        err instanceof TaravyaApiError ? err.message : "Bulk rule action failed.",
+      );
+    } finally {
+      setBulkBusyAction(null);
+      setConfirmBulkDelete(false);
+    }
+  };
 
   const handleStartEdit = (rule: AstrologicalRulePayload) => {
     setEditingRuleId(rule.id);
@@ -255,6 +328,38 @@ export function RuleVaultTab({
           </div>
         </div>
 
+        {/* Quick Status Category Tabs */}
+        <div className="flex flex-wrap items-center gap-2 pt-1">
+          {(
+            [
+              { id: "all", label: `All (${summaryLocal.total})` },
+              { id: "pending_review", label: `Pending Review (${summaryLocal.pending_review})` },
+              { id: "approved", label: `Approved (${summaryLocal.approved})` },
+              { id: "rejected", label: `Rejected (${summaryLocal.rejected})` },
+            ] as const
+          ).map((cat) => {
+            const activeCat = statusFilter === cat.id;
+            return (
+              <button
+                key={cat.id}
+                type="button"
+                onClick={() => {
+                  setStatusFilter(cat.id);
+                  setOffset(0);
+                  clearSelection();
+                }}
+                className={`px-3 py-1 text-[12px] font-medium rounded-[2px] border cursor-pointer ${
+                  activeCat
+                    ? "border-[#7C241D] bg-[#7C241D] text-[#FAF7F0]"
+                    : "border-[#D8CFC0] bg-[#F5F0E6] text-[#5C5449] hover:border-[#7C241D] hover:text-[#1E1B18]"
+                }`}
+              >
+                {cat.label}
+              </button>
+            );
+          })}
+        </div>
+
         <div className="grid grid-cols-1 md:grid-cols-4 gap-3 pt-1">
           <select
             aria-label="Filter by status"
@@ -337,6 +442,158 @@ export function RuleVaultTab({
           {errorMsg}
         </div>
       )}
+
+      {noticeMsg && (
+        <div className="border border-[#2D6A4F] bg-[#EDF5F0] px-4 py-2.5 text-[13px] text-[#2D6A4F] rounded-[3px] flex items-center justify-between gap-2">
+          <span>{noticeMsg}</span>
+          <button
+            type="button"
+            onClick={() => setNoticeMsg(null)}
+            className="font-mono text-[11px] underline cursor-pointer"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
+      {/* Bulk Selection & Batch Moderation Toolbar */}
+      {rules.length > 0 && (() => {
+        const pageIds = rules.map((r) => r.id);
+        const allPageSelected =
+          pageIds.length > 0 && pageIds.every((id) => selectedIds.has(id));
+        const unapprovedPageIds = rules
+          .filter((r) => r.status !== "approved")
+          .map((r) => r.id);
+        const effectiveCount = selectAllMatching ? total : selectedIds.size;
+
+        return (
+          <div className="border border-[#D8CFC0] bg-[#FAF7F0] rounded-[3px] px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-3">
+              <label className="inline-flex items-center gap-2 text-[12px] font-medium text-[#1E1B18] cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  aria-label="Select all rules on this page"
+                  checked={allPageSelected || selectAllMatching}
+                  disabled={bulkBusyAction !== null}
+                  onChange={(e) => {
+                    setConfirmBulkDelete(false);
+                    if (e.target.checked) {
+                      setSelectedIds(new Set(pageIds));
+                    } else {
+                      setSelectedIds(new Set());
+                      setSelectAllMatching(false);
+                    }
+                  }}
+                  className="h-4 w-4 accent-[#7C241D] cursor-pointer"
+                />
+                <span>
+                  Select all on page ({pageIds.length})
+                </span>
+              </label>
+
+              {unapprovedPageIds.length > 0 && unapprovedPageIds.length < pageIds.length && (
+                <button
+                  type="button"
+                  disabled={bulkBusyAction !== null}
+                  onClick={() => {
+                    setConfirmBulkDelete(false);
+                    setSelectAllMatching(false);
+                    setSelectedIds(new Set(unapprovedPageIds));
+                  }}
+                  className="border border-[#D8CFC0] bg-[#F5F0E6] px-2.5 py-1 text-[11px] text-[#5C5449] rounded-[2px] hover:border-[#2D6A4F] hover:text-[#2D6A4F] cursor-pointer"
+                >
+                  Select unapproved on page ({unapprovedPageIds.length})
+                </button>
+              )}
+
+              {total > pageIds.length && (allPageSelected || selectAllMatching) && (
+                <button
+                  type="button"
+                  disabled={bulkBusyAction !== null}
+                  onClick={() => {
+                    setConfirmBulkDelete(false);
+                    setSelectAllMatching((prev) => !prev);
+                  }}
+                  className={`border px-2.5 py-1 text-[11px] rounded-[2px] cursor-pointer ${
+                    selectAllMatching
+                      ? "border-[#9A6B26] bg-[#FAF3E3] text-[#9A6B26] font-medium"
+                      : "border-[#D8CFC0] bg-[#F5F0E6] text-[#1E1B18] hover:border-[#9A6B26]"
+                  }`}
+                >
+                  {selectAllMatching
+                    ? `All ${total} matching rules selected`
+                    : `Select all ${total} matching rules`}
+                </button>
+              )}
+            </div>
+
+            {effectiveCount > 0 && (
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-mono text-[11px] text-[#5C5449]">
+                  {effectiveCount} selected
+                </span>
+                <button
+                  type="button"
+                  disabled={bulkBusyAction !== null}
+                  onClick={() => void handleBulkAction("approve")}
+                  className="border border-[#2D6A4F] bg-[#2D6A4F] px-3 py-1 text-[12px] font-medium text-[#FAF7F0] rounded-[2px] hover:opacity-90 cursor-pointer disabled:opacity-50"
+                >
+                  {bulkBusyAction === "approve"
+                    ? "Approving & Indexing..."
+                    : `Approve & Embed (${effectiveCount})`}
+                </button>
+                <button
+                  type="button"
+                  disabled={bulkBusyAction !== null}
+                  onClick={() => void handleBulkAction("reject")}
+                  className="border border-[#D8CFC0] bg-[#F5F0E6] px-2.5 py-1 text-[12px] text-[#5C5449] rounded-[2px] hover:border-[#7C241D] hover:text-[#7C241D] cursor-pointer disabled:opacity-50"
+                >
+                  {bulkBusyAction === "reject" ? "Rejecting..." : `Reject (${effectiveCount})`}
+                </button>
+                {!confirmBulkDelete ? (
+                  <button
+                    type="button"
+                    disabled={bulkBusyAction !== null}
+                    onClick={() => setConfirmBulkDelete(true)}
+                    className="border border-[#7C241D] bg-[#FAF0EE] px-2.5 py-1 text-[12px] text-[#7C241D] rounded-[2px] hover:bg-[#F5E1DD] cursor-pointer disabled:opacity-50"
+                  >
+                    Delete ({effectiveCount})
+                  </button>
+                ) : (
+                  <div className="inline-flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      disabled={bulkBusyAction !== null}
+                      onClick={() => void handleBulkAction("delete")}
+                      className="border border-[#7C241D] bg-[#7C241D] px-2.5 py-1 text-[12px] font-medium text-[#FAF7F0] rounded-[2px] hover:bg-[#661D17] cursor-pointer disabled:opacity-50"
+                    >
+                      {bulkBusyAction === "delete"
+                        ? "Deleting..."
+                        : `Confirm Delete (${effectiveCount})`}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={bulkBusyAction !== null}
+                      onClick={() => setConfirmBulkDelete(false)}
+                      className="border border-[#D8CFC0] bg-[#F5F0E6] px-2 py-1 text-[11px] text-[#5C5449] rounded-[2px] cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                )}
+                <button
+                  type="button"
+                  disabled={bulkBusyAction !== null}
+                  onClick={clearSelection}
+                  className="font-mono text-[11px] text-[#5C5449] hover:text-[#1E1B18] underline cursor-pointer"
+                >
+                  Clear
+                </button>
+              </div>
+            )}
+          </div>
+        );
+      })()}
 
       {/* Manual Rule Creation Drawer */}
       {showCreateForm && (
@@ -506,10 +763,35 @@ export function RuleVaultTab({
             return (
               <article
                 key={rule.id}
-                className="border border-[#D8CFC0] bg-[#FAF7F0] rounded-[3px] p-4 space-y-3"
+                className={`border rounded-[3px] p-4 space-y-3 ${
+                  selectAllMatching || selectedIds.has(rule.id)
+                    ? "border-[#7C241D] bg-[#FAF7F0]"
+                    : "border-[#D8CFC0] bg-[#FAF7F0]"
+                }`}
               >
                 <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="space-y-1">
+                  <div className="flex items-start gap-3">
+                    <input
+                      type="checkbox"
+                      aria-label={`Select rule ${rule.title}`}
+                      checked={selectAllMatching || selectedIds.has(rule.id)}
+                      disabled={bulkBusyAction !== null}
+                      onChange={(e) => {
+                        setConfirmBulkDelete(false);
+                        setSelectAllMatching(false);
+                        setSelectedIds((prev) => {
+                          const next = new Set(prev);
+                          if (e.target.checked) {
+                            next.add(rule.id);
+                          } else {
+                            next.delete(rule.id);
+                          }
+                          return next;
+                        });
+                      }}
+                      className="mt-1 h-4 w-4 accent-[#7C241D] cursor-pointer shrink-0"
+                    />
+                    <div className="space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <span
                         className={`border px-2 py-0.5 font-mono text-[10px] uppercase tracking-[0.06em] rounded-[2px] ${statusStyle.className}`}
@@ -541,6 +823,7 @@ export function RuleVaultTab({
                       {rule.rule_code} · {rule.source_book}
                       {rule.source_reference ? ` · ${rule.source_reference}` : ""}
                     </p>
+                    </div>
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2 shrink-0">

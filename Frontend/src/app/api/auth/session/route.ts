@@ -28,7 +28,9 @@ export async function GET(): Promise<NextResponse> {
     }
 
     const resp = NextResponse.json(toClientSession(outcome.data), { status: 200 });
-    setRefreshCookie(resp, outcome.data.refresh_token);
+    if (outcome.data.refresh_token) {
+      setRefreshCookie(resp, outcome.data.refresh_token);
+    }
     return resp;
   } catch {
     return NextResponse.json(

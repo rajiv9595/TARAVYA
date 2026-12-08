@@ -93,6 +93,25 @@ export interface RulePatchRequestPayload {
   confidence?: number;
 }
 
+export type RuleBulkAction = "approve" | "reject" | "delete";
+
+export interface RuleBulkActionRequestPayload {
+  action: RuleBulkAction;
+  rule_ids?: string[];
+  apply_to_filter?: boolean;
+  status?: RuleStatus;
+  system?: AstroSystem;
+  domain?: AstroDomain;
+  search?: string;
+}
+
+export interface RuleBulkActionResponsePayload {
+  action: RuleBulkAction;
+  affected_count: number;
+  embedded_count: number;
+  summary: RuleSummaryCountsPayload;
+}
+
 export interface TextIngestRequestPayload {
   source_title: string;
   source_book: string;

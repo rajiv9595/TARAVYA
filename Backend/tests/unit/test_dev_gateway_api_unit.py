@@ -589,3 +589,150 @@ async def test_job_repository_create_generates_unique_fallback_key_when_none() -
     assert job1.idempotency_key == f"ingest_knowledge_source:{job1.id}"
     assert job2.idempotency_key == f"ingest_knowledge_source:{job2.id}"
     assert job1.idempotency_key != job2.idempotency_key
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_dev_gateway_bulk_approve_reject_and_delete_rules(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Bulk endpoint supports approve+embed, reject, delete by IDs or active filters with RBAC."""
+    dev_user = _make_user(role="developer", email="bulk-dev@taravya.local")
+    plain_user = _make_user(role="user", email="plain@taravya.local")
+    active_user = dev_user
+
+    fake_db = _FakeSession()
+    rules_store: dict[uuid.UUID, AstrologicalRule] = {}
+    now = datetime.now(UTC)
+
+    for idx in range(3):
+        rid = uuid.uuid4()
+        rules_store[rid] = AstrologicalRule(
+            id=rid,
+            rule_code=f"bulk_rule_{idx}",
+            system="vedic",
+            domain="career" if idx < 2 else "wealth",
+            title=f"Bulk Rule {idx}",
+            condition_json={"idx": idx},
+            effect_text=f"Classical effect {idx} for bulk moderation.",
+            source_book="BPHS",
+            source_reference=f"Ch. {idx + 1}",
+            confidence=0.9,
+            status="pending_review",
+            created_at=now,
+            updated_at=now,
+        )
+
+    async def _list_bulk(
+        _self: Any,
+        *,
+        rule_ids: Any = None,
+        status: str | None = None,
+        system: str | None = None,
+        domain: str | None = None,
+        search: str | None = None,
+        limit: int = 1000,
+    ) -> list[AstrologicalRule]:
+        _ = (search, limit)
+        rows = list(rules_store.values())
+        if rule_ids:
+            id_set = set(rule_ids)
+            return [r for r in rows if r.id in id_set]
+        if status:
+            rows = [r for r in rows if r.status == status]
+        if system:
+            rows = [r for r in rows if r.system == system]
+        if domain:
+            rows = [r for r in rows if r.domain == domain]
+        return rows
+
+    async def _delete_ids(_self: Any, rule_ids: Any) -> int:
+        removed = 0
+        for rid in rule_ids:
+            if rid in rules_store:
+                del rules_store[rid]
+                removed += 1
+        return removed
+
+    async def _count_stats(_self: Any) -> dict[str, int]:
+        rows = list(rules_store.values())
+        return {
+            "total": len(rows),
+            "approved": sum(1 for r in rows if r.status == "approved"),
+            "pending_review": sum(1 for r in rows if r.status == "pending_review"),
+            "rejected": sum(1 for r in rows if r.status == "rejected"),
+            "indexed_approved": sum(
+                1 for r in rows if r.status == "approved" and r.embedding is not None
+            ),
+        }
+
+    monkeypatch.setattr(AstrologicalRuleRepository, "list_rules_for_bulk", _list_bulk)
+    monkeypatch.setattr(AstrologicalRuleRepository, "delete_rules_by_ids", _delete_ids)
+    monkeypatch.setattr(AstrologicalRuleRepository, "count_status_breakdown", _count_stats)
+
+    app = create_app(_dev_settings())
+
+    async def _db_override() -> AsyncIterator[Any]:
+        yield fake_db
+
+    app.dependency_overrides[get_db_session] = _db_override
+    app.dependency_overrides[get_current_user] = lambda: active_user
+
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        # 1. Non-developer receives 403
+        active_user = plain_user
+        r_forb = await client.post(
+            "/api/v1/dev/rules/bulk",
+            json={"action": "approve", "apply_to_filter": True},
+        )
+        assert r_forb.status_code == 403
+
+        active_user = dev_user
+        # 2. Empty target rejected with 422
+        r_bad = await client.post("/api/v1/dev/rules/bulk", json={"action": "approve"})
+        assert r_bad.status_code == 422
+
+        # 3. Bulk approve 2 selected IDs -> embeds both
+        two_ids = [str(rid) for rid in list(rules_store.keys())[:2]]
+        r_app = await client.post(
+            "/api/v1/dev/rules/bulk",
+            json={"action": "approve", "rule_ids": two_ids},
+        )
+        assert r_app.status_code == 200
+        app_body = r_app.json()
+        assert app_body["action"] == "approve"
+        assert app_body["affected_count"] == 2
+        assert app_body["embedded_count"] == 2
+        assert app_body["summary"]["approved"] == 2
+        assert app_body["summary"]["indexed_approved"] == 2
+        assert app_body["summary"]["pending_review"] == 1
+
+        # 4. Bulk approve remaining pending rules by status filter
+        r_app_rest = await client.post(
+            "/api/v1/dev/rules/bulk",
+            json={"action": "approve", "apply_to_filter": True, "status": "pending_review"},
+        )
+        assert r_app_rest.status_code == 200
+        assert r_app_rest.json()["affected_count"] == 1
+        assert r_app_rest.json()["summary"]["approved"] == 3
+        assert r_app_rest.json()["summary"]["pending_review"] == 0
+
+        # 5. Bulk reject by domain filter
+        r_rej = await client.post(
+            "/api/v1/dev/rules/bulk",
+            json={"action": "reject", "apply_to_filter": True, "domain": "wealth"},
+        )
+        assert r_rej.status_code == 200
+        assert r_rej.json()["affected_count"] == 1
+        assert r_rej.json()["summary"]["rejected"] == 1
+
+        # 6. Bulk delete all rules to reset Knowledge Vault
+        r_del = await client.post(
+            "/api/v1/dev/rules/bulk",
+            json={"action": "delete", "apply_to_filter": True},
+        )
+        assert r_del.status_code == 200
+        del_body = r_del.json()
+        assert del_body["affected_count"] == 3
+        assert del_body["summary"]["total"] == 0

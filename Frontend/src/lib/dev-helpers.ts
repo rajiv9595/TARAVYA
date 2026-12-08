@@ -4,6 +4,8 @@ import type {
   CaseStudyStatus,
   IngestionStatus,
   RagSearchHitPayload,
+  RuleBulkAction,
+  RuleBulkActionRequestPayload,
   RuleStatus,
 } from "../types/dev.ts";
 
@@ -117,6 +119,33 @@ export function buildRulesQueryString(filters: {
   }
   const encoded = params.toString();
   return encoded ? `?${encoded}` : "";
+}
+
+export function buildRuleBulkPayload(params: {
+  action: RuleBulkAction;
+  selectedIds: readonly string[];
+  selectAllMatching: boolean;
+  filters: {
+    status: RuleStatus | "all";
+    system: AstroSystem | "all";
+    domain: AstroDomain | "all";
+    search: string;
+  };
+}): RuleBulkActionRequestPayload {
+  if (params.selectAllMatching) {
+    return {
+      action: params.action,
+      apply_to_filter: true,
+      ...(params.filters.status !== "all" ? { status: params.filters.status } : {}),
+      ...(params.filters.system !== "all" ? { system: params.filters.system } : {}),
+      ...(params.filters.domain !== "all" ? { domain: params.filters.domain } : {}),
+      ...(params.filters.search.trim() ? { search: params.filters.search.trim() } : {}),
+    };
+  }
+  return {
+    action: params.action,
+    rule_ids: [...params.selectedIds],
+  };
 }
 
 export function formatRrfScoreBreakdown(hit: RagSearchHitPayload): {

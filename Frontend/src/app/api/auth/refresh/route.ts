@@ -47,7 +47,9 @@ export async function POST(): Promise<NextResponse> {
     }
 
     const okResp = NextResponse.json(toClientSession(outcome.data), { status: 200 });
-    setRefreshCookie(okResp, outcome.data.refresh_token);
+    if (outcome.data.refresh_token) {
+      setRefreshCookie(okResp, outcome.data.refresh_token);
+    }
     return okResp;
   } catch {
     return NextResponse.json(

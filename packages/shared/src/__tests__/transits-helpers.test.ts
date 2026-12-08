@@ -3,8 +3,8 @@ import { describe, it } from "node:test";
 import type {
   TransitPlanetAssessmentPayload,
   TransitSnapshotPayload,
-} from "../../types/transits.ts";
-import type { VedicPlanetKey } from "../../types/vedic.ts";
+} from "../types/transits.ts";
+import type { VedicPlanetKey } from "../types/vedic.ts";
 import {
   DEFAULT_TRANSIT_EVENTS_PRESET_DAYS,
   MAX_TRANSIT_EVENTS_SPAN_DAYS,
@@ -18,8 +18,8 @@ import {
   isMomentInsideWindow,
   validateTransitEventsDateRange,
   zonedWallClockToUtcMs,
-} from "../transits-helpers.ts";
-import { VEDIC_PLANET_ORDER } from "../vedic-helpers.ts";
+} from "../helpers/transits-helpers.ts";
+import { VEDIC_PLANET_ORDER } from "../helpers/vedic-helpers.ts";
 
 function buildMockAssessment(
   body: VedicPlanetKey,
@@ -66,7 +66,12 @@ describe("transits-helpers", () => {
     const planets = {} as Record<VedicPlanetKey, TransitPlanetAssessmentPayload>;
     for (const [idx, body] of VEDIC_PLANET_ORDER.entries()) {
       const rashi = ((idx + 2) % 12) + 1;
-      planets[body] = buildMockAssessment(body, rashi, ((idx + 1) % 12) + 1, ((idx + 6) % 12) + 1);
+      planets[body] = buildMockAssessment(
+        body,
+        rashi,
+        ((idx + 1) % 12) + 1,
+        ((idx + 6) % 12) + 1,
+      );
     }
 
     const mockSnapshot: TransitSnapshotPayload = {
@@ -150,7 +155,6 @@ describe("transits-helpers", () => {
     assert.equal(formatDurationSeconds(44253.7), "12h 17m 34s");
     assert.equal(formatDurationSeconds(-5), "—");
 
-    // Same IST date (2026-04-08 04:21:42 -> 05:08:33 IST) omits redundant date repetition
     const sameDayWin = formatTimeWindowInTimezone(
       "2026-04-07T22:51:42Z",
       "2026-04-07T23:38:33Z",
@@ -158,7 +162,6 @@ describe("transits-helpers", () => {
     );
     assert.equal(sameDayWin, "04:21:42 – 05:08:33");
 
-    // Crossing midnight in IST (2026-04-08 23:40:25 -> 2026-04-09 00:27:12 IST) preserves both dates
     const crossMidnightWin = formatTimeWindowInTimezone(
       "2026-04-08T18:10:25Z",
       "2026-04-08T18:57:12Z",

@@ -12,6 +12,7 @@
     "generate:types": "openapi-typescript http://127.0.0.1:8080/openapi.json -o src/types/api.generated.ts"
   },
   "dependencies": {
+    "@taravya/shared": "*",
     "next": "16.5.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",

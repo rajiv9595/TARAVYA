@@ -4,6 +4,7 @@ import type { RagSearchHitPayload } from "../../types/dev.ts";
 import {
   MAX_PDF_UPLOAD_BYTES,
   buildCaseStudiesQueryString,
+  buildRuleBulkPayload,
   buildRulesQueryString,
   formatRrfScoreBreakdown,
   getCaseStudyStatusBadgeStyle,
@@ -116,5 +117,33 @@ describe("dev-helpers", () => {
     assert.equal(getCaseStudyStatusBadgeStyle("draft").label, "DRAFT");
     assert.equal(getCaseStudyStatusBadgeStyle("approved").label, "APPROVED");
     assert.equal(getCaseStudyStatusBadgeStyle("archived").label, "ARCHIVED");
+  });
+
+  it("builds bulk rule moderation & delete payloads for selected IDs or active filters", () => {
+    assert.deepEqual(
+      buildRuleBulkPayload({
+        action: "approve",
+        selectedIds: ["r-1", "r-2"],
+        selectAllMatching: false,
+        filters: { status: "pending_review", system: "all", domain: "all", search: "" },
+      }),
+      { action: "approve", rule_ids: ["r-1", "r-2"] },
+    );
+
+    assert.deepEqual(
+      buildRuleBulkPayload({
+        action: "delete",
+        selectedIds: ["r-1"],
+        selectAllMatching: true,
+        filters: { status: "pending_review", system: "vedic", domain: "all", search: " BPHS " },
+      }),
+      {
+        action: "delete",
+        apply_to_filter: true,
+        status: "pending_review",
+        system: "vedic",
+        search: "BPHS",
+      },
+    );
   });
 });

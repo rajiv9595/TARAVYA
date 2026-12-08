@@ -1,4 +1,8 @@
-import { parseTaravyaError, safeParseJson, TaravyaApiError } from "@/lib/api-errors";
+import {
+  createTaravyaApiClient,
+  type TaravyaApiClient,
+} from "@taravya/shared/api/client";
+import { parseTaravyaError, safeParseJson } from "@/lib/api-errors";
 import { parseContentDispositionFilename } from "@/lib/milestone4-helpers";
 import type { PaginatedProfilesResponse, ProfileCreateRequest, ProfileResponse } from "@/types/taravya";
 import type {
@@ -59,6 +63,8 @@ import type {
   IngestionJobPayload,
   RagSearchRequestPayload,
   RagSearchResponsePayload,
+  RuleBulkActionRequestPayload,
+  RuleBulkActionResponsePayload,
   RuleCreateRequestPayload,
   RuleListResponsePayload,
   RulePatchRequestPayload,
@@ -75,347 +81,201 @@ export interface ApiFetchAuthContext {
   refreshAccessToken: () => Promise<string | null>;
 }
 
-function rethrowIfAborted(err: unknown, signal?: AbortSignal | null): void {
-  if (
-    signal?.aborted ||
-    (err instanceof DOMException && err.name === "AbortError") ||
-    (typeof err === "object" &&
-      err !== null &&
-      "name" in err &&
-      (err as { name?: unknown }).name === "AbortError")
-  ) {
-    throw err;
+const webClientCache = new WeakMap<ApiFetchAuthContext, TaravyaApiClient>();
+
+function getWebClient(auth: ApiFetchAuthContext): TaravyaApiClient {
+  const existing = webClientCache.get(auth);
+  if (existing && existing.baseUrl === getPublicApiBaseUrl()) {
+    return existing;
   }
+  const client = createTaravyaApiClient({
+    baseUrl: getPublicApiBaseUrl(),
+    platform: "web",
+    credentialsMode: "omit",
+    sendPlatformHeader: false,
+    refreshAccessTokenOverride: auth.refreshAccessToken,
+    tokenStorage: {
+      getAccessToken: () => auth.getAccessToken(),
+      setAccessToken: () => undefined,
+      getRefreshToken: () => null,
+      setRefreshToken: () => undefined,
+      clearTokens: () => undefined,
+    },
+  });
+  webClientCache.set(auth, client);
+  return client;
 }
 
-async function fetchWithAuthRetry(
-  path: string,
-  auth: ApiFetchAuthContext,
-  init: RequestInit = {},
-): Promise<Response> {
-  const baseUrl = getPublicApiBaseUrl();
-  const url = `${baseUrl}${path}`;
-
-  const execute = async (token: string | null): Promise<Response> => {
-    const headers = new Headers(init.headers);
-    if (token) {
-      headers.set("Authorization", `Bearer ${token}`);
-    }
-    if (init.body && !(init.body instanceof FormData) && !headers.has("Content-Type")) {
-      headers.set("Content-Type", "application/json");
-    }
-    return fetch(url, {
-      ...init,
-      headers,
-      credentials: "omit",
-    });
-  };
-
-  let token = auth.getAccessToken();
-  if (!token) {
-    token = await auth.refreshAccessToken();
-  }
-
-  let response: Response;
-  try {
-    response = await execute(token);
-  } catch (err) {
-    rethrowIfAborted(err, init.signal);
-    throw new TaravyaApiError({
-      status: 0,
-      code: "NETWORK_ERROR",
-      message: "Unable to connect right now. Please try again in a moment.",
-    });
-  }
-
-  if (response.status === 401) {
-    const refreshedToken = await auth.refreshAccessToken();
-    if (refreshedToken) {
-      try {
-        response = await execute(refreshedToken);
-      } catch (err) {
-        rethrowIfAborted(err, init.signal);
-        throw new TaravyaApiError({
-          status: 0,
-          code: "NETWORK_ERROR",
-          message: "Connection interrupted. Please try again.",
-        });
-      }
-    }
-  }
-
-  return response;
-}
-
-export async function apiFetch<T>(
+export function apiFetch<T>(
   path: string,
   auth: ApiFetchAuthContext,
   init: RequestInit = {},
 ): Promise<{ data: T; headers: Headers }> {
-  const response = await fetchWithAuthRetry(path, auth, init);
-  const body = await safeParseJson(response);
-  if (!response.ok) {
-    throw parseTaravyaError(response.status, body, response.headers);
-  }
-
-  return { data: body as T, headers: response.headers };
+  return getWebClient(auth).apiFetch<T>(path, init);
 }
 
-export async function fetchProfilesPage(
+export function fetchProfilesPage(
   auth: ApiFetchAuthContext,
   params: { limit?: number; offset?: number } = {},
 ): Promise<PaginatedProfilesResponse> {
-  const limit = params.limit ?? 20;
-  const offset = params.offset ?? 0;
-  const { data } = await apiFetch<PaginatedProfilesResponse>(
-    `/api/v1/profiles?limit=${limit}&offset=${offset}`,
-    auth,
-    { method: "GET" },
-  );
-  return data;
+  return getWebClient(auth).fetchProfilesPage(params);
 }
 
-export async function createBirthProfile(
+export function createBirthProfile(
   auth: ApiFetchAuthContext,
   payload: ProfileCreateRequest,
   idempotencyKey: string,
 ): Promise<{ profile: ProfileResponse; replayed: boolean }> {
-  const { data, headers } = await apiFetch<ProfileResponse>("/api/v1/profiles", auth, {
-    method: "POST",
-    headers: {
-      "Idempotency-Key": idempotencyKey,
-    },
-    body: JSON.stringify(payload),
-  });
-  return {
-    profile: data,
-    replayed: headers.get("X-Idempotency-Replayed") === "true",
-  };
-}
-
-async function postChartEnvelope<TRequest, TEnvelope>(
-  path: string,
-  auth: ApiFetchAuthContext,
-  payload: TRequest,
-): Promise<{ chart: TEnvelope; headerCacheStatus: string | null }> {
-  const { data, headers } = await apiFetch<TEnvelope>(path, auth, {
-    method: "POST",
-    body: JSON.stringify(payload),
-  });
-  return {
-    chart: data,
-    headerCacheStatus: headers.get("X-Cache-Status"),
-  };
+  return getWebClient(auth).createBirthProfile(payload, idempotencyKey);
 }
 
 export function fetchVedicChart(
   auth: ApiFetchAuthContext,
   payload: VedicChartRequestPayload,
 ): Promise<{ chart: VedicChartEnvelope; headerCacheStatus: string | null }> {
-  return postChartEnvelope<VedicChartRequestPayload, VedicChartEnvelope>(
-    "/api/v1/charts/vedic",
-    auth,
-    payload,
-  );
+  return getWebClient(auth).fetchVedicChart(payload);
 }
 
 export function fetchKPChart(
   auth: ApiFetchAuthContext,
   payload: KPChartRequestPayload,
 ): Promise<{ chart: KPChartEnvelope; headerCacheStatus: string | null }> {
-  return postChartEnvelope<KPChartRequestPayload, KPChartEnvelope>(
-    "/api/v1/charts/kp",
-    auth,
-    payload,
-  );
+  return getWebClient(auth).fetchKPChart(payload);
 }
 
 export function fetchJaiminiChart(
   auth: ApiFetchAuthContext,
   payload: JaiminiChartRequestPayload,
 ): Promise<{ chart: JaiminiChartEnvelope; headerCacheStatus: string | null }> {
-  return postChartEnvelope<JaiminiChartRequestPayload, JaiminiChartEnvelope>(
-    "/api/v1/charts/jaimini",
-    auth,
-    payload,
-  );
+  return getWebClient(auth).fetchJaiminiChart(payload);
 }
 
 export function fetchWesternChart(
   auth: ApiFetchAuthContext,
   payload: WesternChartRequestPayload,
 ): Promise<{ chart: WesternChartEnvelope; headerCacheStatus: string | null }> {
-  return postChartEnvelope<WesternChartRequestPayload, WesternChartEnvelope>(
-    "/api/v1/charts/western",
-    auth,
-    payload,
-  );
+  return getWebClient(auth).fetchWesternChart(payload);
 }
 
 export function fetchNumerologyChart(
   auth: ApiFetchAuthContext,
   payload: NumerologyChartRequestPayload,
 ): Promise<{ chart: NumerologyChartEnvelope; headerCacheStatus: string | null }> {
-  return postChartEnvelope<NumerologyChartRequestPayload, NumerologyChartEnvelope>(
-    "/api/v1/charts/numerology",
-    auth,
-    payload,
-  );
+  return getWebClient(auth).fetchNumerologyChart(payload);
 }
 
 export function fetchMatchmaking(
   auth: ApiFetchAuthContext,
   payload: MatchmakingRequestPayload,
 ): Promise<{ chart: MatchmakingEnvelope; headerCacheStatus: string | null }> {
-  return postChartEnvelope<MatchmakingRequestPayload, MatchmakingEnvelope>(
-    "/api/v1/matchmaking",
-    auth,
-    payload,
-  );
+  return getWebClient(auth).fetchMatchmaking(payload);
 }
 
 export function fetchStandalonePanchang(
   auth: ApiFetchAuthContext,
   payload: PanchangRequestPayload,
 ): Promise<{ chart: StandalonePanchangEnvelope; headerCacheStatus: string | null }> {
-  return postChartEnvelope<PanchangRequestPayload, StandalonePanchangEnvelope>(
-    "/api/v1/panchang",
-    auth,
-    payload,
-  );
+  return getWebClient(auth).fetchStandalonePanchang(payload);
 }
 
 export function fetchTransitSnapshot(
   auth: ApiFetchAuthContext,
   payload: TransitSnapshotRequestPayload,
 ): Promise<{ chart: TransitSnapshotEnvelope; headerCacheStatus: string | null }> {
-  return postChartEnvelope<TransitSnapshotRequestPayload, TransitSnapshotEnvelope>(
-    "/api/v1/transits/snapshot",
-    auth,
-    payload,
-  );
+  return getWebClient(auth).fetchTransitSnapshot(payload);
 }
 
 export function fetchTransitEvents(
   auth: ApiFetchAuthContext,
   payload: TransitEventsRequestPayload,
 ): Promise<{ chart: TransitEventsEnvelope; headerCacheStatus: string | null }> {
-  return postChartEnvelope<TransitEventsRequestPayload, TransitEventsEnvelope>(
-    "/api/v1/transits/events",
-    auth,
-    payload,
-  );
+  return getWebClient(auth).fetchTransitEvents(payload);
 }
 
 export function fetchVarshaphalChart(
   auth: ApiFetchAuthContext,
   payload: VarshaphalRequestPayload,
 ): Promise<{ chart: VarshaphalEnvelope; headerCacheStatus: string | null }> {
-  return postChartEnvelope<VarshaphalRequestPayload, VarshaphalEnvelope>(
-    "/api/v1/charts/varshaphal",
-    auth,
-    payload,
-  );
+  return getWebClient(auth).fetchVarshaphalChart(payload);
 }
 
 export function fetchPrashnaChart(
   auth: ApiFetchAuthContext,
   payload: PrashnaRequestPayload,
 ): Promise<{ chart: PrashnaEnvelope; headerCacheStatus: string | null }> {
-  return postChartEnvelope<PrashnaRequestPayload, PrashnaEnvelope>(
-    "/api/v1/charts/prashna",
-    auth,
-    payload,
-  );
+  return getWebClient(auth).fetchPrashnaChart(payload);
 }
 
 export function fetchDoshasAndRemedies(
   auth: ApiFetchAuthContext,
   payload: DoshasAndRemediesRequestPayload,
 ): Promise<{ chart: DoshasAndRemediesEnvelope; headerCacheStatus: string | null }> {
-  return postChartEnvelope<DoshasAndRemediesRequestPayload, DoshasAndRemediesEnvelope>(
-    "/api/v1/charts/analysis/doshas-and-remedies",
-    auth,
-    payload,
-  );
+  return getWebClient(auth).fetchDoshasAndRemedies(payload);
 }
 
-export async function enqueueKundliReport(
+export function enqueueKundliReport(
   auth: ApiFetchAuthContext,
   payload: KundliReportRequestPayload,
   idempotencyKey: string,
 ): Promise<{ accepted: JobAcceptedResponsePayload; replayed: boolean }> {
-  const { data, headers } = await apiFetch<JobAcceptedResponsePayload>(
-    "/api/v1/reports/kundli",
-    auth,
-    {
-      method: "POST",
-      headers: {
-        "Idempotency-Key": idempotencyKey,
-      },
-      body: JSON.stringify(payload),
-    },
-  );
-  return {
-    accepted: data,
-    replayed: headers.get("X-Idempotency-Replayed") === "true",
-  };
+  return getWebClient(auth).enqueueKundliReport(payload, idempotencyKey);
 }
 
-export async function fetchJobStatus(
+export function fetchJobStatus(
   auth: ApiFetchAuthContext,
   jobId: string,
 ): Promise<JobStatusResponsePayload> {
-  const { data } = await apiFetch<JobStatusResponsePayload>(
-    `/api/v1/jobs/${encodeURIComponent(jobId)}`,
-    auth,
-    { method: "GET" },
-  );
-  return data;
+  return getWebClient(auth).fetchJobStatus(jobId);
 }
 
-export async function downloadKundliPdf(
+export function downloadKundliPdf(
   auth: ApiFetchAuthContext,
   jobId: string,
   fallbackFilename: string,
 ): Promise<{ blob: Blob; filename: string; sha256Hex: string | null }> {
-  const response = await fetchWithAuthRetry(
-    `/api/v1/reports/${encodeURIComponent(jobId)}/download`,
-    auth,
-    { method: "GET" },
-  );
-  if (!response.ok) {
-    const errBody = await safeParseJson(response);
-    throw parseTaravyaError(response.status, errBody, response.headers);
-  }
-  const blob = await response.blob();
-  const filename = parseContentDispositionFilename(
-    response.headers.get("Content-Disposition"),
-    fallbackFilename,
-  );
-  return {
-    blob,
-    filename,
-    sha256Hex: response.headers.get("X-Artifact-SHA256"),
-  };
+  return getWebClient(auth).downloadKundliPdf(jobId, fallbackFilename);
 }
 
-export async function autocompleteLocations(
+export function autocompleteLocations(
   auth: ApiFetchAuthContext,
   payload: LocationAutocompleteRequestPayload,
   signal?: AbortSignal,
 ): Promise<LocationAutocompleteResponsePayload> {
-  const { data } = await apiFetch<LocationAutocompleteResponsePayload>(
-    "/api/v1/locations/autocomplete",
-    auth,
-    {
-      method: "POST",
-      body: JSON.stringify(payload),
-      signal,
-    },
-  );
-  return data;
+  return getWebClient(auth).autocompleteLocations(payload, signal);
 }
+
+export function createAiSession(
+  auth: ApiFetchAuthContext,
+  payload: CreateAiSessionRequestPayload,
+): Promise<AiSessionPayload> {
+  return getWebClient(auth).createAiSession(payload);
+}
+
+export function fetchAiSessions(
+  auth: ApiFetchAuthContext,
+  profileId?: string,
+): Promise<AiSessionListResponsePayload> {
+  return getWebClient(auth).fetchAiSessions(profileId);
+}
+
+export function fetchAiSessionMessages(
+  auth: ApiFetchAuthContext,
+  sessionId: string,
+): Promise<AiMessageListResponsePayload> {
+  return getWebClient(auth).fetchAiSessionMessages(sessionId);
+}
+
+export function consultAiAstrologer(
+  auth: ApiFetchAuthContext,
+  sessionId: string,
+  payload: ConsultRequestPayload,
+): Promise<ConsultResponsePayload> {
+  return getWebClient(auth).consultAiAstrologer(sessionId, payload);
+}
+
+// ============================================================================
+// Web-Only Developer Gateway Endpoints (/dev)
+// ============================================================================
 
 export async function checkDevAccess(
   auth: ApiFetchAuthContext,
@@ -465,6 +325,21 @@ export async function patchDevRule(
     auth,
     {
       method: "PATCH",
+      body: JSON.stringify(payload),
+    },
+  );
+  return data;
+}
+
+export async function bulkDevRulesAction(
+  auth: ApiFetchAuthContext,
+  payload: RuleBulkActionRequestPayload,
+): Promise<RuleBulkActionResponsePayload> {
+  const { data } = await apiFetch<RuleBulkActionResponsePayload>(
+    "/api/v1/dev/rules/bulk",
+    auth,
+    {
+      method: "POST",
       body: JSON.stringify(payload),
     },
   );
@@ -602,9 +477,8 @@ export async function downloadDevDpoDataset(
   auth: ApiFetchAuthContext,
   queryString = "",
 ): Promise<{ blob: Blob; filename: string; recordCount: number }> {
-  const response = await fetchWithAuthRetry(
+  const response = await getWebClient(auth).fetchRawWithAuthRetry(
     `/api/v1/dev/case-studies/export/dpo${queryString}`,
-    auth,
     { method: "GET" },
   );
   if (!response.ok) {
@@ -623,56 +497,4 @@ export async function downloadDevDpoDataset(
     filename,
     recordCount: Number.isFinite(parsedCount) ? parsedCount : 0,
   };
-}
-
-export async function createAiSession(
-  auth: ApiFetchAuthContext,
-  payload: CreateAiSessionRequestPayload,
-): Promise<AiSessionPayload> {
-  const { data } = await apiFetch<AiSessionPayload>("/api/v1/ai/sessions", auth, {
-    method: "POST",
-    body: JSON.stringify(payload),
-  });
-  return data;
-}
-
-export async function fetchAiSessions(
-  auth: ApiFetchAuthContext,
-  profileId?: string,
-): Promise<AiSessionListResponsePayload> {
-  const qs = profileId ? `?profile_id=${encodeURIComponent(profileId)}` : "";
-  const { data } = await apiFetch<AiSessionListResponsePayload>(
-    `/api/v1/ai/sessions${qs}`,
-    auth,
-    { method: "GET" },
-  );
-  return data;
-}
-
-export async function fetchAiSessionMessages(
-  auth: ApiFetchAuthContext,
-  sessionId: string,
-): Promise<AiMessageListResponsePayload> {
-  const { data } = await apiFetch<AiMessageListResponsePayload>(
-    `/api/v1/ai/sessions/${encodeURIComponent(sessionId)}/messages`,
-    auth,
-    { method: "GET" },
-  );
-  return data;
-}
-
-export async function consultAiAstrologer(
-  auth: ApiFetchAuthContext,
-  sessionId: string,
-  payload: ConsultRequestPayload,
-): Promise<ConsultResponsePayload> {
-  const { data } = await apiFetch<ConsultResponsePayload>(
-    `/api/v1/ai/sessions/${encodeURIComponent(sessionId)}/consult`,
-    auth,
-    {
-      method: "POST",
-      body: JSON.stringify(payload),
-    },
-  );
-  return data;
 }

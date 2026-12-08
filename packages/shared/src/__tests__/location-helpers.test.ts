@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { TaravyaApiError } from "../api-errors.ts";
+import { TaravyaApiError } from "../helpers/api-errors.ts";
 import {
   LOCATION_DEBOUNCE_MS,
   MIN_LOCATION_QUERY_CHARS,
@@ -11,7 +11,7 @@ import {
   isLocationQueryEligible,
   mapSuggestionToFormFields,
   normalizeLocationQuery,
-} from "../location-helpers.ts";
+} from "../helpers/location-helpers.ts";
 
 describe("location-helpers", () => {
   it("normalizes whitespace/case and checks minimum character eligibility", () => {

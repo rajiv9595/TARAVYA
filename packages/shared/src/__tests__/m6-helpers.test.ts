@@ -10,7 +10,7 @@ import {
   extractPrashnaKpBlock,
   formatFunctionalNatureLabel,
   isMuddaDashaActive,
-} from "../m6-helpers.ts";
+} from "../helpers/m6-helpers.ts";
 
 describe("m6-helpers", () => {
   it("computes active Tajika year respecting birthday boundary and clamps bounds", () => {

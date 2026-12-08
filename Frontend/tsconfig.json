@@ -20,7 +20,9 @@
       }
     ],
     "paths": {
-      "@/*": ["./src/*"]
+      "@/*": ["./src/*"],
+      "@taravya/shared": ["../packages/shared/src/index.ts"],
+      "@taravya/shared/*": ["../packages/shared/src/*.ts"]
     }
   },
   "include": [

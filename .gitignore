@@ -34,3 +34,11 @@ Backend/artifacts/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Node.js / npm workspaces / Mobile
+node_modules/
+Frontend/.next/
+Frontend/out/
+Mobile/.expo/
+*.tsbuildinfo
+npm-debug.log*

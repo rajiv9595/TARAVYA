@@ -6,6 +6,7 @@ import asyncio
 import hashlib
 import io
 import re
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import Any, Final
 from uuid import UUID
@@ -413,6 +414,94 @@ class DevKnowledgeService:
             rule.embedding_model = None
 
         return await repo.save(rule)
+
+    async def bulk_moderate_or_delete_rules(
+        self,
+        session: AsyncSession,
+        *,
+        actor_user_id: UUID | None,
+        action: str,
+        rule_ids: Sequence[UUID] | None = None,
+        apply_to_filter: bool = False,
+        status: str | None = None,
+        system: str | None = None,
+        domain: str | None = None,
+        search: str | None = None,
+    ) -> tuple[int, int, dict[str, int]]:
+        """Bulk approve (with bounded concurrent embedding), reject, or delete Knowledge Vault rules."""
+        if action not in {"approve", "reject", "delete"}:
+            raise ValidationDomainError(
+                "Invalid bulk rule action.",
+                code="INVALID_BULK_ACTION",
+            )
+        norm_status = _validate_status(status) if status else None
+        norm_system = _validate_system(system) if system else None
+        norm_domain = _validate_domain(domain) if domain else None
+
+        repo = AstrologicalRuleRepository(session)
+        rows = await repo.list_rules_for_bulk(
+            rule_ids=rule_ids if rule_ids else None,
+            status=norm_status if apply_to_filter and not rule_ids else None,
+            system=norm_system if apply_to_filter and not rule_ids else None,
+            domain=norm_domain if apply_to_filter and not rule_ids else None,
+            search=search if apply_to_filter and not rule_ids else None,
+            limit=1000,
+        )
+
+        if action == "delete":
+            deleted = await repo.delete_rules_by_ids([r.id for r in rows]) if rows else 0
+            counts = await repo.count_status_breakdown()
+            return deleted, 0, counts
+
+        if action == "reject":
+            for row in rows:
+                row.status = "rejected"
+                row.embedding = None
+                row.embedding_model = None
+            if rows:
+                await session.flush()
+            counts = await repo.count_status_breakdown()
+            return len(rows), 0, counts
+
+        # action == "approve": compute missing/pending embeddings concurrently outside DB session.
+        to_embed = [r for r in rows if r.status != "approved" or r.embedding is None]
+        sem = asyncio.Semaphore(5)
+
+        async def _embed_one(rule: AstrologicalRule) -> list[float]:
+            async with sem:
+                doc_text = format_rule_for_embedding(
+                    system=rule.system,
+                    domain=rule.domain,
+                    title=rule.title,
+                    condition_json=rule.condition_json,
+                    effect_text=rule.effect_text,
+                    source_book=rule.source_book,
+                    source_reference=rule.source_reference,
+                )
+                return await self._embedding_provider.embed_text(
+                    doc_text,
+                    task_type="RETRIEVAL_DOCUMENT",
+                )
+
+        vectors = await asyncio.gather(*[_embed_one(r) for r in to_embed]) if to_embed else []
+        now_utc = datetime.now(UTC)
+        for rule, vec in zip(to_embed, vectors, strict=True):
+            prev_status = rule.status
+            rule.embedding = vec
+            rule.embedding_model = self._embedding_provider.model_name
+            rule.status = "approved"
+            if prev_status != "approved":
+                rule.approved_by_user_id = actor_user_id
+                rule.approved_at = now_utc
+        for rule in rows:
+            if rule.status != "approved":
+                rule.status = "approved"
+                rule.approved_by_user_id = actor_user_id
+                rule.approved_at = now_utc
+        if rows:
+            await session.flush()
+        counts = await repo.count_status_breakdown()
+        return len(rows), len(to_embed), counts
 
     async def create_text_or_pdf_ingestion(
         self,

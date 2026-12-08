@@ -42,6 +42,8 @@ export async function POST(request: Request): Promise<NextResponse> {
 
   const bundle = backendRes.body as AuthTokenResponse;
   const response = NextResponse.json(toClientSession(bundle), { status: backendRes.status });
-  setRefreshCookie(response, bundle.refresh_token);
+  if (bundle.refresh_token) {
+    setRefreshCookie(response, bundle.refresh_token);
+  }
   return response;
 }

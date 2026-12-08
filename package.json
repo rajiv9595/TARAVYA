@@ -1,0 +1,16 @@
+{
+  "name": "taravya-monorepo",
+  "private": true,
+  "workspaces": [
+    "packages/shared",
+    "Frontend"
+  ],
+  "scripts": {
+    "test:shared": "npm --workspace=@taravya/shared test",
+    "typecheck:shared": "npm --workspace=@taravya/shared run typecheck",
+    "test:web": "npm --workspace=taravya-frontend test",
+    "lint:web": "npm --workspace=taravya-frontend run lint -- --max-warnings=0",
+    "typecheck:web": "npm --workspace=taravya-frontend run typecheck",
+    "build:web": "npm --workspace=taravya-frontend run build"
+  }
+}

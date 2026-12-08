@@ -12,13 +12,18 @@ import pytest
 from pydantic import ValidationError
 from redis.exceptions import RedisError
 from src.api.dependencies import (
+    get_auth_service,
     get_current_user,
+    get_db_engine,
     get_db_session,
+    get_ephemeris_engine,
     get_idempotency_service,
     get_profile_service,
+    get_redis_client,
     require_admin,
 )
 from src.api.rate_limit import RateLimitResult, evaluate_sliding_window, extract_client_ip
+from src.api.v1 import health as health_mod
 from src.core.config import Settings
 from src.core.exceptions import AuthenticationError, AuthorizationError, ConfigurationError
 from src.main import create_app
@@ -27,6 +32,7 @@ from src.models.user import User
 from src.services import auth_service as auth_mod
 from src.services.auth_service import (
     AuthService,
+    AuthTokenBundle,
     decode_access_token,
     hash_password_sync,
     hash_refresh_token,
@@ -41,6 +47,7 @@ def _unit_settings(
     *,
     jwt_secret: str | None = TEST_JWT_SECRET,
     env: Literal["development", "test", "staging", "production"] = "test",
+    min_mobile_version: str = "1.0.0",
 ) -> Settings:
     return Settings(
         env=env,
@@ -48,6 +55,7 @@ def _unit_settings(
         redis_url="redis://localhost:6379/0",
         jwt_secret_key=jwt_secret,
         log_json=False,
+        min_mobile_version=min_mobile_version,
     )
 
 
@@ -441,3 +449,258 @@ async def test_cors_preflight_allowed_origins_and_error_headers() -> None:
         }
         assert "content-disposition" in exposed
         assert "x-artifact-sha256" in exposed
+
+
+@pytest.mark.unit
+async def test_auth_dual_mode_mobile_web_and_health_min_mobile_version(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verify X-Client-Platform dual-mode auth delivery and health min_mobile_version metadata."""
+    user_obj = User(
+        id=uuid4(),
+        email="mobile@taravya.test",
+        role="user",
+        is_active=True,
+        created_at=datetime.now(UTC),
+    )
+
+    class _FakeDbSession:
+        async def commit(self) -> None:
+            return None
+
+    async def _fake_session() -> Any:
+        yield _FakeDbSession()
+
+    class _FakeAuthService:
+        def __init__(self) -> None:
+            self.refresh_calls: list[str] = []
+            self.logout_calls: list[tuple[str, UUID]] = []
+
+        async def register(self, *, email: str, password: str) -> AuthTokenBundle:
+            assert email == "mobile@taravya.test"
+            assert password == "StrongPass1!"
+            return AuthTokenBundle(
+                user=user_obj,
+                access_token="access-register-token-1234",
+                refresh_token="refresh-register-token-0123456789",
+                token_type="bearer",
+                expires_in=900,
+            )
+
+        async def login(self, *, email: str, password: str) -> AuthTokenBundle:
+            assert email == "mobile@taravya.test"
+            assert password == "StrongPass1!"
+            return AuthTokenBundle(
+                user=user_obj,
+                access_token="access-login-token-1234",
+                refresh_token="refresh-login-token-0123456789ab",
+                token_type="bearer",
+                expires_in=900,
+            )
+
+        async def refresh(self, *, refresh_token: str) -> AuthTokenBundle:
+            self.refresh_calls.append(refresh_token)
+            return AuthTokenBundle(
+                user=user_obj,
+                access_token="access-rotated-token-1234",
+                refresh_token="refresh-rotated-token-0123456789",
+                token_type="bearer",
+                expires_in=900,
+            )
+
+        async def logout(self, *, refresh_token: str, user_id: UUID) -> None:
+            self.logout_calls.append((refresh_token, user_id))
+
+    async def _ok_health(_arg: Any) -> bool:
+        return True
+
+    class _FakeEphemeris:
+        def verify_ephemeris_files(self) -> None:
+            return None
+
+    class _AllowRedis:
+        def register_script(self, _lua: str) -> Any:
+            async def _run(*_args: Any, **_kwargs: Any) -> list[int]:
+                return [1, 29, 1899999999, 0]
+
+            return _run
+
+    monkeypatch.setattr(health_mod, "check_database_health", _ok_health)
+    monkeypatch.setattr(health_mod, "check_redis_health", _ok_health)
+
+    def _wire_app(app: Any, fake_auth: _FakeAuthService) -> None:
+        app.dependency_overrides[get_db_session] = _fake_session
+        app.dependency_overrides[get_auth_service] = lambda: fake_auth
+        app.dependency_overrides[get_current_user] = lambda: user_obj
+        app.dependency_overrides[get_db_engine] = lambda: object()
+        app.dependency_overrides[get_redis_client] = lambda: _AllowRedis()
+        app.dependency_overrides[get_ephemeris_engine] = lambda: _FakeEphemeris()
+
+    fake_auth_test = _FakeAuthService()
+    app_test = create_app(_unit_settings(env="test", min_mobile_version="1.0.0"))
+    _wire_app(app_test, fake_auth_test)
+
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app_test),
+        base_url="http://testserver",
+    ) as client:
+        # CORS preflight allows X-Client-Platform header
+        preflight = await client.options(
+            "/api/v1/auth/login",
+            headers={
+                "Origin": "http://localhost:3000",
+                "Access-Control-Request-Method": "POST",
+                "Access-Control-Request-Headers": "Authorization, Content-Type, X-Client-Platform",
+            },
+        )
+        assert preflight.status_code == 200
+        allow_headers = {
+            h.strip().lower()
+            for h in (preflight.headers.get("access-control-allow-headers") or "").split(",")
+            if h.strip()
+        }
+        assert "x-client-platform" in allow_headers
+
+        # Mobile register (mixed case) -> JSON refresh_token, no Set-Cookie
+        reg_mobile = await client.post(
+            "/api/v1/auth/register",
+            headers={"X-Client-Platform": "MoBiLe"},
+            json={"email": "mobile@taravya.test", "password": "StrongPass1!"},
+        )
+        assert reg_mobile.status_code == 201
+        assert reg_mobile.json()["refresh_token"] == "refresh-register-token-0123456789"
+        assert "set-cookie" not in reg_mobile.headers
+
+        # Absent X-Client-Platform (Next.js BFF) -> JSON refresh_token, no Set-Cookie
+        login_bff = await client.post(
+            "/api/v1/auth/login",
+            json={"email": "mobile@taravya.test", "password": "StrongPass1!"},
+        )
+        assert login_bff.status_code == 200
+        assert login_bff.json()["refresh_token"] == "refresh-login-token-0123456789ab"
+        assert "set-cookie" not in login_bff.headers
+
+        # Mobile login -> JSON refresh_token, no Set-Cookie
+        login_mobile = await client.post(
+            "/api/v1/auth/login",
+            headers={"X-Client-Platform": "mobile"},
+            json={"email": "mobile@taravya.test", "password": "StrongPass1!"},
+        )
+        assert login_mobile.status_code == 200
+        assert login_mobile.json()["refresh_token"] == "refresh-login-token-0123456789ab"
+        assert "set-cookie" not in login_mobile.headers
+
+        # Web login in env=test -> HttpOnly SameSite=lax non-Secure cookie + refresh_token=None
+        login_web = await client.post(
+            "/api/v1/auth/login",
+            headers={"X-Client-Platform": "web"},
+            json={"email": "mobile@taravya.test", "password": "StrongPass1!"},
+        )
+        assert login_web.status_code == 200
+        assert login_web.json()["refresh_token"] is None
+        web_cookie = login_web.headers.get("set-cookie", "")
+        assert "taravya_refresh_token=refresh-login-token-0123456789ab" in web_cookie
+        assert "httponly" in web_cookie.lower()
+        assert "samesite=lax" in web_cookie.lower()
+        assert "; secure" not in web_cookie.lower()
+
+        # Web refresh using HttpOnly cookie with no JSON body
+        client.cookies.clear()
+        refresh_web = await client.post(
+            "/api/v1/auth/refresh",
+            headers={
+                "X-Client-Platform": "web",
+                "Cookie": "taravya_refresh_token=refresh-login-token-0123456789ab",
+            },
+        )
+        assert refresh_web.status_code == 200
+        assert refresh_web.json()["refresh_token"] is None
+        assert fake_auth_test.refresh_calls[-1] == "refresh-login-token-0123456789ab"
+        assert "taravya_refresh_token=refresh-rotated-token-0123456789" in refresh_web.headers.get(
+            "set-cookie", ""
+        )
+
+        # Mobile refresh using JSON body (no cookies)
+        client.cookies.clear()
+        refresh_mobile = await client.post(
+            "/api/v1/auth/refresh",
+            headers={"X-Client-Platform": "mobile"},
+            json={"refresh_token": "mobile-refresh-payload-0123456789"},
+        )
+        assert refresh_mobile.status_code == 200
+        assert refresh_mobile.json()["refresh_token"] == "refresh-rotated-token-0123456789"
+        assert "set-cookie" not in refresh_mobile.headers
+        assert fake_auth_test.refresh_calls[-1] == "mobile-refresh-payload-0123456789"
+
+        # Missing both JSON body and cookie -> 401 MISSING_REFRESH_TOKEN
+        client.cookies.clear()
+        missing_refresh = await client.post(
+            "/api/v1/auth/refresh",
+            headers={"X-Client-Platform": "mobile"},
+        )
+        assert missing_refresh.status_code == 401
+        assert missing_refresh.json()["error"]["code"] == "MISSING_REFRESH_TOKEN"
+
+        missing_logout = await client.post(
+            "/api/v1/auth/logout",
+            headers={"X-Client-Platform": "web"},
+        )
+        assert missing_logout.status_code == 401
+        assert missing_logout.json()["error"]["code"] == "MISSING_REFRESH_TOKEN"
+
+        # Mobile logout via JSON body
+        logout_mobile = await client.post(
+            "/api/v1/auth/logout",
+            headers={"X-Client-Platform": "mobile"},
+            json={"refresh_token": "mobile-logout-payload-0123456789"},
+        )
+        assert logout_mobile.status_code == 204
+        assert fake_auth_test.logout_calls[-1] == ("mobile-logout-payload-0123456789", user_obj.id)
+
+        # Web logout via cookie clears cookie
+        logout_web = await client.post(
+            "/api/v1/auth/logout",
+            headers={
+                "X-Client-Platform": "web",
+                "Cookie": "taravya_refresh_token=refresh-rotated-token-0123456789",
+            },
+        )
+        assert logout_web.status_code == 204
+        assert fake_auth_test.logout_calls[-1] == ("refresh-rotated-token-0123456789", user_obj.id)
+        cleared_cookie = logout_web.headers.get("set-cookie", "").lower()
+        assert "taravya_refresh_token=" in cleared_cookie
+        assert "max-age=0" in cleared_cookie
+
+        # Health endpoints report default min_mobile_version
+        live = await client.get("/health/live")
+        assert live.status_code == 200
+        assert live.json()["min_mobile_version"] == "1.0.0"
+
+        ready = await client.get("/health/ready")
+        assert ready.status_code == 200
+        assert ready.json()["min_mobile_version"] == "1.0.0"
+
+    # Production env sets Secure cookie flag and reflects custom min_mobile_version
+    fake_auth_prod = _FakeAuthService()
+    app_prod = create_app(_unit_settings(env="production", min_mobile_version="1.2.3"))
+    _wire_app(app_prod, fake_auth_prod)
+
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app_prod),
+        base_url="http://testserver",
+    ) as prod_client:
+        prod_web = await prod_client.post(
+            "/api/v1/auth/login",
+            headers={"X-Client-Platform": "web"},
+            json={"email": "mobile@taravya.test", "password": "StrongPass1!"},
+        )
+        assert prod_web.status_code == 200
+        assert "; secure" in prod_web.headers.get("set-cookie", "").lower()
+
+        prod_live = await prod_client.get("/health/live")
+        assert prod_live.status_code == 200
+        assert prod_live.json()["min_mobile_version"] == "1.2.3"
+
+        prod_ready = await prod_client.get("/health/ready")
+        assert prod_ready.status_code == 200
+        assert prod_ready.json()["min_mobile_version"] == "1.2.3"

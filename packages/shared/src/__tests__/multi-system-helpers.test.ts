@@ -9,8 +9,8 @@ import {
   longitudeToSvgAngleDeg,
   polarToCartesian,
   spreadAngularLabels,
-} from "../multi-system-helpers.ts";
-import type { CharaDashaPeriodPayload, KPCuspPayload } from "../../types/multi-system.ts";
+} from "../helpers/multi-system-helpers.ts";
+import type { CharaDashaPeriodPayload, KPCuspPayload } from "../types/multi-system.ts";
 
 describe("multi-system-helpers", () => {
   it("anchors Western Ascendant at 9 o'clock and progresses counter-clockwise", () => {
@@ -20,17 +20,14 @@ describe("multi-system-helpers", () => {
     assert.equal(Math.round(ascPoint.x), 150);
     assert.equal(Math.round(ascPoint.y), 250);
 
-    // +90 deg past Ascendant (approx IC) lands at 6 o'clock bottom (x=250, y=350)
     const icPoint = polarToCartesian(250, 250, 100, longitudeToSvgAngleDeg(asc + 90, asc));
     assert.equal(Math.round(icPoint.x), 250);
     assert.equal(Math.round(icPoint.y), 350);
 
-    // +180 deg (Descendant) lands at 3 o'clock right (x=350, y=250)
     const descPoint = polarToCartesian(250, 250, 100, longitudeToSvgAngleDeg(asc + 180, asc));
     assert.equal(Math.round(descPoint.x), 350);
     assert.equal(Math.round(descPoint.y), 250);
 
-    // Wrap-around house midpoint across 350..20 deg equals 5 deg
     assert.equal(computeHouseMidpointLongitude(350, 20), 5);
   });
 
@@ -46,14 +43,24 @@ describe("multi-system-helpers", () => {
     );
 
     const byId = new Map(resolved.map((r) => [r.id, r]));
-    const sepAB = Math.abs(((byId.get("b")!.displayLongitude - byId.get("a")!.displayLongitude + 540) % 360) - 180);
-    const sepMS = Math.abs(((byId.get("mercury")!.displayLongitude - byId.get("saturn")!.displayLongitude + 540) % 360) - 180);
+    const sepAB = Math.abs(
+      ((byId.get("b")!.displayLongitude - byId.get("a")!.displayLongitude + 540) % 360) - 180,
+    );
+    const sepMS = Math.abs(
+      ((byId.get("mercury")!.displayLongitude - byId.get("saturn")!.displayLongitude + 540) %
+        360) -
+        180,
+    );
     assert.ok(sepAB >= 10.9, `expected >=11 deg wraparound separation, got ${sepAB}`);
     assert.ok(sepMS >= 10.9, `expected >=11 deg Leo cluster separation, got ${sepMS}`);
   });
 
   it("projects KP cusp ownership and preserves intercepted Placidus signs", () => {
-    const mkCusp = (house: number, rashi: number, lord: KPCuspPayload["lords"]["sign_lord"]): KPCuspPayload => ({
+    const mkCusp = (
+      house: number,
+      rashi: number,
+      lord: KPCuspPayload["lords"]["sign_lord"],
+    ): KPCuspPayload => ({
       house_number: house,
       longitude: (rashi - 1) * 30 + 5,
       lords: {

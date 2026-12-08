@@ -39,6 +39,7 @@ class Settings(BaseSettings):
     redis_connect_timeout_seconds: float = Field(default=3.0, gt=0.0, le=30.0)
 
     ephe_dir: Path = Field(default=Path("./ephe"))
+    min_mobile_version: str = Field(default="1.0.0", min_length=1)
 
     chart_cache_ttl_seconds: int = Field(default=3600, ge=10, le=604800)
     chart_lock_ttl_seconds: int = Field(default=15, ge=1, le=120)

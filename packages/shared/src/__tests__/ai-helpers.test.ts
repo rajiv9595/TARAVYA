@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import type { ConsultResponsePayload } from "../../types/ai.ts";
+import type { ConsultResponsePayload } from "../types/ai.ts";
 import {
   AI_QUICK_PROMPTS,
   formatConvergenceBadge,
@@ -10,7 +10,7 @@ import {
   mapConsultResponseToAssistantMessage,
   shouldHideCouncilDrawer,
   validateKpHoraryInput,
-} from "../ai-helpers.ts";
+} from "../helpers/ai-helpers.ts";
 
 describe("ai-helpers", () => {
   it("validates KP 1..249 horary number strictly", () => {
@@ -114,10 +114,7 @@ describe("ai-helpers", () => {
       created_at: "2026-12-08T00:00:00Z",
     });
 
-    // Greeting with explicit is_greeting flag -> hidden
     assert.equal(shouldHideCouncilDrawer(baseMsg), true);
-
-    // Pre-upgrade empty greeting (no is_greeting flag, 0 specialists, 0 rules) -> hidden
     assert.equal(
       shouldHideCouncilDrawer({
         ...baseMsg,
@@ -131,17 +128,7 @@ describe("ai-helpers", () => {
       }),
       true,
     );
-
-    // Safety bypass -> hidden
-    assert.equal(
-      shouldHideCouncilDrawer({
-        ...baseMsg,
-        safety_bypass: true,
-      }),
-      true,
-    );
-
-    // Substantive consultation with active specialists -> shown
+    assert.equal(shouldHideCouncilDrawer({ ...baseMsg, safety_bypass: true }), true);
     assert.equal(
       shouldHideCouncilDrawer({
         ...baseMsg,
