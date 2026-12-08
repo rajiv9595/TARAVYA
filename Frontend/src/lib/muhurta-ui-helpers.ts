@@ -1,5 +1,6 @@
 import {
   MAX_MUHURTA_SEARCH_DAYS,
+  type MuhurtaM6ProofItem,
   PATRIKA_SCRIPT_COPY,
 } from "./muhurta-helpers.ts";
 import { formatLabelToken } from "./vedic-helpers.ts";
@@ -238,6 +239,17 @@ export function getLayer6BoosterChips(win: MuhurtaWindowPayload): string[] {
     push(b);
   }
   return chips.slice(0, 5);
+}
+
+const M6_PROOF_CHIP_CLASSES: Record<MuhurtaM6ProofItem["status"], string> = {
+  rejected: "border-[#9E1B1B]/45 bg-[#FAF0EE] text-[#9E1B1B]",
+  caution: "border-[#9A6B26]/50 bg-[#FDF6E7] text-[#8C5A12]",
+  good: "border-[#1F6E4A]/45 bg-[#EDF6F0] text-[#1F6E4A]",
+  info: "border-[#D8CFC0] bg-[#F5F0E6] text-[#1E1B18]",
+};
+
+export function getMuhurtaM6ProofChipClass(status: MuhurtaM6ProofItem["status"]): string {
+  return M6_PROOF_CHIP_CLASSES[status];
 }
 
 export function getPatrikaScriptFontFamily(script: PatrikaScript): string {

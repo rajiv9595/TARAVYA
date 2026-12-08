@@ -8,6 +8,7 @@ import {
   PATRIKA_SCRIPT_OPTIONS,
   summarizeBalaTraya,
   summarizeDoshaBhangas,
+  summarizeM6AuditProofs,
 } from "@taravya/shared/helpers/muhurta-helpers";
 import { formatLabelToken, getRashiMeta, PLANET_DISPLAY } from "@taravya/shared/helpers/vedic-helpers";
 import type {
@@ -33,6 +34,7 @@ import {
   buildPatrikaShareFilename,
   getMobileLayer6Chips,
   getMobileLocalizedPatrikaLabels,
+  getMobileM6ProofTone,
 } from "@/lib/muhurta-mobile-helpers";
 import {
   ARCHIVAL_COLORS,
@@ -125,6 +127,11 @@ export function NativeSumuhurtamPatrikaCard({
   const doshaBhangaLines = summarizeDoshaBhangas(
     slot.dosha_bhangas ?? slot.scorecard.dosha_bhangas,
   );
+  const m6Proofs = summarizeM6AuditProofs(slot, {
+    strictness_mode: searchRequest.strictness_mode,
+    house_entry_type: searchRequest.house_entry_type,
+    door_facing: searchRequest.door_facing,
+  });
 
   const handleSharePatrikaPdf = async () => {
     if (sharingPdf) {
@@ -412,6 +419,13 @@ export function NativeSumuhurtamPatrikaCard({
               {doshaBhangaLines.length > 0 ? (
                 <ArchivalBadge label={`Dosha Bhanga (${doshaBhangaLines.length})`} tone="sage" />
               ) : null}
+              {m6Proofs.map((proof) => (
+                <ArchivalBadge
+                  key={proof.key}
+                  label={`${proof.label}: ${proof.value}`}
+                  tone={getMobileM6ProofTone(proof.status)}
+                />
+              ))}
             </View>
             {doshaBhangaLines.length > 0 ? (
               <Text style={styles.monoDetail}>

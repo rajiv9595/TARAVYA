@@ -58,6 +58,9 @@ async def search_muhurta_endpoint(
         include_caution_windows=payload.include_caution_windows,
         include_rejected_windows=payload.include_rejected_windows,
         primary_partner_role=payload.primary_partner_role,
+        strictness_mode=payload.strictness_mode,
+        house_entry_type=payload.house_entry_type,
+        door_facing=payload.door_facing,
         owner_user_id=current_user.id,
     )
     response.headers["ETag"] = str(result["etag"])
@@ -91,6 +94,9 @@ async def generate_muhurta_patrika_pdf_endpoint(
         script=payload.script,
         chart_style=payload.chart_style,
         primary_partner_role=payload.primary_partner_role,
+        strictness_mode=payload.strictness_mode,
+        house_entry_type=payload.house_entry_type,
+        door_facing=payload.door_facing,
         owner_user_id=current_user.id,
     )
     return StreamingResponse(

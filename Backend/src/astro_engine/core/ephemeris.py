@@ -56,6 +56,18 @@ V1_MIN_JD_UT: Final[float] = 2378497.0
 V1_MAX_JD_UT: Final[float] = 2597641.0
 
 _SWISSEPH_LOCK = threading.RLock()
+_THREAD_SWE_STATE = threading.local()
+_SWE_GEN_BOX: list[int] = [0]
+
+
+def _reset_swe_state_locked() -> None:
+    """Close C ephemeris state and invalidate per-thread tracking under lock."""
+    _SWE_GEN_BOX[0] += 1
+    _THREAD_SWE_STATE.ephe_path = None
+    _THREAD_SWE_STATE.sidm = None
+    _THREAD_SWE_STATE.gen = _SWE_GEN_BOX[0]
+    swe.close()
+
 
 AYANAMSA_SIDM_MAP: Final[dict[Ayanamsa, int]] = {
     Ayanamsa.LAHIRI: swe.SIDM_LAHIRI,
@@ -154,23 +166,35 @@ class EphemerisEngine:
             )
 
     def _prepare_locked(self, ayanamsa: Ayanamsa | None = None) -> None:
-        """Verify files and configure global Swiss Ephemeris C state under lock."""
-        self.verify_ephemeris_files()
-        swe.set_ephe_path(str(self._ephe_dir))
+        """Verify files and configure Swiss Ephemeris state for current thread under lock."""
+        ephe_path = str(self._ephe_dir)
+        cur_gen = _SWE_GEN_BOX[0]
+        if (
+            getattr(_THREAD_SWE_STATE, "gen", -1) != cur_gen
+            or getattr(_THREAD_SWE_STATE, "ephe_path", None) != ephe_path
+        ):
+            self.verify_ephemeris_files()
+            swe.set_ephe_path(ephe_path)
+            _THREAD_SWE_STATE.gen = cur_gen
+            _THREAD_SWE_STATE.ephe_path = ephe_path
+            _THREAD_SWE_STATE.sidm = None
         if ayanamsa is not None and ayanamsa.is_sidereal:
-            swe.set_sid_mode(get_swisseph_sidm(ayanamsa), 0.0, 0.0)
+            sidm = get_swisseph_sidm(ayanamsa)
+            if getattr(_THREAD_SWE_STATE, "sidm", None) != sidm:
+                swe.set_sid_mode(sidm, 0.0, 0.0)
+                _THREAD_SWE_STATE.sidm = sidm
 
     @staticmethod
     def _assert_swieph_flags(retflags: int, *, require_sidereal: bool) -> None:
         """Reject any Moshier fallback or missing Swiss Ephemeris calculation flag."""
         if (retflags & swe.FLG_MOSEPH) != 0 or (retflags & swe.FLG_SWIEPH) == 0:
-            swe.close()
+            _reset_swe_state_locked()
             raise EphemerisFallbackError(
                 f"Swiss Ephemeris degraded to non-.se1 calculation (retflags={retflags}); "
                 "silent Moshier fallback is prohibited."
             )
         if require_sidereal and (retflags & swe.FLG_SIDEREAL) == 0:
-            swe.close()
+            _reset_swe_state_locked()
             raise EphemerisCalculationError(
                 f"Expected FLG_SIDEREAL in calculation flags, got retflags={retflags}."
             )
@@ -184,7 +208,7 @@ class EphemerisEngine:
             try:
                 delta_t = float(swe.deltat_ex(jd_ut, swe.FLG_SWIEPH))
             except swe.Error as exc:
-                swe.close()
+                _reset_swe_state_locked()
                 raise EphemerisCalculationError(f"Delta-T calculation failed: {exc}") from exc
         return JulianDayInfo(jd_ut=jd_ut, jd_tt=jd_ut + delta_t, delta_t_days=delta_t)
 
@@ -230,7 +254,7 @@ class EphemerisEngine:
             try:
                 xx, retflags = swe.calc_ut(jd_ut, swe_body, flags)
             except swe.Error as exc:
-                swe.close()
+                _reset_swe_state_locked()
                 raise EphemerisCalculationError(
                     f"Swiss Ephemeris calc_ut failed for {body.value} at JD {jd_ut}: {exc}"
                 ) from exc
@@ -260,7 +284,7 @@ class EphemerisEngine:
             try:
                 retflags, aya_deg = swe.get_ayanamsa_ex_ut(jd_ut, swe.FLG_SWIEPH)
             except swe.Error as exc:
-                swe.close()
+                _reset_swe_state_locked()
                 raise EphemerisCalculationError(
                     f"Swiss Ephemeris get_ayanamsa_ex_ut failed at JD {jd_ut}: {exc}"
                 ) from exc
@@ -291,7 +315,7 @@ class EphemerisEngine:
                     flags,
                 )
             except swe.Error as exc:
-                swe.close()
+                _reset_swe_state_locked()
                 raise HouseCalculationError(
                     f"Swiss Ephemeris houses_ex failed ({house_system.value}) at "
                     f"lat={location.latitude}, JD={jd_ut}: {exc}"
@@ -347,7 +371,7 @@ class EphemerisEngine:
                 self._assert_swieph_flags(ret_nut, require_sidereal=False)
                 true_eps = float(ecl_nut[0])
             except swe.Error as exc:
-                swe.close()
+                _reset_swe_state_locked()
                 raise EphemerisCalculationError(
                     f"Swiss Ephemeris obliquity/ayanamsa failed at JD {jd_ut}: {exc}"
                 ) from exc
@@ -380,7 +404,7 @@ class EphemerisEngine:
                     house_system.swe_code,
                 )
             except swe.Error as exc:
-                swe.close()
+                _reset_swe_state_locked()
                 raise HouseCalculationError(
                     f"Swiss Ephemeris houses_armc failed ({house_system.value}) at "
                     f"lat={location.latitude}, ARMC={armc}: {exc}"
@@ -438,7 +462,7 @@ class EphemerisEngine:
             try:
                 xx, retflags = swe.calc_ut(jd_ut, swe_body, flags)
             except swe.Error as exc:
-                swe.close()
+                _reset_swe_state_locked()
                 raise EphemerisCalculationError(
                     f"Swiss Ephemeris equatorial calc_ut failed for {body.value}: {exc}"
                 ) from exc
@@ -496,7 +520,7 @@ class EphemerisEngine:
                     swe.FLG_SWIEPH,
                 )
             except swe.Error as exc:
-                swe.close()
+                _reset_swe_state_locked()
                 raise EphemerisCalculationError(
                     f"Swiss Ephemeris rise_trans failed ({event.value}): {exc}"
                 ) from exc
@@ -606,7 +630,7 @@ class EphemerisEngine:
                                 False,
                             )
                     except swe.Error as exc:
-                        swe.close()
+                        _reset_swe_state_locked()
                         raise EphemerisCalculationError(
                             f"Swiss Ephemeris {kind} eclipse scan failed at JD {cur}: {exc}"
                         ) from exc

@@ -15,10 +15,12 @@ import {
   PATRIKA_SCRIPT_OPTIONS,
   summarizeBalaTraya,
   summarizeDoshaBhangas,
+  summarizeM6AuditProofs,
 } from "@/lib/muhurta-helpers";
 import {
   getLayer6BoosterChips,
   getLocalizedPatrikaLabels,
+  getMuhurtaM6ProofChipClass,
   getPatrikaScriptFontFamily,
 } from "@/lib/muhurta-ui-helpers";
 import { formatLabelToken, getRashiMeta, PLANET_DISPLAY } from "@/lib/vedic-helpers";
@@ -112,6 +114,11 @@ export function SumuhurtamPatrikaCard({
   const doshaBhangaLines = summarizeDoshaBhangas(
     slot.dosha_bhangas ?? slot.scorecard.dosha_bhangas,
   );
+  const m6Proofs = summarizeM6AuditProofs(slot, {
+    strictness_mode: searchRequest.strictness_mode,
+    house_entry_type: searchRequest.house_entry_type,
+    door_facing: searchRequest.door_facing,
+  });
 
   const formatBodies = (bodies: readonly VedicPlanetKey[]) =>
     bodies.length === 0 ? "Clean (Empty)" : bodies.map((b) => PLANET_DISPLAY[b].abbr).join(", ");
@@ -511,6 +518,18 @@ export function SumuhurtamPatrikaCard({
                 {doshaBhangaLines.length > 0 && (
                   <div className="pt-1 text-[11px] font-mono text-[#1F6E4A]">
                     Dosha Bhanga: {doshaBhangaLines.join(" · ")}
+                  </div>
+                )}
+                {m6Proofs.length > 0 && (
+                  <div className="pt-1 flex flex-wrap gap-1.5">
+                    {m6Proofs.map((proof) => (
+                      <span
+                        key={proof.key}
+                        className={`border px-2 py-0.5 font-mono text-[10px] rounded-[2px] ${getMuhurtaM6ProofChipClass(proof.status)}`}
+                      >
+                        {proof.label}: {proof.value}
+                      </span>
+                    ))}
                   </div>
                 )}
               </div>

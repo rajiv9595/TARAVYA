@@ -32,9 +32,12 @@ _TITHI_GANDANTA_DAYS = TITHI_GANDANTA_MINUTES / 1440.0
 _PURNA_TITHIS = frozenset({5, 10, 15, 20, 25, 30})
 _NANDA_TITHIS = frozenset({1, 6, 11, 16, 21, 26})
 _OPENING_DEFECT_YOGA_DAYS = {
+    "Vishkambha": 72.0 / 1440.0,
     "Atiganda": 144.0 / 1440.0,
-    "Ganda": 144.0 / 1440.0,
     "Shula": 120.0 / 1440.0,
+    "Ganda": 144.0 / 1440.0,
+    "Vyaghata": 216.0 / 1440.0,
+    "Vajra": 72.0 / 1440.0,
 }
 
 
@@ -571,10 +574,20 @@ def slice_day_candidate_windows(
     for y_span in (almanac.yoga_window, almanac.next_yoga_window):
         if y_span is not None:
             cuts.extend((y_span.start_jd_ut, y_span.end_jd_ut))
-            cutoff_days = _OPENING_DEFECT_YOGA_DAYS.get(y_span.name)
-            if cutoff_days is not None:
-                arc_cut = min(y_span.end_jd_ut, y_span.start_jd_ut + cutoff_days)
-                cuts.append(arc_cut)
+            if y_span.name == "Parigha":
+                cuts.append(0.5 * (y_span.start_jd_ut + y_span.end_jd_ut))
+            else:
+                cutoff_days = _OPENING_DEFECT_YOGA_DAYS.get(y_span.name)
+                if cutoff_days is not None:
+                    arc_cut = min(y_span.end_jd_ut, y_span.start_jd_ut + cutoff_days)
+                    cuts.append(arc_cut)
+
+    solar_midday_jd = 0.5 * (sunrise_jd + sunset_jd)
+    if almanac.lunar_calendar.amanta_masa == "Kartika" and (
+        almanac.tithi_window.index_number == 1
+        or (almanac.next_tithi_window is not None and almanac.next_tithi_window.index_number == 1)
+    ):
+        cuts.append(solar_midday_jd)
 
     sankranti_instants = _surya_sankramana_instants(
         start_jd=sunrise_jd,
@@ -616,7 +629,6 @@ def slice_day_candidate_windows(
 
     sorted_cuts = _dedup_sorted_cuts(cuts, min_jd=sunrise_jd, max_jd=next_sunrise_jd)
     min_days = min_window_minutes / 1440.0
-    solar_midday_jd = 0.5 * (sunrise_jd + sunset_jd)
 
     candidates: list[CandidateSlice] = []
     for idx in range(len(sorted_cuts) - 1):
@@ -683,3 +695,99 @@ def slice_day_candidate_windows(
         )
 
     return tuple(candidates)
+
+
+def carve_abhijit_fallback_slices(
+    *,
+    sunrise_jd: float,
+    sunset_jd: float,
+    almanac: PanchangAlmanac,
+    location: GeoLocation,
+    ayanamsa: Ayanamsa,
+    node_type: NodeType,
+    engine: EphemerisEngine,
+    min_window_minutes: int,
+) -> tuple[CandidateSlice, ...]:
+    """Carve standalone Abhijit Muhurtam (~48m solar noon) subtracting Kalams/Durmuhurtam/Varjyam."""
+    if almanac.abhijit_muhurta.is_avoided_on_wednesday:
+        return ()
+
+    ab_start = almanac.abhijit_muhurta.start_jd_ut
+    ab_end = almanac.abhijit_muhurta.end_jd_ut
+    if ab_end <= ab_start:
+        return ()
+
+    blocked = _build_blocked_intervals(almanac)
+    lagna_spans = find_lagna_sign_spans(
+        start_jd=ab_start,
+        end_jd=ab_end,
+        location=location,
+        ayanamsa=ayanamsa,
+        engine=engine,
+    )
+    cuts: list[float] = [ab_start, ab_end]
+    for span in lagna_spans:
+        cuts.extend((span.start_jd, span.end_jd))
+    for blk in blocked:
+        cuts.extend((blk.start_jd, blk.end_jd))
+    tithi_gandanta_intervals: list[tuple[float, float]] = []
+    for t_span in (almanac.tithi_window, almanac.next_tithi_window):
+        if t_span is not None:
+            if t_span.index_number in _PURNA_TITHIS:
+                tg_start = t_span.end_jd_ut - _TITHI_GANDANTA_DAYS
+                cuts.append(tg_start)
+                tithi_gandanta_intervals.append((tg_start, t_span.end_jd_ut))
+            if t_span.index_number in _NANDA_TITHIS:
+                tg_end = t_span.start_jd_ut + _TITHI_GANDANTA_DAYS
+                cuts.append(tg_end)
+                tithi_gandanta_intervals.append((t_span.start_jd_ut, tg_end))
+    sankranti_instants = _surya_sankramana_instants(
+        start_jd=ab_start,
+        end_jd=ab_end,
+        ayanamsa=ayanamsa,
+        node_type=node_type,
+        engine=engine,
+    )
+    sorted_cuts = _dedup_sorted_cuts(cuts, min_jd=ab_start, max_jd=ab_end)
+    min_days = min_window_minutes / 1440.0
+    solar_midday_jd = 0.5 * (sunrise_jd + sunset_jd)
+
+    out: list[CandidateSlice] = []
+    for idx in range(len(sorted_cuts) - 1):
+        a = sorted_cuts[idx]
+        b = sorted_cuts[idx + 1]
+        if (b - a) + 1e-9 < min_days:
+            continue
+        mid = 0.5 * (a + b)
+        if any(
+            min(b, item.end_jd) - max(a, item.start_jd) > _BOUNDARY_EPS_DAYS for item in blocked
+        ):
+            continue
+        if any(
+            min(b, tg_end) - max(a, tg_start) > _BOUNDARY_EPS_DAYS
+            for tg_start, tg_end in tithi_gandanta_intervals
+        ):
+            continue
+        lagna_rashi = lagna_spans[0].rashi
+        for l_span in lagna_spans:
+            if l_span.start_jd <= mid < l_span.end_jd:
+                lagna_rashi = l_span.rashi
+                break
+        sankranti_dist = (
+            min(abs(mid - sk) for sk in sankranti_instants) if sankranti_instants else None
+        )
+        out.append(
+            CandidateSlice(
+                start_jd=a,
+                end_jd=b,
+                midpoint_jd=mid,
+                lagna_rashi=lagna_rashi,
+                timing_blockers=(),
+                pushkara_bhaga_span=None,
+                in_tithi_gandanta=False,
+                lagna_tyajya_band=None,
+                sankranti_min_dist_days=sankranti_dist,
+                solar_midday_jd=solar_midday_jd,
+            )
+        )
+    return tuple(out)

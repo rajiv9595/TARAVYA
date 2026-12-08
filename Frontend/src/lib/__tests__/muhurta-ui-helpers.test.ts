@@ -245,4 +245,44 @@ describe("muhurta-ui-helpers validation, filtering & script localization", () =>
     assert.ok(getLocalizedPatrikaLabels("te").title.includes("ముహూర్త"));
     assert.ok(getLocalizedPatrikaLabels("sa").invocation.includes("गणेशाय"));
   });
+
+  it("propagates M6 options and exposes Abhijit fallback / Griha Pravesh proof helpers", async () => {
+    const {
+      buildDefaultMuhurtaRequest,
+      buildPatrikaPdfRequestFromWindow,
+      summarizeM6AuditProofs,
+    } = await import("../muhurta-helpers.ts");
+
+    const req = buildDefaultMuhurtaRequest({
+      event_type: "griha_pravesh",
+      from_date: "2026-04-29",
+      strictness_mode: "strict_purohita",
+      house_entry_type: "jeerna",
+      door_facing: "east",
+    });
+    const win = makeStubWindow({
+      local_date: "2026-04-29",
+      verdict: "caution",
+      score: 64,
+      is_abhijit_fallback: true,
+    });
+    win.scorecard.layer_2_panchanga.kalasha_chakra_count = 3;
+    win.scorecard.layer_2_panchanga.kalasha_chakra_ok = true;
+    win.scorecard.layer_4_lagna.door_facing_alignment = "aligned";
+    win.scorecard.layer_4_lagna.door_facing_note = "East door aligned with Aries/Leo/Sagittarius Lagna";
+
+    const pdfReq = buildPatrikaPdfRequestFromWindow({ slot: win, searchRequest: req });
+    assert.equal(pdfReq.strictness_mode, "strict_purohita");
+    assert.equal(pdfReq.house_entry_type, "jeerna");
+    assert.equal(pdfReq.door_facing, "east");
+
+    const proofs = summarizeM6AuditProofs(win, {
+      strictness_mode: req.strictness_mode,
+      house_entry_type: req.house_entry_type,
+      door_facing: req.door_facing,
+    });
+    assert.ok(proofs.some((p) => p.key === "abhijit_fallback"));
+    assert.ok(proofs.some((p) => p.key === "kalasha_chakra" && p.status === "good"));
+    assert.ok(proofs.some((p) => p.key === "door_facing" && p.status === "good"));
+  });
 });

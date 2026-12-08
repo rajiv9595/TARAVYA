@@ -12,7 +12,13 @@ import {
   validateMuhurtaDateRange,
 } from "@/lib/muhurta-ui-helpers";
 import { SIDEREAL_AYANAMSA_OPTIONS } from "@/lib/vedic-helpers";
-import type { MuhurtaEventType, PrimaryPartnerRole } from "@/types/muhurta";
+import type {
+  DoorFacingDirection,
+  HouseEntryType,
+  MuhurtaEventType,
+  MuhurtaStrictnessMode,
+  PrimaryPartnerRole,
+} from "@/types/muhurta";
 import type { ProfileResponse } from "@/types/taravya";
 import type { AyanamsaOption } from "@/types/vedic";
 
@@ -32,6 +38,9 @@ interface MuhurtaSearchControlsProps {
   secondaryProfileId: string | null;
   primaryPartnerRole: PrimaryPartnerRole;
   ayanamsa: AyanamsaOption;
+  strictnessMode: MuhurtaStrictnessMode;
+  houseEntryType: HouseEntryType;
+  doorFacing: DoorFacingDirection | null;
   daytimeOnly: boolean;
   includeCautionWindows: boolean;
   showRejectedWindows: boolean;
@@ -42,6 +51,9 @@ interface MuhurtaSearchControlsProps {
   onChangeSecondaryProfileId: (nextId: string | null) => void;
   onChangePrimaryPartnerRole: (next: PrimaryPartnerRole) => void;
   onChangeAyanamsa: (next: AyanamsaOption) => void;
+  onChangeStrictnessMode: (next: MuhurtaStrictnessMode) => void;
+  onChangeHouseEntryType: (next: HouseEntryType) => void;
+  onChangeDoorFacing: (next: DoorFacingDirection | null) => void;
   onChangeDaytimeOnly: (next: boolean) => void;
   onChangeIncludeCautionWindows: (next: boolean) => void;
   onChangeShowRejectedWindows: (next: boolean) => void;
@@ -64,6 +76,9 @@ export function MuhurtaSearchControls({
   secondaryProfileId,
   primaryPartnerRole,
   ayanamsa,
+  strictnessMode,
+  houseEntryType,
+  doorFacing,
   daytimeOnly,
   includeCautionWindows,
   showRejectedWindows,
@@ -74,6 +89,9 @@ export function MuhurtaSearchControls({
   onChangeSecondaryProfileId,
   onChangePrimaryPartnerRole,
   onChangeAyanamsa,
+  onChangeStrictnessMode,
+  onChangeHouseEntryType,
+  onChangeDoorFacing,
   onChangeDaytimeOnly,
   onChangeIncludeCautionWindows,
   onChangeShowRejectedWindows,
@@ -355,9 +373,79 @@ export function MuhurtaSearchControls({
         </div>
       </div>
 
+      {/* Griha Pravesh Classical Entry & Vastu Door Facing Options */}
+      {eventType === "griha_pravesh" && (
+        <div className="border-t border-[#D8CFC0] pt-3 grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="space-y-1.5">
+            <div className="font-mono text-[10px] uppercase tracking-[0.1em] text-[#5C5449]">
+              Griha Pravesh Entry Type (Kalasha Chakra)
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {(
+                [
+                  { id: "nutan", label: "Nutan (New Home)" },
+                  { id: "jeerna", label: "Jeerna (Renovation)" },
+                ] as const
+              ).map((entryOpt) => (
+                <button
+                  key={entryOpt.id}
+                  type="button"
+                  onClick={() => onChangeHouseEntryType(entryOpt.id)}
+                  aria-pressed={houseEntryType === entryOpt.id}
+                  className={`border px-2.5 py-1 font-mono text-[11px] rounded-[2px] cursor-pointer ${
+                    houseEntryType === entryOpt.id
+                      ? "border-[#7C241D] bg-[#F5F0E6] text-[#1E1B18] font-semibold"
+                      : "border-[#D8CFC0] bg-[#FAF7F0] text-[#5C5449] hover:border-[#9A6B26]"
+                  }`}
+                >
+                  {entryOpt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="block space-y-1">
+              <span className="font-mono text-[10px] uppercase tracking-[0.1em] text-[#5C5449] block">
+                Main Door Facing (Vastu Lagna Alignment)
+              </span>
+              <select
+                value={doorFacing ?? ""}
+                onChange={(e) =>
+                  onChangeDoorFacing(
+                    e.target.value ? (e.target.value as DoorFacingDirection) : null,
+                  )
+                }
+                className="w-full sm:w-auto min-w-[210px] border border-[#D8CFC0] bg-[#F5F0E6] px-2.5 py-1 font-mono text-[12px] text-[#1E1B18] rounded-[2px] focus:border-[#7C241D] focus:outline-none"
+              >
+                <option value="">Any / Unspecified</option>
+                <option value="east">East (Purva — Aries/Leo/Sag)</option>
+                <option value="south">South (Dakshina — Taurus/Virgo/Cap)</option>
+                <option value="west">West (Paschima — Gemini/Libra/Aq)</option>
+                <option value="north">North (Uttara — Dual Signs)</option>
+              </select>
+            </label>
+          </div>
+        </div>
+      )}
+
       {/* Calculation Toggles & Primary Action */}
       <div className="flex flex-wrap items-center justify-between gap-4 border-t border-[#D8CFC0] pt-3">
         <div className="flex flex-wrap items-center gap-4">
+          <label className="flex items-center gap-2 text-[12px] text-[#1E1B18]">
+            <span className="font-mono text-[10px] uppercase tracking-[0.08em] text-[#5C5449]">
+              Shastra Audit
+            </span>
+            <select
+              value={strictnessMode}
+              onChange={(e) => onChangeStrictnessMode(e.target.value as MuhurtaStrictnessMode)}
+              className="border border-[#D8CFC0] bg-[#F5F0E6] px-2 py-1 font-mono text-[12px] text-[#1E1B18] rounded-[2px] focus:border-[#7C241D] focus:outline-none"
+            >
+              <option value="standard">Standard (Dharma Shastra)</option>
+              <option value="strict_purohita">Strict Purohita</option>
+            </select>
+          </label>
+
           <label className="flex items-center gap-2 text-[12px] text-[#1E1B18]">
             <span className="font-mono text-[10px] uppercase tracking-[0.08em] text-[#5C5449]">
               Ayanamsa

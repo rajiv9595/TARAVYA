@@ -321,7 +321,7 @@ def _copy_doshas_remedies_allowlist(dr: Any) -> dict[str, Any]:
 def anonymize_fact_pack_for_case_study(fact_pack: dict[str, Any]) -> dict[str, Any]:
     """Build strictly PII-free astrological signature JSON using an explicit allowlist."""
     anonymized: dict[str, Any] = {
-        "engine_version": fact_pack.get("engine_version", "1.6.0"),
+        "engine_version": fact_pack.get("engine_version", "1.7.0"),
         "ayanamsa": fact_pack.get("ayanamsa", "lahiri"),
     }
     if "parashari" in fact_pack:
@@ -426,7 +426,7 @@ def format_dpo_record(case_study: CaseStudy) -> dict[str, Any]:
             "outcome_notes": case_study.outcome_notes,
             "source_reference": case_study.source_reference,
             "engine_version": str(
-                (case_study.signatures_json or {}).get("engine_version", "1.6.0")
+                (case_study.signatures_json or {}).get("engine_version", "1.7.0")
             ),
         },
     }
@@ -649,7 +649,7 @@ class CaseStudyService:
         clean_sigs = (
             anonymize_fact_pack_for_case_study(signatures_json)
             if isinstance(signatures_json, dict) and signatures_json
-            else {"engine_version": "1.6.0"}
+            else {"engine_version": "1.7.0"}
         )
 
         # Build temporary entity for canonical embedding generation when pre-approved.

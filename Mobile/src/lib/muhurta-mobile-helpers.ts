@@ -1,5 +1,6 @@
 import {
   MAX_MUHURTA_SEARCH_DAYS,
+  type MuhurtaM6ProofItem,
   PATRIKA_SCRIPT_COPY,
 } from "@taravya/shared/helpers/muhurta-helpers";
 import { formatLabelToken } from "@taravya/shared/helpers/vedic-helpers";
@@ -237,6 +238,22 @@ export function getMobileLayer6Chips(slot: MuhurtaWindowPayload): string[] {
     push(b);
   }
   return chips.slice(0, 5);
+}
+
+const MOBILE_M6_PROOF_TONES: Record<
+  MuhurtaM6ProofItem["status"],
+  "sage" | "gold" | "crimson" | "neutral"
+> = {
+  good: "sage",
+  caution: "gold",
+  rejected: "crimson",
+  info: "neutral",
+};
+
+export function getMobileM6ProofTone(
+  status: MuhurtaM6ProofItem["status"],
+): "sage" | "gold" | "crimson" | "neutral" {
+  return MOBILE_M6_PROOF_TONES[status];
 }
 
 export function buildPatrikaShareFilename(

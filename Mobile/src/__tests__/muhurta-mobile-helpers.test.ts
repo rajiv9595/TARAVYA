@@ -243,4 +243,41 @@ describe("muhurta-mobile-helpers date bounds, filenames & heatmap selectors", ()
     assert.ok(getMobileLocalizedPatrikaLabels("hi").invocation.includes("श्री"));
     assert.ok(getMobileLocalizedPatrikaLabels("sa").invocation.includes("गणेशाय"));
   });
+
+  it("propagates M6 strictness/griha parameters and summarizes M6 proof badges for mobile", async () => {
+    const {
+      buildDefaultMuhurtaRequest,
+      buildPatrikaPdfRequestFromWindow,
+      summarizeM6AuditProofs,
+    } = await import("@taravya/shared/helpers/muhurta-helpers");
+
+    const req = buildDefaultMuhurtaRequest({
+      event_type: "griha_pravesh",
+      from_date: "2026-04-29",
+      strictness_mode: "strict_purohita",
+      house_entry_type: "jeerna",
+      door_facing: "south",
+    });
+    const win = makeMobileStubWindow({
+      local_date: "2026-04-29",
+      verdict: "caution",
+      score: 65,
+      is_abhijit_fallback: true,
+    });
+    win.scorecard.layer_2_panchanga.kalasha_chakra_count = 7;
+    win.scorecard.layer_2_panchanga.kalasha_chakra_ok = false;
+    win.scorecard.layer_4_lagna.door_facing_alignment = "mismatch";
+
+    const pdfReq = buildPatrikaPdfRequestFromWindow({ slot: win, searchRequest: req });
+    assert.equal(pdfReq.strictness_mode, "strict_purohita");
+    assert.equal(pdfReq.door_facing, "south");
+
+    const proofs = summarizeM6AuditProofs(win, {
+      strictness_mode: req.strictness_mode,
+      door_facing: req.door_facing,
+    });
+    assert.ok(proofs.some((p) => p.key === "abhijit_fallback" && p.status === "caution"));
+    assert.ok(proofs.some((p) => p.key === "kalasha_chakra" && p.status === "rejected"));
+    assert.ok(proofs.some((p) => p.key === "door_facing" && p.status === "rejected"));
+  });
 });

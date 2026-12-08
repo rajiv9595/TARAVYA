@@ -40,11 +40,14 @@ from src.astro_engine.core.versioning import ENGINE_VERSION, canonical_rule_fing
 from src.astro_engine.muhurta import (
     MUHURTA_EVENT_RULES,
     TITHI_GANDANTA_MINUTES,
+    DoorFacingDirection,
+    HouseEntryType,
     MuhurtaEventType,
     MuhurtaKundliSnapshot,
     MuhurtaPlanetSnapshot,
     MuhurtaScorecard,
     MuhurtaSearchConfig,
+    MuhurtaStrictnessMode,
     MuhurtaVerdict,
     MuhurtaWindow,
     NatalCompatibilityInput,
@@ -61,7 +64,11 @@ from src.astro_engine.muhurta import (
     find_lagna_tyajya_band,
     find_sumuhurtam,
 )
-from src.astro_engine.muhurta.engine import _detect_avama_tithi, _yoga_elapsed_minutes
+from src.astro_engine.muhurta.engine import (
+    _detect_avama_tithi,
+    _find_last_sankranti_jd,
+    _yoga_timing_info,
+)
 from src.astro_engine.muhurta.slicer import _surya_sankramana_instants
 from src.astro_engine.vedic.config import CombustionOrbs, HoraRule
 from src.astro_engine.vedic.constants import (
@@ -142,7 +149,8 @@ def compute_window_score(window: MuhurtaWindow) -> int:
         return min(84, 74 + min(notes, 3) * 3)
     if window.verdict == MuhurtaVerdict.CAUTION:
         adhama_penalty = 4 if any("Adhama " in c for c in window.cautions) else 0
-        return max(46, 68 - len(window.cautions) * 6 - adhama_penalty)
+        lagna_lord_penalty = 3 if window.scorecard.layer_4_lagna.lagna_lord_weak else 0
+        return max(44, 68 - len(window.cautions) * 6 - adhama_penalty - lagna_lord_penalty)
     return max(5, 38 - len(window.disqualifiers) * 7)
 
 
@@ -403,6 +411,9 @@ class MuhurtaService:
         include_caution_windows: bool,
         include_rejected_windows: bool,
         primary_partner_role: Literal["bride", "groom"] = "bride",
+        strictness_mode: MuhurtaStrictnessMode = "standard",
+        house_entry_type: HouseEntryType = "nutan",
+        door_facing: DoorFacingDirection | None = None,
         owner_user_id: UUID | None,
     ) -> dict[str, Any]:
         """Run 6-layer Sumuhurtam search with IDOR profile validation & graceful Redis caching."""
@@ -440,6 +451,9 @@ class MuhurtaService:
             "p1_id": str(profile_id) if profile_id else "none",
             "p2_id": str(secondary_profile_id) if secondary_profile_id else "none",
             "p_role": primary_partner_role,
+            "strictness": strictness_mode,
+            "entry": house_entry_type,
+            "door": door_facing or "none",
         }
         rule_fp = canonical_rule_fingerprint("muhurta_search", fp_inputs)
         cache_key = f"taravya:muhurta:search:v1:{ENGINE_VERSION}:{rule_fp}"
@@ -460,6 +474,9 @@ class MuhurtaService:
             include_caution_windows=include_caution_windows,
             include_rejected_windows=include_rejected_windows,
             primary_partner_role=primary_partner_role,
+            strictness_mode=strictness_mode,
+            house_entry_type=house_entry_type,
+            door_facing=door_facing,
         )
 
         def _compute_sync() -> dict[str, Any]:
@@ -503,6 +520,9 @@ class MuhurtaService:
             "event_type": event_type.value,
             "event_title": computed_bundle["rule_title"],
             "sanskrit_name": computed_bundle["sanskrit_name"],
+            "strictness_mode": strictness_mode,
+            "house_entry_type": house_entry_type,
+            "door_facing": door_facing,
             "date_range": {
                 "from_date": from_date.isoformat(),
                 "to_date": to_date.isoformat(),
@@ -535,6 +555,9 @@ class MuhurtaService:
         ayanamsa: Ayanamsa,
         partners: tuple[NatalCompatibilityInput, ...],
         primary_partner_role: Literal["bride", "groom"] = "bride",
+        strictness_mode: MuhurtaStrictnessMode = "standard",
+        house_entry_type: HouseEntryType = "nutan",
+        door_facing: DoorFacingDirection | None = None,
     ) -> tuple[MuhurtaWindow, int]:
         """Server-side re-verification of an exact requested Muhurta window for Patrika PDF."""
         tz = ZoneInfo(iana_timezone)
@@ -604,6 +627,7 @@ class MuhurtaService:
             for body in VEDIC_NINE_PLANETS
         }
         planet_lons = {body: raw_positions[body].longitude for body in VEDIC_NINE_PLANETS}
+        planet_speeds = {body: raw_positions[body].speed_longitude for body in VEDIC_NINE_PLANETS}
         sun_lon = planet_lons[PlanetBody.SUN]
         moon_lon = planet_lons[PlanetBody.MOON]
         jup_lon = planet_lons[PlanetBody.JUPITER]
@@ -674,8 +698,23 @@ class MuhurtaService:
             min(abs(mid_jd - sk) for sk in sankranti_instants) if sankranti_instants else None
         )
         avama_flag = _detect_avama_tithi(almanac, panchang.next_sunrise_jd_ut)
-        yoga_elapsed_min = _yoga_elapsed_minutes(mid_jd, yoga_info.number, almanac)
+        yoga_elapsed_min, yoga_dur_min, past_yoga_cutoff = _yoga_timing_info(
+            mid_jd, yoga_info.number, yoga_info.name, almanac
+        )
         solar_midday_jd = 0.5 * (panchang.sunrise_jd_ut + panchang.sunset_jd_ut)
+        is_morning_half = panchang.sunrise_jd_ut <= mid_jd < solar_midday_jd
+
+        days_since_sk: int | None = None
+        if rule.event_type == MuhurtaEventType.LAND_PROPERTY:
+            sk_cache: dict[int, float] = {}
+            last_sk_jd = _find_last_sankranti_jd(
+                mid_jd,
+                ayanamsa=ayanamsa,
+                node_type=NodeType.TRUE,
+                engine=self._ephemeris,
+                cache=sk_cache,
+            )
+            days_since_sk = int(max(0.0, mid_jd - last_sk_jd)) + 1
 
         macro_audit = evaluate_macro_calendar_layer(
             rule=rule,
@@ -692,6 +731,12 @@ class MuhurtaService:
             guru_vriddhatva=g_vrid,
             shukra_balatva=v_bal,
             shukra_vriddhatva=v_vrid,
+            strictness_mode=strictness_mode,
+            house_entry_type=house_entry_type,
+            planet_longitudes=planet_lons,
+            planet_speeds=planet_speeds,
+            planet_combust_map=combust_map,
+            lagna_rashi=lagna_rashi,
         )
         panchanga_audit = evaluate_panchanga_shuddhi_layer(
             rule=rule,
@@ -705,9 +750,17 @@ class MuhurtaService:
             karana_name=karana_info.name,
             moon_rashi=moon_rashi,
             moon_longitude=moon_lon,
+            sun_longitude=sun_lon,
             amanta_masa=almanac.lunar_calendar.amanta_masa,
+            purnimanta_masa=almanac.lunar_calendar.purnimanta_masa,
+            is_adhika_masa=almanac.lunar_calendar.is_adhika_masa,
+            is_morning_half=is_morning_half,
             yoga_elapsed_minutes=yoga_elapsed_min,
+            yoga_duration_minutes=yoga_dur_min,
             is_avama_tithi=avama_flag,
+            strictness_mode=strictness_mode,
+            planet_longitudes=planet_lons,
+            days_since_sankranti=days_since_sk,
         )
         compat_audits = tuple(
             evaluate_partner_compatibility(
@@ -716,6 +769,8 @@ class MuhurtaService:
                 muhurta_lagna_rashi=lagna_rashi,
                 jupiter_longitude=jup_lon,
                 sun_longitude=sun_lon,
+                event_type=rule.event_type,
+                strictness_mode=strictness_mode,
             )
             for partner in partners
         )
@@ -735,6 +790,9 @@ class MuhurtaService:
             sun_longitude=sun_lon,
             moon_longitude=moon_lon,
             planet_combust_map=combust_map,
+            planet_speeds=planet_speeds,
+            door_facing=door_facing,
+            strictness_mode=strictness_mode,
         )
         mahadosha_audit = evaluate_mahadosha_layer(
             lagna_longitude=lagna_lon,
@@ -749,6 +807,7 @@ class MuhurtaService:
             sankranti_min_dist_days=sankranti_min_dist,
             in_tithi_gandanta=in_tithi_gandanta,
             lagna_tyajya_band=find_lagna_tyajya_band(lagna_lon),
+            past_yoga_opening_cutoff=past_yoga_cutoff,
         )
         boosters_audit = evaluate_micro_boosters_layer(
             rule=rule,
@@ -776,8 +835,76 @@ class MuhurtaService:
                 planet_longitudes=planet_lons,
                 midpoint_jd=mid_jd,
                 solar_midday_jd=solar_midday_jd,
+                strictness_mode=strictness_mode,
             )
         )
+
+        # Standalone Abhijit fallback parity for direct PDF verification of an emitted fallback window.
+        is_abhijit_fallback = False
+        ab_win_bounds = almanac.abhijit_muhurta
+        contained_in_abhijit = (
+            rule.allow_abhijit_fallback
+            and not ab_win_bounds.is_avoided_on_wednesday
+            and start_jd >= ab_win_bounds.start_jd_ut - eps
+            and end_jd <= ab_win_bounds.end_jd_ut + eps
+            and not timing_blockers
+        )
+        if contained_in_abhijit and verdict == MuhurtaVerdict.NOT_CONSIDERABLE:
+            layer_123_ok = (
+                not macro_audit.fatal_reasons
+                and not macro_audit.eclipse_blackout
+                and not panchanga_audit.fatal_reasons
+                and not any(
+                    c.tara_status == "rejected"
+                    or c.is_ashtama_lagna_from_natal_lagna
+                    or c.is_ashtama_lagna_from_natal_moon
+                    or (
+                        c.chandrabala_status == "rejected"
+                        and (
+                            strictness_mode == "strict_purohita"
+                            or not any(
+                                db.code == "DB_WAXING_BENEFIC_D9_CHANDRASHTAMA"
+                                for db in dosha_bhangas
+                            )
+                        )
+                    )
+                    for c in compat_audits
+                )
+                and not mahadosha_audit.sankranti_16_ghati
+                and not mahadosha_audit.tithi_gandanta
+                and not mahadosha_audit.moon_gandanta
+                and not mahadosha_audit.sagraha_chandra
+                and not mahadosha_audit.krura_samyuta
+                and not mahadosha_audit.mahapata_dosha
+                and not mahadosha_audit.ekargala_dosha
+            )
+            if layer_123_ok:
+                is_abhijit_fallback = True
+                verdict = (
+                    MuhurtaVerdict.FAVOURABLE
+                    if (
+                        not lagna_audit.eighth_house_planets
+                        and not cautions
+                        and not lagna_audit.fatal_reasons
+                    )
+                    else MuhurtaVerdict.CAUTION
+                )
+                cautions = tuple(
+                    dict.fromkeys(
+                        (
+                            *cautions,
+                            *(
+                                r
+                                for r in lagna_audit.fatal_reasons
+                                if verdict == MuhurtaVerdict.CAUTION
+                            ),
+                        )
+                    )
+                )
+                disqualifiers = ()
+                all_boosters = tuple(
+                    dict.fromkeys(("Standalone Abhijit Muhurtam Fallback", *all_boosters))
+                )
 
         start_deg = _degree_in_slice_lagna(
             start_jd + eps,
@@ -859,6 +986,7 @@ class MuhurtaService:
             special_yogas=panchanga_audit.special_yogas,
             mahadosha_flags=mahadosha_audit.mahadosha_flags,
             dosha_bhangas=dosha_bhangas,
+            is_abhijit_fallback=is_abhijit_fallback,
         )
         return window, compute_window_score(window)
 
@@ -878,6 +1006,9 @@ class MuhurtaService:
         script: PatrikaScript,
         chart_style: PatrikaChartStyle,
         primary_partner_role: Literal["bride", "groom"] = "bride",
+        strictness_mode: MuhurtaStrictnessMode = "standard",
+        house_entry_type: HouseEntryType = "nutan",
+        door_facing: DoorFacingDirection | None = None,
         owner_user_id: UUID | None,
     ) -> tuple[bytes, str]:
         """Re-verify exact window server-side and render the Turmeric-Cornered Patrika PDF."""
@@ -912,6 +1043,9 @@ class MuhurtaService:
                 ayanamsa=ayanamsa,
                 partners=partners,
                 primary_partner_role=primary_partner_role,
+                strictness_mode=strictness_mode,
+                house_entry_type=house_entry_type,
+                door_facing=door_facing,
             )
             pdf_bytes = self._pdf_generator.render(
                 window=window,
@@ -925,6 +1059,9 @@ class MuhurtaService:
                 engine_version=ENGINE_VERSION,
                 primary_native=res_primary.native_info if res_primary else None,
                 secondary_native=res_secondary.native_info if res_secondary else None,
+                strictness_mode=strictness_mode,
+                house_entry_type=house_entry_type,
+                door_facing=door_facing,
             )
             return pdf_bytes, window
 

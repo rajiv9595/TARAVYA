@@ -1,15 +1,17 @@
 import {
   formatBhadraVasaLabel,
   summarizeBalaTraya,
+  summarizeM6AuditProofs,
 } from "@taravya/shared/helpers/muhurta-helpers";
 import { formatLabelToken, getRashiMeta, PLANET_DISPLAY } from "@taravya/shared/helpers/vedic-helpers";
-import type { MuhurtaWindowPayload } from "@taravya/shared/types/muhurta";
+import type { MuhurtaStrictnessMode, MuhurtaWindowPayload } from "@taravya/shared/types/muhurta";
 import type { VedicPlanetKey } from "@taravya/shared/types/vedic";
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ArchivalBadge } from "@/components/ui/ArchivalBadge";
 import { ArchivalButton } from "@/components/ui/ArchivalButton";
 import { ArchivalCard } from "@/components/ui/ArchivalCard";
+import { getMobileM6ProofTone } from "@/lib/muhurta-mobile-helpers";
 import {
   ARCHIVAL_COLORS,
   ARCHIVAL_FONT_FAMILIES,
@@ -21,6 +23,7 @@ import {
 export interface MuhurtaAuditSheetProps {
   visible: boolean;
   slot: MuhurtaWindowPayload | null;
+  strictnessMode?: MuhurtaStrictnessMode;
   onClose: () => void;
 }
 
@@ -31,7 +34,7 @@ function formatPlanetList(bodies: readonly VedicPlanetKey[]): string {
   return bodies.map((b) => PLANET_DISPLAY[b].name).join(", ");
 }
 
-export function MuhurtaAuditSheet({ visible, slot, onClose }: MuhurtaAuditSheetProps) {
+export function MuhurtaAuditSheet({ visible, slot, strictnessMode, onClose }: MuhurtaAuditSheetProps) {
   if (!slot) {
     return null;
   }
@@ -48,6 +51,7 @@ export function MuhurtaAuditSheet({ visible, slot, onClose }: MuhurtaAuditSheetP
   const bhadraLabel = formatBhadraVasaLabel(l2.bhadra_vasa ?? slot.bhadra_vasa);
   const doshaBhangas = slot.dosha_bhangas ?? scorecard.dosha_bhangas ?? [];
   const mahadoshaFlags = l5.mahadosha_flags ?? slot.mahadosha_flags ?? [];
+  const m6Proofs = summarizeM6AuditProofs(slot, { strictness_mode: strictnessMode });
 
   return (
     <Modal
@@ -88,6 +92,11 @@ export function MuhurtaAuditSheet({ visible, slot, onClose }: MuhurtaAuditSheetP
             {l1.active_flags.length > 0 ? (
               <Text style={styles.crimsonNote}>
                 Flags: {l1.active_flags.map((f) => formatLabelToken(f)).join(", ")}
+              </Text>
+            ) : null}
+            {l1.karaka_health_notes && l1.karaka_health_notes.length > 0 ? (
+              <Text style={l1.karaka_health_ok === false ? styles.goldNote : styles.sageNote}>
+                Karaka Health: {l1.karaka_health_notes.join(" · ")}
               </Text>
             ) : null}
           </ArchivalCard>
@@ -197,6 +206,21 @@ export function MuhurtaAuditSheet({ visible, slot, onClose }: MuhurtaAuditSheetP
             {l4.lagna_tyajya_band ? (
               <Text style={styles.crimsonNote}>Rasi Visha Ghatika: {l4.lagna_tyajya_band}</Text>
             ) : null}
+            {l4.lagna_lord ? (
+              <Text style={styles.monoSmall}>
+                Lagna Lord: {PLANET_DISPLAY[l4.lagna_lord].name} H{l4.lagna_lord_house ?? "?"}{" "}
+                {l4.lagna_lord_weak
+                  ? l4.lagna_lord_neecha_bhanga
+                    ? "(Neecha Bhanga)"
+                    : "(Weak / Dusthana)"
+                  : "(Strong)"}
+              </Text>
+            ) : null}
+            {l4.door_facing_alignment && l4.door_facing_alignment !== "not_applicable" ? (
+              <Text style={l4.door_facing_alignment === "aligned" ? styles.sageNote : styles.goldNote}>
+                Door Facing: {l4.door_facing_note ?? formatLabelToken(l4.door_facing_alignment)}
+              </Text>
+            ) : null}
           </ArchivalCard>
 
           {/* Layer 5 */}
@@ -237,6 +261,22 @@ export function MuhurtaAuditSheet({ visible, slot, onClose }: MuhurtaAuditSheetP
               {l6.abhijit_overlap ? "Yes" : "No"}
             </Text>
           </ArchivalCard>
+
+          {/* M6 Classical Shastra Proofs */}
+          {m6Proofs.length > 0 ? (
+            <ArchivalCard style={styles.card}>
+              <Text style={styles.layerTitle}>Classical Shastra Gates (Kalasha · Latta · Bhumi · Agnivasa)</Text>
+              <View style={styles.proofWrap}>
+                {m6Proofs.map((proof) => (
+                  <ArchivalBadge
+                    key={proof.key}
+                    label={`${proof.label}: ${proof.value}`}
+                    tone={getMobileM6ProofTone(proof.status)}
+                  />
+                ))}
+              </View>
+            </ArchivalCard>
+          ) : null}
 
           {/* Dosha Bhanga Neutralizations */}
           {doshaBhangas.length > 0 ? (
@@ -367,5 +407,10 @@ const styles = StyleSheet.create({
     fontFamily: ARCHIVAL_FONT_FAMILIES.sansRegular,
     fontSize: 12,
     color: "#8C5A12",
+  },
+  proofWrap: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 5,
   },
 });

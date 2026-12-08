@@ -408,8 +408,8 @@ async def test_muhurta_search_and_multi_script_patrika_pdf(
         )
         assert r_explicit.status_code == 200
         explicit_body = r_explicit.json()
-        assert ENGINE_VERSION == "1.6.0"
-        assert explicit_body["engine_version"] == "1.6.0"
+        assert ENGINE_VERSION == "1.7.0"
+        assert explicit_body["engine_version"] == "1.7.0"
         assert explicit_body["primary_profile"] is None
         assert explicit_body["location"]["iana_timezone"] == "Asia/Kolkata"
         assert explicit_body["location"]["name"] == "Hyderabad, India"
@@ -452,6 +452,28 @@ async def test_muhurta_search_and_multi_script_patrika_pdf(
         groom_win = r_groom.json()["windows"][0]
         assert groom_win["bala_traya"]["guru_bala_partner"] == "Bride / Partner 2"
         assert groom_win["bala_traya"]["surya_bala_partner"] == "Groom / Partner 1"
+
+        # 2c. M6 parameters strictness_mode, house_entry_type, door_facing isolate cache keys & pass cleanly
+        r_gp = await client.post(
+            "/api/v1/muhurta/search",
+            json={
+                "event_type": "griha_pravesh",
+                "from_date": "2026-04-29",
+                "to_date": "2026-04-30",
+                "latitude": 17.385,
+                "longitude": 78.4867,
+                "strictness_mode": "strict_purohita",
+                "house_entry_type": "jeerna",
+                "door_facing": "east",
+                "include_rejected_windows": True,
+            },
+        )
+        assert r_gp.status_code == 200
+        gp_body = r_gp.json()
+        assert gp_body["strictness_mode"] == "strict_purohita"
+        assert gp_body["house_entry_type"] == "jeerna"
+        assert gp_body["door_facing"] == "east"
+        assert gp_body["windows"]
 
         r_m2 = await client.post("/api/v1/muhurta/search", json=req_marriage)
         assert r_m2.status_code == 200
@@ -503,7 +525,7 @@ async def test_muhurta_search_and_multi_script_patrika_pdf(
             if script == "te":
                 assert "Telugu" in basefonts or "Nirmala" in basefonts
 
-        # 4. Worst-case dense M5 payload (Bala Traya + Special Yogas + Dosha Bhanga) stays 1-page A4 across all 4 scripts
+        # 4. Worst-case dense M5 + M6 payload stays strictly 1-page A4 across all 4 scripts
         from dataclasses import replace as dc_replace
 
         from src.astro_engine.core.types import GeoLocation
@@ -532,18 +554,41 @@ async def test_muhurta_search_and_multi_script_patrika_pdf(
             engine=eng,
         )
         assert m5_res.windows
+        base_win = m5_res.windows[0]
+        dense_l1 = dc_replace(
+            base_win.scorecard.layer_1_macro,
+            simhastha_guru=True,
+            karaka_health_ok=False,
+            karaka_health_notes=("Karaka Venus debilitated with Neecha Bhanga",),
+        )
+        dense_l2 = dc_replace(
+            base_win.scorecard.layer_2_panchanga,
+            kalasha_chakra_count=12,
+            kalasha_chakra_ok=True,
+            latta_planets=("Sun (+12 Puro Latta)",),
+            abujha_muhurta="Akshaya Tritiya",
+            agnivasa="akasha",
+            agnivasa_exempted_by_shastra=True,
+        )
+        dense_l4 = dc_replace(
+            base_win.scorecard.layer_4_lagna,
+            lagna_lord_house=6,
+            lagna_lord_weak=True,
+            door_facing_alignment="aligned",
+        )
         dense_win = dc_replace(
-            m5_res.windows[0],
+            base_win,
+            is_abhijit_fallback=True,
             special_yogas=(
+                "Abujha Muhurta: Akshaya Tritiya",
                 "Sarvartha Siddhi Yoga",
                 "Tripushkara Yoga (3x Prosperity)",
-                "Siddha Yoga",
             ),
             boosters=(
+                "Standalone Abhijit Muhurtam Fallback",
+                "Abujha Muhurta: Akshaya Tritiya",
                 "Tripushkara Yoga (3x Prosperity)",
                 "Pushkara Navamsha",
-                "Abhijit Muhurta",
-                "Jupiter Hora",
             ),
             bala_traya=BalaTrayaSummary(
                 guru_bala_partner="Bride",
@@ -557,11 +602,17 @@ async def test_muhurta_search_and_multi_script_patrika_pdf(
             ),
             dosha_bhangas=(
                 DoshaBhangaEntry(
-                    code="DB_BENEFIC_LAGNA",
-                    rule_name="Benefic in Lagna",
-                    mitigated_issue="Non-fatal Chora Panchaka (remainder 6)",
-                    reason="Jupiter occupying Lagna neutralizes Panchaka blemish.",
+                    code="DB_BENEFIC_LAGNA_LORD_MITIGATION",
+                    rule_name="Jupiter/Venus in Lagna Mitigation",
+                    mitigated_issue="Lagna lord weakened (Dusthana H6)",
+                    reason="Jupiter occupying Lagna softens Lagna lord Dusthana to Caution.",
                 ),
+            ),
+            scorecard=dc_replace(
+                base_win.scorecard,
+                layer_1_macro=dense_l1,
+                layer_2_panchanga=dense_l2,
+                layer_4_lagna=dense_l4,
             ),
         )
         pdf_gen = PatrikaPdfGenerator()
@@ -569,7 +620,7 @@ async def test_muhurta_search_and_multi_script_patrika_pdf(
             dense_bytes = pdf_gen.render(
                 window=dense_win,
                 score=72,
-                event_type=MuhurtaEventType.MARRIAGE,
+                event_type=MuhurtaEventType.GRIHA_PRAVESH,
                 script=sc,
                 chart_style="south",
                 location_name="Hyderabad, Telangana, India",
@@ -580,6 +631,9 @@ async def test_muhurta_search_and_multi_script_patrika_pdf(
                 secondary_native=PatrikaNativeInfo(
                     "Karthik Verma", "Karka (Cancer)", "Ashlesha (Pada 1)"
                 ),
+                strictness_mode="strict_purohita",
+                house_entry_type="jeerna",
+                door_facing="east",
             )
             dense_reader = PdfReader(io.BytesIO(dense_bytes))
-            assert len(dense_reader.pages) == 1, f"Dense M5 Patrika overflowed 1 page for {sc}"
+            assert len(dense_reader.pages) == 1, f"Dense M6 Patrika overflowed 1 page for {sc}"

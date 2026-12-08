@@ -9,13 +9,17 @@ import {
   getMuhurtaEventMeta,
   MUHURTA_EVENTS_META,
   MUHURTA_VERDICT_STYLES,
+  summarizeM6AuditProofs,
 } from "@taravya/shared/helpers/muhurta-helpers";
 import { getRashiMeta } from "@taravya/shared/helpers/vedic-helpers";
 import type { LocationSuggestion } from "@taravya/shared/types/locations";
 import type {
+  DoorFacingDirection,
+  HouseEntryType,
   MuhurtaEventType,
   MuhurtaSearchRequestPayload,
   MuhurtaSearchResponsePayload,
+  MuhurtaStrictnessMode,
   MuhurtaVerdict,
   MuhurtaWindowPayload,
   PrimaryPartnerRole,
@@ -47,6 +51,7 @@ import {
   filterMuhurtaMobileWindows,
   getMobileAllRedBlockers,
   getMobileLayer6Chips,
+  getMobileM6ProofTone,
   pickTopMuhurtaMobileWindow,
   validateMuhurtaMobileDateRange,
 } from "@/lib/muhurta-mobile-helpers";
@@ -120,6 +125,15 @@ export function MuhurtaPanel({
   const [locatingGps, setLocatingGps] = useState(false);
   const [locationError, setLocationError] = useState<string | null>(null);
 
+  const [strictnessMode, setStrictnessMode] = useState<MuhurtaStrictnessMode>(
+    defaults.strictness_mode ?? "standard",
+  );
+  const [houseEntryType, setHouseEntryType] = useState<HouseEntryType>(
+    defaults.house_entry_type ?? "nutan",
+  );
+  const [doorFacing, setDoorFacing] = useState<DoorFacingDirection | null>(
+    defaults.door_facing ?? null,
+  );
   const [daytimeOnly, setDaytimeOnly] = useState(false);
   const [includeCautionWindows, setIncludeCautionWindows] = useState(true);
   const [showRejectedWindows, setShowRejectedWindows] = useState(false);
@@ -203,6 +217,9 @@ export function MuhurtaPanel({
       include_caution_windows: includeCautionWindows,
       include_rejected_windows: showRejectedWindows,
       primary_partner_role: eventType === "marriage" ? primaryPartnerRole : "bride",
+      strictness_mode: strictnessMode,
+      house_entry_type: eventType === "griha_pravesh" ? houseEntryType : "nutan",
+      door_facing: eventType === "griha_pravesh" ? doorFacing : null,
     };
 
     setIsSearching(true);
@@ -441,8 +458,80 @@ export function MuhurtaPanel({
           ) : null}
         </View>
 
+        {/* Griha Pravesh Entry & Door Facing Options */}
+        {eventType === "griha_pravesh" ? (
+          <View style={styles.locControls}>
+            <Text style={styles.subLabel}>Griha Pravesh Entry (Kalasha Chakra)</Text>
+            <View style={styles.toggleWrap}>
+              {(
+                [
+                  { id: "nutan", label: "Nutan (New Home)" },
+                  { id: "jeerna", label: "Jeerna (Renovation)" },
+                ] as const
+              ).map((entryOpt) => {
+                const active = houseEntryType === entryOpt.id;
+                return (
+                  <Pressable
+                    key={entryOpt.id}
+                    onPress={() => setHouseEntryType(entryOpt.id)}
+                    style={[styles.togglePill, active && styles.togglePillActive]}
+                  >
+                    <Text style={[styles.toggleText, active && styles.toggleTextActive]}>
+                      {active ? `✓ ${entryOpt.label}` : entryOpt.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+            <Text style={styles.subLabel}>Main Door Facing (Vastu Lagna)</Text>
+            <View style={styles.toggleWrap}>
+              {(
+                [
+                  { id: null, label: "Any" },
+                  { id: "east", label: "East" },
+                  { id: "south", label: "South" },
+                  { id: "west", label: "West" },
+                  { id: "north", label: "North" },
+                ] as const
+              ).map((dirOpt) => {
+                const active = doorFacing === dirOpt.id;
+                return (
+                  <Pressable
+                    key={dirOpt.label}
+                    onPress={() => setDoorFacing(dirOpt.id)}
+                    style={[styles.togglePill, active && styles.togglePillActive]}
+                  >
+                    <Text style={[styles.toggleText, active && styles.toggleTextActive]}>
+                      {dirOpt.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
+        ) : null}
+
         {/* Toggles */}
         <View style={styles.toggleWrap}>
+          <Pressable
+            onPress={() =>
+              setStrictnessMode((prev) =>
+                prev === "strict_purohita" ? "standard" : "strict_purohita",
+              )
+            }
+            style={[styles.togglePill, strictnessMode === "strict_purohita" && styles.togglePillActive]}
+          >
+            <Text
+              style={[
+                styles.toggleText,
+                strictnessMode === "strict_purohita" && styles.toggleTextActive,
+              ]}
+            >
+              {strictnessMode === "strict_purohita"
+                ? "✓ Strict Purohita Audit"
+                : "Strict Purohita Audit"}
+            </Text>
+          </Pressable>
           <Pressable
             onPress={() => setDaytimeOnly((prev) => !prev)}
             style={[styles.togglePill, daytimeOnly && styles.togglePillActive]}
@@ -748,34 +837,57 @@ export function MuhurtaPanel({
                     {win.panchaka_rahita.label} ({win.panchaka_rahita.remainder})
                   </Text>
 
-                  {boosters.length > 0 ||
-                  win.dosha_bhangas?.length ||
-                  (win.bhadra_vasa && win.bhadra_vasa !== "none") ||
-                  win.tarabala_paryaya ? (
-                    <View style={styles.badgeWrap}>
-                      {boosters.map((chip) => (
-                        <ArchivalBadge key={chip} label={chip} tone="gold" />
-                      ))}
-                      {formatTarabalaParyayaBadge(win.tarabala_paryaya) ? (
-                        <ArchivalBadge
-                          label={formatTarabalaParyayaBadge(win.tarabala_paryaya) ?? ""}
-                          tone="neutral"
-                        />
-                      ) : null}
-                      {formatBhadraVasaLabel(win.bhadra_vasa) ? (
-                        <ArchivalBadge
-                          label={formatBhadraVasaLabel(win.bhadra_vasa) ?? ""}
-                          tone="gold"
-                        />
-                      ) : null}
-                      {win.dosha_bhangas && win.dosha_bhangas.length > 0 ? (
-                        <ArchivalBadge
-                          label={`Dosha Bhanga (${win.dosha_bhangas.length})`}
-                          tone="sage"
-                        />
-                      ) : null}
-                    </View>
-                  ) : null}
+                  {(() => {
+                    const m6Proofs = summarizeM6AuditProofs(win, {
+                      strictness_mode: resultBundle.request.strictness_mode,
+                    }).filter(
+                      (item) =>
+                        item.key !== "strictness_mode" &&
+                        item.key !== "agnivasa" &&
+                        (item.key !== "lagna_lord" || item.status !== "good"),
+                    );
+                    if (
+                      boosters.length === 0 &&
+                      !(win.dosha_bhangas && win.dosha_bhangas.length > 0) &&
+                      !(win.bhadra_vasa && win.bhadra_vasa !== "none") &&
+                      !win.tarabala_paryaya &&
+                      m6Proofs.length === 0
+                    ) {
+                      return null;
+                    }
+                    return (
+                      <View style={styles.badgeWrap}>
+                        {boosters.map((chip) => (
+                          <ArchivalBadge key={chip} label={chip} tone="gold" />
+                        ))}
+                        {formatTarabalaParyayaBadge(win.tarabala_paryaya) ? (
+                          <ArchivalBadge
+                            label={formatTarabalaParyayaBadge(win.tarabala_paryaya) ?? ""}
+                            tone="neutral"
+                          />
+                        ) : null}
+                        {formatBhadraVasaLabel(win.bhadra_vasa) ? (
+                          <ArchivalBadge
+                            label={formatBhadraVasaLabel(win.bhadra_vasa) ?? ""}
+                            tone="gold"
+                          />
+                        ) : null}
+                        {win.dosha_bhangas && win.dosha_bhangas.length > 0 ? (
+                          <ArchivalBadge
+                            label={`Dosha Bhanga (${win.dosha_bhangas.length})`}
+                            tone="sage"
+                          />
+                        ) : null}
+                        {m6Proofs.map((proof) => (
+                          <ArchivalBadge
+                            key={proof.key}
+                            label={`${proof.label}: ${proof.value}`}
+                            tone={getMobileM6ProofTone(proof.status)}
+                          />
+                        ))}
+                      </View>
+                    );
+                  })()}
 
                   <View style={styles.cardActions}>
                     <ArchivalButton
@@ -849,6 +961,7 @@ export function MuhurtaPanel({
       <MuhurtaAuditSheet
         visible={auditSlot !== null}
         slot={auditSlot}
+        strictnessMode={resultBundle?.request.strictness_mode}
         onClose={() => setAuditSlot(null)}
       />
     </View>

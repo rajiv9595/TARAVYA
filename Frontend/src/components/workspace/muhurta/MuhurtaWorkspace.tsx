@@ -14,9 +14,12 @@ import {
   pickTopMuhurtaWindow,
 } from "@/lib/muhurta-ui-helpers";
 import type {
+  DoorFacingDirection,
+  HouseEntryType,
   MuhurtaEventType,
   MuhurtaSearchRequestPayload,
   MuhurtaSearchResponsePayload,
+  MuhurtaStrictnessMode,
   MuhurtaVerdict,
   MuhurtaWindowPayload,
   PrimaryPartnerRole,
@@ -56,6 +59,15 @@ export function MuhurtaWorkspace({ profiles, activeProfile }: MuhurtaWorkspacePr
   const [secondaryProfileId, setSecondaryProfileId] = useState<string | null>(null);
   const [primaryPartnerRole, setPrimaryPartnerRole] = useState<PrimaryPartnerRole>("bride");
   const [ayanamsa, setAyanamsa] = useState<AyanamsaOption>(initialDefaults.ayanamsa ?? "lahiri");
+  const [strictnessMode, setStrictnessMode] = useState<MuhurtaStrictnessMode>(
+    initialDefaults.strictness_mode ?? "standard",
+  );
+  const [houseEntryType, setHouseEntryType] = useState<HouseEntryType>(
+    initialDefaults.house_entry_type ?? "nutan",
+  );
+  const [doorFacing, setDoorFacing] = useState<DoorFacingDirection | null>(
+    initialDefaults.door_facing ?? null,
+  );
   const [daytimeOnly, setDaytimeOnly] = useState<boolean>(false);
   const [includeCautionWindows, setIncludeCautionWindows] = useState<boolean>(true);
   const [showRejectedWindows, setShowRejectedWindows] = useState<boolean>(false);
@@ -90,6 +102,9 @@ export function MuhurtaWorkspace({ profiles, activeProfile }: MuhurtaWorkspacePr
       include_caution_windows: includeCautionWindows,
       include_rejected_windows: showRejectedWindows,
       primary_partner_role: eventType === "marriage" ? primaryPartnerRole : "bride",
+      strictness_mode: strictnessMode,
+      house_entry_type: eventType === "griha_pravesh" ? houseEntryType : "nutan",
+      door_facing: eventType === "griha_pravesh" ? doorFacing : null,
     };
 
     setIsSearching(true);
@@ -174,6 +189,9 @@ export function MuhurtaWorkspace({ profiles, activeProfile }: MuhurtaWorkspacePr
         secondaryProfileId={effectiveSecondaryProfileId}
         primaryPartnerRole={primaryPartnerRole}
         ayanamsa={ayanamsa}
+        strictnessMode={strictnessMode}
+        houseEntryType={houseEntryType}
+        doorFacing={doorFacing}
         daytimeOnly={daytimeOnly}
         includeCautionWindows={includeCautionWindows}
         showRejectedWindows={showRejectedWindows}
@@ -187,6 +205,9 @@ export function MuhurtaWorkspace({ profiles, activeProfile }: MuhurtaWorkspacePr
         onChangeSecondaryProfileId={setSecondaryProfileId}
         onChangePrimaryPartnerRole={setPrimaryPartnerRole}
         onChangeAyanamsa={setAyanamsa}
+        onChangeStrictnessMode={setStrictnessMode}
+        onChangeHouseEntryType={setHouseEntryType}
+        onChangeDoorFacing={setDoorFacing}
         onChangeDaytimeOnly={setDaytimeOnly}
         onChangeIncludeCautionWindows={setIncludeCautionWindows}
         onChangeShowRejectedWindows={setShowRejectedWindows}
@@ -319,6 +340,7 @@ export function MuhurtaWorkspace({ profiles, activeProfile }: MuhurtaWorkspacePr
                     key={`${win.start_utc}-${win.end_utc}`}
                     slot={win}
                     rankIndex={idx}
+                    strictnessMode={resultBundle.request.strictness_mode}
                     isActivePatrika={
                       activePatrikaSlot !== null &&
                       activePatrikaSlot.start_utc === win.start_utc &&

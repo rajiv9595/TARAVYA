@@ -56,6 +56,11 @@ class TithiClass(StrEnum):
     AMAVASYA = "amavasya"  # 30
 
 
+MuhurtaStrictnessMode = Literal["standard", "strict_purohita"]
+HouseEntryType = Literal["nutan", "jeerna"]
+DoorFacingDirection = Literal["east", "south", "west", "north"]
+
+
 # Weekday number (Sunday=1 .. Saturday=7) used by Panchaka Rahita.
 VARA_TO_PANCHAKA_NUMBER: Final[dict[Vara, int]] = {
     Vara.RAVIVARA: 1,
@@ -171,6 +176,16 @@ class MuhurtaEventRule:
     block_pitru_paksha: bool = True
     block_adhika_masa: bool = True
     reject_abhijit_wednesday_only: bool = True
+    allowed_lagna_rashis: frozenset[Rashi] | None = None
+    rejected_lagna_rashis: frozenset[Rashi] = frozenset()
+    require_pure_4th_house: bool = False
+    require_pure_2nd_house: bool = False
+    require_pure_7th_moon: bool = False
+    caution_7th_house: bool = False
+    allow_janma_tara: bool = False
+    reject_janma_tara: bool = False
+    allow_krishna_ashtami_caution: bool = False
+    allow_abhijit_fallback: bool = False
 
 
 MUHURTA_EVENT_RULES: Final[dict[MuhurtaEventType, MuhurtaEventRule]] = {
@@ -185,15 +200,31 @@ MUHURTA_EVENT_RULES: Final[dict[MuhurtaEventType, MuhurtaEventRule]] = {
             NakshatraNature.KSHIPRA,
             NakshatraNature.MRIDU,
         ),
-        allowed_nakshatras=frozenset({1, 4, 5, 7, 8, 12, 13, 14, 15, 17, 21, 22, 23, 24, 26, 27}),
+        allowed_nakshatras=frozenset({1, 4, 5, 7, 8, 13, 14, 15, 17, 22, 23, 24, 27}),
         boost_nakshatras=frozenset({1, 7, 8, 13, 15, 22, 23, 24, 27}),
         blocked_varas=frozenset({Vara.MANGALAVARA, Vara.SHANIVARA}),
         preferred_varas=frozenset({Vara.SOMAVARA, Vara.BUDHAVARA, Vara.GURUVARA, Vara.SHUKRAVARA}),
         blocked_tithi_classes=frozenset({TithiClass.RIKTA, TithiClass.AMAVASYA}),
-        blocked_tithis=frozenset({1, 30}),
+        blocked_tithis=frozenset({1, 8, 16, 30}),
         preferred_lagna_modalities=(RashiModality.MOVABLE, RashiModality.DUAL),
         banned_panchakas=frozenset({1, 2, 6}),  # Mrityu, Agni, Chora
         aligned_hora_lords=frozenset({PlanetBody.VENUS, PlanetBody.MOON, PlanetBody.MERCURY}),
+        allowed_lagna_rashis=frozenset(
+            {
+                Rashi.TAURUS,
+                Rashi.GEMINI,
+                Rashi.CANCER,
+                Rashi.VIRGO,
+                Rashi.LIBRA,
+                Rashi.SAGITTARIUS,
+                Rashi.PISCES,
+            }
+        ),
+        require_pure_4th_house=True,
+        caution_7th_house=True,
+        allow_janma_tara=True,
+        allow_krishna_ashtami_caution=True,
+        allow_abhijit_fallback=True,
     ),
     MuhurtaEventType.GRIHA_PRAVESH: MuhurtaEventRule(
         event_type=MuhurtaEventType.GRIHA_PRAVESH,
@@ -207,7 +238,7 @@ MUHURTA_EVENT_RULES: Final[dict[MuhurtaEventType, MuhurtaEventRule]] = {
         blocked_varas=frozenset({Vara.RAVIVARA, Vara.MANGALAVARA}),
         preferred_varas=frozenset({Vara.SOMAVARA, Vara.BUDHAVARA, Vara.GURUVARA, Vara.SHUKRAVARA}),
         blocked_tithi_classes=frozenset({TithiClass.RIKTA, TithiClass.AMAVASYA}),
-        blocked_tithis=frozenset({1, 8, 30}),
+        blocked_tithis=frozenset({1, 8, 16, 23, 30}),
         preferred_lagna_modalities=(RashiModality.FIXED, RashiModality.DUAL),
         banned_panchakas=frozenset({1, 2, 8}),  # Strictly bans Agni, Mrityu, Roga
         aligned_hora_lords=frozenset(
@@ -216,6 +247,14 @@ MUHURTA_EVENT_RULES: Final[dict[MuhurtaEventType, MuhurtaEventRule]] = {
         block_chaturmas=True,
         block_kharmas=True,
         block_moudhya=True,
+        rejected_lagna_rashis=frozenset({Rashi.ARIES, Rashi.CANCER, Rashi.LIBRA, Rashi.CAPRICORN}),
+        require_pure_4th_house=True,
+        reject_janma_tara=True,
+        rejected_lagna_rashis=frozenset(
+            {Rashi.ARIES, Rashi.CANCER, Rashi.LIBRA, Rashi.CAPRICORN}
+        ),
+        require_pure_4th_house=True,
+        reject_janma_tara=True,
     ),
     MuhurtaEventType.LAND_PROPERTY: MuhurtaEventRule(
         event_type=MuhurtaEventType.LAND_PROPERTY,
@@ -235,12 +274,14 @@ MUHURTA_EVENT_RULES: Final[dict[MuhurtaEventType, MuhurtaEventRule]] = {
             {Vara.MANGALAVARA, Vara.GURUVARA, Vara.SHUKRAVARA, Vara.BUDHAVARA}
         ),
         blocked_tithi_classes=frozenset({TithiClass.RIKTA, TithiClass.AMAVASYA}),
-        blocked_tithis=frozenset({30}),
+        blocked_tithis=frozenset({1, 8, 16, 23, 30}),
         preferred_lagna_modalities=(RashiModality.FIXED,),
         banned_panchakas=frozenset({1, 2, 4}),  # Raja, Agni, Mrityu banned
         aligned_hora_lords=frozenset({PlanetBody.MARS, PlanetBody.JUPITER, PlanetBody.VENUS}),
         block_pitru_paksha=True,
         block_adhika_masa=True,
+        require_pure_4th_house=True,
+        allow_abhijit_fallback=True,
     ),
     MuhurtaEventType.BUSINESS_OPENING: MuhurtaEventRule(
         event_type=MuhurtaEventType.BUSINESS_OPENING,
@@ -258,11 +299,12 @@ MUHURTA_EVENT_RULES: Final[dict[MuhurtaEventType, MuhurtaEventRule]] = {
         blocked_varas=frozenset({Vara.MANGALAVARA}),
         preferred_varas=frozenset({Vara.BUDHAVARA, Vara.GURUVARA, Vara.SHUKRAVARA, Vara.RAVIVARA}),
         blocked_tithi_classes=frozenset({TithiClass.RIKTA, TithiClass.AMAVASYA}),
-        blocked_tithis=frozenset({30}),
+        blocked_tithis=frozenset({1, 8, 16, 23, 30}),
         preferred_lagna_modalities=(RashiModality.FIXED, RashiModality.MOVABLE, RashiModality.DUAL),
         banned_panchakas=frozenset({1, 4, 6}),  # Chora, Raja, Mrityu banned
         aligned_hora_lords=frozenset({PlanetBody.MERCURY, PlanetBody.JUPITER, PlanetBody.SUN}),
         require_11th_over_12th=True,
+        allow_abhijit_fallback=True,
     ),
     MuhurtaEventType.GOLD_JEWELRY: MuhurtaEventRule(
         event_type=MuhurtaEventType.GOLD_JEWELRY,
@@ -280,10 +322,12 @@ MUHURTA_EVENT_RULES: Final[dict[MuhurtaEventType, MuhurtaEventRule]] = {
         blocked_varas=frozenset({Vara.MANGALAVARA, Vara.SHANIVARA}),
         preferred_varas=frozenset({Vara.GURUVARA, Vara.SHUKRAVARA, Vara.RAVIVARA, Vara.SOMAVARA}),
         blocked_tithi_classes=frozenset({TithiClass.RIKTA, TithiClass.AMAVASYA}),
-        blocked_tithis=frozenset({30}),
+        blocked_tithis=frozenset({1, 8, 16, 23, 30}),
         preferred_lagna_modalities=(RashiModality.FIXED, RashiModality.DUAL),
         banned_panchakas=frozenset({1, 6}),
         aligned_hora_lords=frozenset({PlanetBody.JUPITER, PlanetBody.VENUS, PlanetBody.SUN}),
+        require_pure_2nd_house=True,
+        allow_abhijit_fallback=True,
     ),
     MuhurtaEventType.MARRIAGE: MuhurtaEventRule(
         event_type=MuhurtaEventType.MARRIAGE,
@@ -301,7 +345,7 @@ MUHURTA_EVENT_RULES: Final[dict[MuhurtaEventType, MuhurtaEventRule]] = {
         blocked_varas=frozenset({Vara.MANGALAVARA, Vara.SHANIVARA}),
         preferred_varas=frozenset({Vara.SOMAVARA, Vara.BUDHAVARA, Vara.GURUVARA, Vara.SHUKRAVARA}),
         blocked_tithi_classes=frozenset({TithiClass.RIKTA, TithiClass.AMAVASYA}),
-        blocked_tithis=frozenset({1, 8, 16, 30}),
+        blocked_tithis=frozenset({1, 8, 16, 23, 30}),
         preferred_lagna_modalities=(RashiModality.DUAL, RashiModality.FIXED, RashiModality.MOVABLE),
         banned_panchakas=frozenset({1}),  # Mrityu Panchaka strictly banned
         aligned_hora_lords=frozenset({PlanetBody.VENUS, PlanetBody.JUPITER, PlanetBody.MOON}),
@@ -309,6 +353,8 @@ MUHURTA_EVENT_RULES: Final[dict[MuhurtaEventType, MuhurtaEventRule]] = {
         block_chaturmas=True,
         block_kharmas=True,
         block_moudhya=True,
+        require_pure_7th_moon=True,
+        reject_janma_tara=True,
     ),
     MuhurtaEventType.GENERAL_AUSPICIOUS: MuhurtaEventRule(
         event_type=MuhurtaEventType.GENERAL_AUSPICIOUS,
@@ -327,10 +373,12 @@ MUHURTA_EVENT_RULES: Final[dict[MuhurtaEventType, MuhurtaEventRule]] = {
         blocked_varas=frozenset({Vara.MANGALAVARA}),
         preferred_varas=frozenset({Vara.SOMAVARA, Vara.BUDHAVARA, Vara.GURUVARA, Vara.SHUKRAVARA}),
         blocked_tithi_classes=frozenset({TithiClass.RIKTA, TithiClass.AMAVASYA}),
-        blocked_tithis=frozenset({30}),
+        blocked_tithis=frozenset({1, 8, 16, 30}),
         preferred_lagna_modalities=(RashiModality.FIXED, RashiModality.MOVABLE, RashiModality.DUAL),
         banned_panchakas=frozenset({1}),
         aligned_hora_lords=frozenset({PlanetBody.JUPITER, PlanetBody.VENUS, PlanetBody.MERCURY}),
+        allow_krishna_ashtami_caution=True,
+        allow_abhijit_fallback=True,
     ),
 }
 
@@ -400,11 +448,25 @@ class MacroCalendarAudit:
     eclipse_nakshatra_taint: bool = False
     masa_shunya_tithi: bool = False
     masa_shunya_nakshatra: bool = False
+    simhastha_guru: bool = False
+    vivaha_masa_tier: Literal["uttama", "madhyama", "prohibited", "not_applicable"] = (
+        "not_applicable"
+    )
+    griha_pravesh_masa_ok: bool | None = None
+    uttara_dakshinayana_ok: bool | None = None
+    karaka_health_ok: bool = True
+    karaka_health_notes: tuple[str, ...] = ()
+    simhastha_guru: bool = False
+    vivaha_masa_tier: Literal["uttama", "madhyama", "prohibited", "not_applicable"] = "not_applicable"
+    griha_pravesh_masa_ok: bool | None = None
+    uttara_dakshinayana_ok: bool | None = None
+    karaka_health_ok: bool = True
+    karaka_health_notes: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
 class PanchangaShuddhiAudit:
-    """Layer-2 5-limb Panchanga Shuddhi + Bhadra Vasa, Calendar Blemishes & Siddhi Yoga detections."""
+    """Layer-2 5-limb Panchanga Shuddhi + Kalasha, Bhumi Shayana, Latta, Abujha & Agnivasa."""
 
     vara: Vara
     vara_name: str
@@ -428,6 +490,15 @@ class PanchangaShuddhiAudit:
     is_avama_tithi: bool = False
     is_yugadi_manvadi: bool = False
     is_dhanishta_panchaka: bool = False
+    kalasha_chakra_count: int | None = None
+    kalasha_chakra_ok: bool | None = None
+    bhumi_shayana_active: bool = False
+    bhumi_shayana_sankranti_caution: bool = False
+    latta_planets: tuple[str, ...] = ()
+    has_malefic_latta: bool = False
+    abujha_muhurta: str | None = None
+    agnivasa: Literal["prithvi", "akasha", "patala"] = "prithvi"
+    agnivasa_exempted_by_shastra: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -490,6 +561,17 @@ class LagnaShuddhiAudit:
     lagna_tyajya_band: str | None = None
     udayasta_shuddhi_ok: bool = True
     udayasta_note: str | None = None
+    lagna_lord: PlanetBody | None = None
+    lagna_lord_house: int | None = None
+    lagna_lord_weak: bool = False
+    lagna_lord_neecha_bhanga: bool = False
+    fourth_house_malefics: tuple[PlanetBody, ...] = ()
+    seventh_house_moon_malefics: tuple[PlanetBody, ...] = ()
+    twelfth_house_malefics: tuple[PlanetBody, ...] = ()
+    tenth_house_malefics: tuple[PlanetBody, ...] = ()
+    second_house_malefics: tuple[PlanetBody, ...] = ()
+    door_facing_alignment: Literal["aligned", "mismatch", "not_applicable"] = "not_applicable"
+    door_facing_note: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -629,6 +711,7 @@ class MuhurtaWindow:
     special_yogas: tuple[str, ...] = ()
     mahadosha_flags: tuple[str, ...] = ()
     dosha_bhangas: tuple[DoshaBhangaEntry, ...] = ()
+    is_abhijit_fallback: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -682,6 +765,9 @@ class MuhurtaSearchConfig:
     include_caution_windows: bool = True
     include_rejected_windows: bool = False
     primary_partner_role: Literal["bride", "groom"] = "bride"
+    strictness_mode: MuhurtaStrictnessMode = "standard"
+    house_entry_type: HouseEntryType = "nutan"
+    door_facing: DoorFacingDirection | None = None
 
 
 @dataclass(frozen=True, slots=True)

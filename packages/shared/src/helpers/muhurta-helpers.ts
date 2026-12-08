@@ -1,10 +1,13 @@
 import type {
   BalaTrayaSummaryPayload,
   BhadraVasaLocation,
+  DoorFacingDirection,
   DoshaBhangaEntryPayload,
+  HouseEntryType,
   MuhurtaEventType,
   MuhurtaKundliSnapshotPayload,
   MuhurtaSearchRequestPayload,
+  MuhurtaStrictnessMode,
   MuhurtaVerdict,
   MuhurtaWindowPayload,
   PatrikaChartStyle,
@@ -246,6 +249,9 @@ export function buildDefaultMuhurtaRequest(params?: {
   include_caution_windows?: boolean;
   include_rejected_windows?: boolean;
   primary_partner_role?: PrimaryPartnerRole;
+  strictness_mode?: MuhurtaStrictnessMode;
+  house_entry_type?: HouseEntryType;
+  door_facing?: DoorFacingDirection | null;
 }): MuhurtaSearchRequestPayload {
   const fromDate = params?.from_date ?? new Date().toISOString().slice(0, 10);
   const spanDays = Math.max(
@@ -270,6 +276,9 @@ export function buildDefaultMuhurtaRequest(params?: {
     include_caution_windows: params?.include_caution_windows ?? true,
     include_rejected_windows: params?.include_rejected_windows ?? false,
     primary_partner_role: params?.primary_partner_role ?? "bride",
+    strictness_mode: params?.strictness_mode ?? "standard",
+    house_entry_type: params?.house_entry_type ?? "nutan",
+    door_facing: params?.door_facing ?? null,
   };
 }
 
@@ -286,6 +295,9 @@ export function buildPatrikaPdfRequestFromWindow(params: {
     | "location_name"
     | "ayanamsa"
     | "primary_partner_role"
+    | "strictness_mode"
+    | "house_entry_type"
+    | "door_facing"
   >;
   script?: PatrikaScript;
   chart_style?: PatrikaChartStyle;
@@ -304,6 +316,9 @@ export function buildPatrikaPdfRequestFromWindow(params: {
     script: params.script ?? "en",
     chart_style: params.chart_style ?? "south",
     primary_partner_role: params.searchRequest.primary_partner_role ?? "bride",
+    strictness_mode: params.searchRequest.strictness_mode ?? "standard",
+    house_entry_type: params.searchRequest.house_entry_type ?? "nutan",
+    door_facing: params.searchRequest.door_facing ?? null,
   };
 }
 
@@ -360,6 +375,184 @@ export function summarizeDoshaBhangas(
     return [];
   }
   return entries.map((item) => `${item.rule_name}: ${item.mitigated_issue}`);
+}
+
+export interface MuhurtaM6ProofItem {
+  key: string;
+  label: string;
+  value: string;
+  status: "good" | "caution" | "rejected" | "info";
+}
+
+function capitalizeWord(word: string): string {
+  return word.length > 0 ? word[0].toUpperCase() + word.slice(1) : word;
+}
+
+export function summarizeM6AuditProofs(
+  win: MuhurtaWindowPayload,
+  opts?: {
+    strictness_mode?: MuhurtaStrictnessMode;
+    house_entry_type?: HouseEntryType;
+    door_facing?: DoorFacingDirection | null;
+  },
+): MuhurtaM6ProofItem[] {
+  const items: MuhurtaM6ProofItem[] = [];
+  const l1 = win.scorecard.layer_1_macro;
+  const l2 = win.scorecard.layer_2_panchanga;
+  const l4 = win.scorecard.layer_4_lagna;
+
+  if (win.is_abhijit_fallback) {
+    items.push({
+      key: "abhijit_fallback",
+      label: "Abhijit Fallback",
+      value: "Universal Solar-Midday Window",
+      status: "caution",
+    });
+  }
+
+  if (l2.abujha_muhurta) {
+    items.push({
+      key: "abujha_muhurta",
+      label: "Abujha Muhurta",
+      value: l2.abujha_muhurta,
+      status: "good",
+    });
+  }
+
+  if (opts?.strictness_mode === "strict_purohita") {
+    items.push({
+      key: "strictness_mode",
+      label: "Audit Standard",
+      value: "Strict Purohita",
+      status: "info",
+    });
+  }
+
+  if (l1.simhastha_guru) {
+    const blocked = l1.fatal_reasons.some((reason) => /simhastha/i.test(reason));
+    items.push({
+      key: "simhastha_guru",
+      label: "Simhastha Guru",
+      value: blocked ? "Jupiter in Leo (Blocked)" : "Jupiter in Leo",
+      status: blocked ? "rejected" : "caution",
+    });
+  }
+
+  if (l1.vivaha_masa_tier && l1.vivaha_masa_tier !== "not_applicable") {
+    const statusMap = {
+      uttama: "good",
+      madhyama: "caution",
+      prohibited: "rejected",
+    } as const;
+    items.push({
+      key: "vivaha_masa",
+      label: "Vivaha Masa",
+      value: capitalizeWord(l1.vivaha_masa_tier),
+      status: statusMap[l1.vivaha_masa_tier],
+    });
+  }
+
+  if (l1.karaka_health_ok === false || (l1.karaka_health_notes && l1.karaka_health_notes.length > 0)) {
+    items.push({
+      key: "karaka_health",
+      label: "Karaka Strength",
+      value: l1.karaka_health_notes?.[0] ?? (l1.karaka_health_ok === false ? "Weak / Afflicted" : "Shuddha"),
+      status: l1.karaka_health_ok === false ? "caution" : "good",
+    });
+  }
+
+  if (l2.kalasha_chakra_ok !== undefined && l2.kalasha_chakra_ok !== null) {
+    items.push({
+      key: "kalasha_chakra",
+      label: "Kalasha Chakra",
+      value: `${l2.kalasha_chakra_count ?? "—"} (${l2.kalasha_chakra_ok ? "Shuddha" : "Visha/Rikta"})`,
+      status: l2.kalasha_chakra_ok ? "good" : "rejected",
+    });
+  }
+
+  if (l2.bhumi_shayana_active || l2.bhumi_shayana_sankranti_caution) {
+    items.push({
+      key: "bhumi_shayana",
+      label: "Bhumi Shayana",
+      value: l2.bhumi_shayana_active ? "Earth Sleeping (Blocked)" : "Post-Sankranti Caution",
+      status: l2.bhumi_shayana_active ? "rejected" : "caution",
+    });
+  }
+
+  if (l2.latta_planets && l2.latta_planets.length > 0) {
+    items.push({
+      key: "latta_dosha",
+      label: "Latta Dosha",
+      value: `${l2.has_malefic_latta ? "Malefic" : "Benefic"} (${l2.latta_planets.map(capitalizeWord).join(", ")})`,
+      status: l2.has_malefic_latta ? "rejected" : "caution",
+    });
+  }
+
+  if (l2.agnivasa) {
+    const agniLabel =
+      l2.agnivasa === "prithvi"
+        ? "Prithvi (Shuddha)"
+        : `${capitalizeWord(l2.agnivasa)}${l2.agnivasa_exempted_by_shastra ? " (Exempted)" : ""}`;
+    items.push({
+      key: "agnivasa",
+      label: "Agnivasa",
+      value: agniLabel,
+      status: l2.agnivasa === "prithvi" ? "good" : l2.agnivasa_exempted_by_shastra ? "info" : "caution",
+    });
+  }
+
+  if (l4.lagna_lord) {
+    const lordLabel = `${capitalizeWord(l4.lagna_lord)} H${l4.lagna_lord_house ?? "?"}`;
+    const stateLabel = l4.lagna_lord_weak
+      ? l4.lagna_lord_neecha_bhanga
+        ? `${lordLabel} (Neecha Bhanga)`
+        : `${lordLabel} (Dusthana/Weak)`
+      : `${lordLabel} (Strong)`;
+    items.push({
+      key: "lagna_lord",
+      label: "Lagna Lord",
+      value: stateLabel,
+      status: l4.lagna_lord_weak ? (l4.lagna_lord_neecha_bhanga ? "info" : "caution") : "good",
+    });
+  }
+
+  if (l4.door_facing_alignment && l4.door_facing_alignment !== "not_applicable") {
+    items.push({
+      key: "door_facing",
+      label: "Door Facing",
+      value: l4.door_facing_note ?? (l4.door_facing_alignment === "aligned" ? "Aligned" : "Mismatch"),
+      status:
+        l4.door_facing_alignment === "aligned"
+          ? "good"
+          : opts?.strictness_mode === "strict_purohita"
+            ? "rejected"
+            : "caution",
+    });
+  }
+
+  const houseAlerts: string[] = [];
+  if (l4.fourth_house_malefics && l4.fourth_house_malefics.length > 0) {
+    houseAlerts.push(`H4: ${l4.fourth_house_malefics.join(", ")}`);
+  }
+  if (l4.seventh_house_moon_malefics && l4.seventh_house_moon_malefics.length > 0) {
+    houseAlerts.push(`Moon H7: ${l4.seventh_house_moon_malefics.join(", ")}`);
+  }
+  if (l4.second_house_malefics && l4.second_house_malefics.length > 0) {
+    houseAlerts.push(`H2: ${l4.second_house_malefics.join(", ")}`);
+  }
+  if (l4.twelfth_house_malefics && l4.twelfth_house_malefics.length > 0) {
+    houseAlerts.push(`H12: ${l4.twelfth_house_malefics.join(", ")}`);
+  }
+  if (houseAlerts.length > 0) {
+    items.push({
+      key: "house_purity",
+      label: "House Purity",
+      value: houseAlerts.join(" · "),
+      status: "caution",
+    });
+  }
+
+  return items;
 }
 
 export function formatMuhurtaDuration(durationMinutes: number): string {

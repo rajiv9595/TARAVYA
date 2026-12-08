@@ -11,7 +11,10 @@ from fpdf.enums import XPos, YPos
 
 from src.astro_engine.core.types import PlanetBody
 from src.astro_engine.muhurta.events import (
+    DoorFacingDirection,
+    HouseEntryType,
     MuhurtaEventType,
+    MuhurtaStrictnessMode,
     MuhurtaVerdict,
     MuhurtaWindow,
 )
@@ -457,6 +460,9 @@ class PatrikaPdfGenerator:
         engine_version: str,
         primary_native: PatrikaNativeInfo | None = None,
         secondary_native: PatrikaNativeInfo | None = None,
+        strictness_mode: MuhurtaStrictnessMode = "standard",
+        house_entry_type: HouseEntryType = "nutan",
+        door_facing: DoorFacingDirection | None = None,
     ) -> bytes:
         """Render a single-page ceremonial A4 PDF returning raw ``%PDF-`` bytes."""
         fonts = _resolve_font_paths()
@@ -568,12 +574,24 @@ class PatrikaPdfGenerator:
 
         start_hhmm = window.start_local_iso[11:16]
         end_hhmm = window.end_local_iso[11:16]
+        mode_tags: list[str] = []
+        if strictness_mode == "strict_purohita":
+            mode_tags.append("Strict Purohita")
+        if window.is_abhijit_fallback:
+            mode_tags.append("Abhijit Fallback")
+        if event_type == MuhurtaEventType.GRIHA_PRAVESH and house_entry_type:
+            mode_tags.append(house_entry_type.title())
+        if door_facing is not None and event_type == MuhurtaEventType.GRIHA_PRAVESH:
+            mode_tags.append(f"{door_facing.title()} Door")
+        mode_str = f"  [{' | '.join(mode_tags)}]" if mode_tags else ""
         pdf.set_font(script_font, "B", 9.5)
         pdf.set_text_color(*_INK_PRIMARY)
         pdf.text(
             19.5,
             95.0,
-            f"{copy['date']}: {window.local_date.isoformat()}    |    {copy['window']}: {start_hhmm} - {end_hhmm} ({window.duration_minutes:.0f} min, {window.period.title()})",
+            f"{copy['date']}: {window.local_date.isoformat()}  |  {copy['window']}: {start_hhmm}-{end_hhmm} ({window.duration_minutes:.0f}m, {window.period.title()}){mode_str}"[
+                :82
+            ],
         )
         pdf.set_font("NotoSerif", "", 8.8)
         pdf.text(
@@ -685,8 +703,39 @@ class PatrikaPdfGenerator:
         l4 = window.scorecard.layer_4_lagna
         l5 = window.scorecard.layer_5_mahadosha
         bhadra_suffix = (
-            f" | Bhadra Vasa: {panch.bhadra_vasa.title()}" if panch.bhadra_vasa != "none" else ""
+            f" | Bhadra: {panch.bhadra_vasa.title()}" if panch.bhadra_vasa != "none" else ""
         )
+        l2_extras: list[str] = []
+        if panch.kalasha_chakra_count is not None and event_type == MuhurtaEventType.GRIHA_PRAVESH:
+            l2_extras.append(
+                f"Kalasha #{panch.kalasha_chakra_count}({'OK' if panch.kalasha_chakra_ok else 'Ashuddha'})"
+            )
+        if event_type == MuhurtaEventType.LAND_PROPERTY:
+            l2_extras.append("Bhumi:Sleeping" if panch.bhumi_shayana_active else "Bhumi:Awake")
+        if panch.latta_planets:
+            l2_extras.append(f"Latta:{len(panch.latta_planets)}")
+        if panch.abujha_muhurta:
+            l2_extras.append(f"Abujha:{panch.abujha_muhurta.split(' / ')[0]}")
+        agni_tag = f"Agnivasa:{panch.agnivasa.title()}" + (
+            "(Exempt)" if panch.agnivasa_exempted_by_shastra else ""
+        )
+        l2_extras.append(agni_tag)
+        l2_extra_str = f" | {' | '.join(l2_extras)}" if l2_extras else ""
+
+        karaka_note = (
+            l1.karaka_health_notes[0]
+            if l1.karaka_health_notes
+            else ("Karakas OK" if l1.karaka_health_ok else "Karaka Weak")
+        )
+        l1_parts: list[str] = []
+        if l1.active_flags:
+            l1_parts.append(", ".join(l1.active_flags))
+        else:
+            l1_parts.append("Clear")
+        if l1.simhastha_guru:
+            l1_parts.append("Simhastha Guru")
+        l1_parts.append(karaka_note)
+
         bala_suffix = (
             f" ({'; '.join(window.bala_traya.notes[:2])})"
             if window.bala_traya is not None and window.bala_traya.notes
@@ -702,16 +751,25 @@ class PatrikaPdfGenerator:
             if not l5.detected_doshas and not l5.mahadosha_flags
             else "; ".join((l5.mahadosha_flags or l5.detected_doshas)[:3])
         )
+        ll_tag = (
+            f" | LL H{l4.lagna_lord_house}{'(Weak)' if l4.lagna_lord_weak else ''}"
+            if l4.lagna_lord_house is not None
+            else ""
+        )
+        door_tag = (
+            f" | Door:{l4.door_facing_alignment.title()}"
+            if l4.door_facing_alignment != "not_applicable"
+            else ""
+        )
+        ab_tag = " | Abhijit Fallback" if window.is_abhijit_fallback else ""
         layer_rows = (
             (
                 "L1 Macro Gate",
-                "Clear (Zero Kharmas/Chaturmas/Moudhya/Balatva/Eclipses)"
-                if not l1.active_flags
-                else f"Active flags: {', '.join(l1.active_flags)}",
+                " | ".join(l1_parts),
             ),
             (
                 "L2 Panchanga",
-                f"{panch.tithi_name} | {panch.nakshatra_name} | {panch.yoga_name} | {panch.karana_name}{bhadra_suffix}",
+                f"{panch.tithi_name} | {panch.nakshatra_name} | {panch.yoga_name}{bhadra_suffix}{l2_extra_str}",
             ),
             (
                 "L3 Natal Fit",
@@ -719,7 +777,7 @@ class PatrikaPdfGenerator:
             ),
             (
                 "L4 Lagna & House",
-                f"Ashtama: {'Clear' if not l4.eighth_house_planets else 'Occ'} | Udayasta: {'OK' if l4.udayasta_shuddhi_ok else 'Weak'} | Panchaka: {panchaka.label} ({panchaka.remainder})",
+                f"H8:{'Clear' if not l4.eighth_house_planets else 'Occ'} | Udayasta:{'OK' if l4.udayasta_shuddhi_ok else 'Weak'}{ll_tag}{door_tag} | {panchaka.label}({panchaka.remainder})",
             ),
             (
                 "L5 Mahadoshas",
@@ -727,7 +785,7 @@ class PatrikaPdfGenerator:
             ),
             (
                 "L6 Micro Boost",
-                boost_summary[:82],
+                f"{boost_summary}{ab_tag}"[:82],
             ),
         )
         ry = audit_y + 11.2

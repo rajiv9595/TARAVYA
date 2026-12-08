@@ -10,7 +10,12 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from src.astro_engine.core.types import Ayanamsa
 from src.astro_engine.muhurta.engine import MAX_SEARCH_DAYS
-from src.astro_engine.muhurta.events import MuhurtaEventType
+from src.astro_engine.muhurta.events import (
+    DoorFacingDirection,
+    HouseEntryType,
+    MuhurtaEventType,
+    MuhurtaStrictnessMode,
+)
 
 PatrikaScript = Literal["en", "te", "hi", "sa"]
 PatrikaChartStyle = Literal["north", "south"]
@@ -36,6 +41,9 @@ class MuhurtaSearchRequest(BaseModel):
     include_caution_windows: bool = True
     include_rejected_windows: bool = False
     primary_partner_role: Literal["bride", "groom"] = "bride"
+    strictness_mode: MuhurtaStrictnessMode = "standard"
+    house_entry_type: HouseEntryType = "nutan"
+    door_facing: DoorFacingDirection | None = None
 
     @model_validator(mode="after")
     def _validate_request(self) -> MuhurtaSearchRequest:
@@ -79,6 +87,9 @@ class PatrikaPdfRequest(BaseModel):
     script: PatrikaScript = "en"
     chart_style: PatrikaChartStyle = "south"
     primary_partner_role: Literal["bride", "groom"] = "bride"
+    strictness_mode: MuhurtaStrictnessMode = "standard"
+    house_entry_type: HouseEntryType = "nutan"
+    door_facing: DoorFacingDirection | None = None
 
     @model_validator(mode="after")
     def _validate_patrika(self) -> PatrikaPdfRequest:
@@ -138,7 +149,7 @@ class MuhurtaNativeSummarySchema(BaseModel):
 
 
 class MuhurtaSearchResponse(BaseModel):
-    """Structured Sumuhurtam search response envelope (``ENGINE_VERSION`` 1.6.0+)."""
+    """Structured Sumuhurtam search response envelope (``ENGINE_VERSION`` 1.7.0+)."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -149,6 +160,9 @@ class MuhurtaSearchResponse(BaseModel):
     event_type: MuhurtaEventType
     event_title: str
     sanskrit_name: str
+    strictness_mode: MuhurtaStrictnessMode = "standard"
+    house_entry_type: HouseEntryType = "nutan"
+    door_facing: DoorFacingDirection | None = None
     date_range: MuhurtaDateRangeSchema
     location: MuhurtaLocationSchema
     primary_profile: MuhurtaNativeSummarySchema | None = None

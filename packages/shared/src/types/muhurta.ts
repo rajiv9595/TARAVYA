@@ -34,6 +34,18 @@ export type PrimaryPartnerRole = "bride" | "groom";
 
 export type BhadraVasaLocation = "none" | "swarga" | "patala" | "mrityuloka";
 
+export type MuhurtaStrictnessMode = "standard" | "strict_purohita";
+
+export type HouseEntryType = "nutan" | "jeerna";
+
+export type DoorFacingDirection = "east" | "south" | "west" | "north";
+
+export type VivahaMasaTier = "uttama" | "madhyama" | "prohibited" | "not_applicable";
+
+export type AgnivasaLocation = "prithvi" | "akasha" | "patala";
+
+export type DoorFacingAlignment = "aligned" | "mismatch" | "not_applicable";
+
 export interface BalaTrayaSummaryPayload {
   guru_bala_partner: string | null;
   guru_bala_house: number | null;
@@ -68,6 +80,9 @@ export interface MuhurtaSearchRequestPayload {
   include_caution_windows?: boolean;
   include_rejected_windows?: boolean;
   primary_partner_role?: PrimaryPartnerRole;
+  strictness_mode?: MuhurtaStrictnessMode;
+  house_entry_type?: HouseEntryType;
+  door_facing?: DoorFacingDirection | null;
 }
 
 export interface PatrikaPdfRequestPayload {
@@ -84,6 +99,9 @@ export interface PatrikaPdfRequestPayload {
   script?: PatrikaScript;
   chart_style?: PatrikaChartStyle;
   primary_partner_role?: PrimaryPartnerRole;
+  strictness_mode?: MuhurtaStrictnessMode;
+  house_entry_type?: HouseEntryType;
+  door_facing?: DoorFacingDirection | null;
 }
 
 export interface MacroCalendarAuditPayload {
@@ -109,6 +127,12 @@ export interface MacroCalendarAuditPayload {
   eclipse_nakshatra_taint?: boolean;
   masa_shunya_tithi?: boolean;
   masa_shunya_nakshatra?: boolean;
+  simhastha_guru?: boolean;
+  vivaha_masa_tier?: VivahaMasaTier;
+  griha_pravesh_masa_ok?: boolean | null;
+  uttara_dakshinayana_ok?: boolean | null;
+  karaka_health_ok?: boolean;
+  karaka_health_notes?: string[];
 }
 
 export interface PanchangaShuddhiAuditPayload {
@@ -134,6 +158,15 @@ export interface PanchangaShuddhiAuditPayload {
   is_avama_tithi?: boolean;
   is_yugadi_manvadi?: boolean;
   is_dhanishta_panchaka?: boolean;
+  kalasha_chakra_count?: number | null;
+  kalasha_chakra_ok?: boolean | null;
+  bhumi_shayana_active?: boolean;
+  bhumi_shayana_sankranti_caution?: boolean;
+  latta_planets?: string[];
+  has_malefic_latta?: boolean;
+  abujha_muhurta?: string | null;
+  agnivasa?: AgnivasaLocation;
+  agnivasa_exempted_by_shastra?: boolean;
 }
 
 export interface PartnerCompatibilityAuditPayload {
@@ -187,6 +220,17 @@ export interface LagnaShuddhiAuditPayload {
   lagna_tyajya_band?: string | null;
   udayasta_shuddhi_ok?: boolean;
   udayasta_note?: string | null;
+  lagna_lord?: VedicPlanetKey | null;
+  lagna_lord_house?: number | null;
+  lagna_lord_weak?: boolean;
+  lagna_lord_neecha_bhanga?: boolean;
+  fourth_house_malefics?: VedicPlanetKey[];
+  seventh_house_moon_malefics?: VedicPlanetKey[];
+  twelfth_house_malefics?: VedicPlanetKey[];
+  tenth_house_malefics?: VedicPlanetKey[];
+  second_house_malefics?: VedicPlanetKey[];
+  door_facing_alignment?: DoorFacingAlignment;
+  door_facing_note?: string | null;
 }
 
 export interface MahadoshaAuditPayload {
@@ -299,6 +343,7 @@ export interface MuhurtaWindowPayload {
   special_yogas?: string[];
   mahadosha_flags?: string[];
   dosha_bhangas?: DoshaBhangaEntryPayload[];
+  is_abhijit_fallback?: boolean;
 }
 
 export interface MuhurtaDailyOverviewPayload {
@@ -362,6 +407,9 @@ export interface MuhurtaSearchResponsePayload {
   event_type: MuhurtaEventType;
   event_title: string;
   sanskrit_name: string;
+  strictness_mode?: MuhurtaStrictnessMode;
+  house_entry_type?: HouseEntryType;
+  door_facing?: DoorFacingDirection | null;
   date_range: MuhurtaDateRangePayload;
   location: MuhurtaLocationPayload;
   primary_profile: MuhurtaNativeSummaryPayload | null;

@@ -1,14 +1,20 @@
 "use client";
 
-import { formatBhadraVasaLabel, summarizeBalaTraya } from "@/lib/muhurta-helpers";
+import {
+  formatBhadraVasaLabel,
+  summarizeBalaTraya,
+  summarizeM6AuditProofs,
+} from "@/lib/muhurta-helpers";
+import { getMuhurtaM6ProofChipClass } from "@/lib/muhurta-ui-helpers";
 import { formatLabelToken, getRashiMeta, PLANET_DISPLAY } from "@/lib/vedic-helpers";
-import type { MuhurtaWindowPayload } from "@/types/muhurta";
+import type { MuhurtaStrictnessMode, MuhurtaWindowPayload } from "@/types/muhurta";
 
 interface MuhurtaAuditDrawerProps {
   slot: MuhurtaWindowPayload;
+  strictnessMode?: MuhurtaStrictnessMode;
 }
 
-export function MuhurtaAuditDrawer({ slot }: MuhurtaAuditDrawerProps) {
+export function MuhurtaAuditDrawer({ slot, strictnessMode }: MuhurtaAuditDrawerProps) {
   const { scorecard } = slot;
   const l1 = scorecard.layer_1_macro;
   const l2 = scorecard.layer_2_panchanga;
@@ -22,6 +28,7 @@ export function MuhurtaAuditDrawer({ slot }: MuhurtaAuditDrawerProps) {
   const bhadraLabel = formatBhadraVasaLabel(l2.bhadra_vasa ?? slot.bhadra_vasa);
   const doshaBhangas = slot.dosha_bhangas ?? scorecard.dosha_bhangas ?? [];
   const mahadoshaFlags = l5.mahadosha_flags ?? slot.mahadosha_flags ?? [];
+  const m6Proofs = summarizeM6AuditProofs(slot, { strictness_mode: strictnessMode });
 
   const formatPlanetList = (bodies: readonly (keyof typeof PLANET_DISPLAY)[]): string =>
     bodies.length === 0 ? "Clean (Empty)" : bodies.map((b) => PLANET_DISPLAY[b].name).join(", ");
@@ -52,6 +59,15 @@ export function MuhurtaAuditDrawer({ slot }: MuhurtaAuditDrawerProps) {
           {l1.active_flags.length > 0 && (
             <div className="text-[11px] text-[#7C241D]">
               Flags: {l1.active_flags.map((f) => formatLabelToken(f)).join(", ")}
+            </div>
+          )}
+          {l1.karaka_health_notes && l1.karaka_health_notes.length > 0 && (
+            <div
+              className={`text-[11px] ${
+                l1.karaka_health_ok === false ? "text-[#8C5A12]" : "text-[#1F6E4A]"
+              }`}
+            >
+              Karaka Health: {l1.karaka_health_notes.join(" · ")}
             </div>
           )}
         </div>
@@ -178,6 +194,25 @@ export function MuhurtaAuditDrawer({ slot }: MuhurtaAuditDrawerProps) {
               Rasi Visha Ghatika: {l4.lagna_tyajya_band}
             </div>
           )}
+          {l4.lagna_lord && (
+            <div className="font-mono text-[11px] text-[#1E1B18]">
+              Lagna Lord: {PLANET_DISPLAY[l4.lagna_lord].name} in H{l4.lagna_lord_house ?? "?"}{" "}
+              {l4.lagna_lord_weak
+                ? l4.lagna_lord_neecha_bhanga
+                  ? "(Neecha Bhanga)"
+                  : "(Weak / Dusthana)"
+                : "(Strong)"}
+            </div>
+          )}
+          {l4.door_facing_alignment && l4.door_facing_alignment !== "not_applicable" && (
+            <div
+              className={`text-[11px] ${
+                l4.door_facing_alignment === "aligned" ? "text-[#1F6E4A]" : "text-[#8C5A12]"
+              }`}
+            >
+              Door Facing: {l4.door_facing_note ?? formatLabelToken(l4.door_facing_alignment)}
+            </div>
+          )}
         </div>
 
         <div className="border border-[#D8CFC0] bg-[#FAF7F0] rounded-[2px] p-2.5 space-y-1">
@@ -220,6 +255,25 @@ export function MuhurtaAuditDrawer({ slot }: MuhurtaAuditDrawerProps) {
           </div>
         </div>
       </div>
+
+      {/* M6 Classical Shastra Parity Proofs (Kalasha, Latta, Bhumi Shayana, Agnivasa, Karaka) */}
+      {m6Proofs.length > 0 && (
+        <div className="border border-[#D8CFC0] bg-[#FAF7F0] rounded-[2px] p-2.5 space-y-1.5">
+          <div className="font-mono text-[10px] uppercase tracking-[0.08em] text-[#9A6B26]">
+            Classical Shastra Gates (Kalasha · Latta · Bhumi · Agnivasa · Karaka)
+          </div>
+          <div className="flex flex-wrap gap-1.5 font-mono text-[10px]">
+            {m6Proofs.map((proof) => (
+              <span
+                key={proof.key}
+                className={`border px-2 py-0.5 rounded-[2px] ${getMuhurtaM6ProofChipClass(proof.status)}`}
+              >
+                {proof.label}: {proof.value}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Auditable Dosha Bhanga Neutralizations */}
       {doshaBhangas.length > 0 && (

@@ -7,15 +7,20 @@ import {
   formatMuhurtaLocalTimeRange,
   formatTarabalaParyayaBadge,
   MUHURTA_VERDICT_STYLES,
+  summarizeM6AuditProofs,
 } from "@/lib/muhurta-helpers";
-import { getLayer6BoosterChips } from "@/lib/muhurta-ui-helpers";
+import {
+  getLayer6BoosterChips,
+  getMuhurtaM6ProofChipClass,
+} from "@/lib/muhurta-ui-helpers";
 import { getRashiMeta } from "@/lib/vedic-helpers";
-import type { MuhurtaWindowPayload } from "@/types/muhurta";
+import type { MuhurtaStrictnessMode, MuhurtaWindowPayload } from "@/types/muhurta";
 import { MuhurtaAuditDrawer } from "./MuhurtaAuditDrawer";
 
 interface MuhurtaWindowCardProps {
   slot: MuhurtaWindowPayload;
   rankIndex: number;
+  strictnessMode?: MuhurtaStrictnessMode;
   isActivePatrika: boolean;
   onViewPatrika: (slot: MuhurtaWindowPayload) => void;
 }
@@ -23,6 +28,7 @@ interface MuhurtaWindowCardProps {
 export function MuhurtaWindowCard({
   slot,
   rankIndex,
+  strictnessMode,
   isActivePatrika,
   onViewPatrika,
 }: MuhurtaWindowCardProps) {
@@ -36,6 +42,12 @@ export function MuhurtaWindowCard({
   const paryayaLabel = formatTarabalaParyayaBadge(slot.tarabala_paryaya);
   const bhadraLabel = formatBhadraVasaLabel(slot.bhadra_vasa);
   const doshaBhangas = slot.dosha_bhangas ?? [];
+  const m6Proofs = summarizeM6AuditProofs(slot, { strictness_mode: strictnessMode }).filter(
+    (item) =>
+      item.key !== "strictness_mode" &&
+      item.key !== "agnivasa" &&
+      (item.key !== "lagna_lord" || item.status !== "good"),
+  );
   const isRed = slot.verdict === "not_considerable";
 
   return (
@@ -105,8 +117,12 @@ export function MuhurtaWindowCard({
           </span>
         </div>
 
-        {/* Layer-6 Boosters, Bhadra Vasa, Paryaya & Dosha Bhanga Pills */}
-        {(boosterChips.length > 0 || paryayaLabel || bhadraLabel || doshaBhangas.length > 0) && (
+        {/* Layer-6 Boosters, Bhadra Vasa, Paryaya, Dosha Bhanga & M6 Shastra Proofs */}
+        {(boosterChips.length > 0 ||
+          paryayaLabel ||
+          bhadraLabel ||
+          doshaBhangas.length > 0 ||
+          m6Proofs.length > 0) && (
           <div className="flex flex-wrap gap-1.5">
             {boosterChips.map((chip) => (
               <span
@@ -131,6 +147,14 @@ export function MuhurtaWindowCard({
                 Dosha Bhanga ({doshaBhangas.length})
               </span>
             )}
+            {m6Proofs.map((proof) => (
+              <span
+                key={proof.key}
+                className={`border px-2 py-0.5 font-mono text-[10px] rounded-[2px] ${getMuhurtaM6ProofChipClass(proof.status)}`}
+              >
+                {proof.label}: {proof.value}
+              </span>
+            ))}
           </div>
         )}
 
@@ -154,7 +178,7 @@ export function MuhurtaWindowCard({
         </div>
       </div>
 
-      {auditOpen && <MuhurtaAuditDrawer slot={slot} />}
+      {auditOpen && <MuhurtaAuditDrawer slot={slot} strictnessMode={strictnessMode} />}
     </article>
   );
 }
