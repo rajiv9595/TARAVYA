@@ -11,7 +11,7 @@ export default function AiCouncilShellScreen() {
   const { activeProfile } = useProfiles();
 
   return (
-    <ArchivalScreen edges={["left", "right"]}>
+    <ArchivalScreen edges={["left", "right"]} bottomPadding="floatingTab">
       <View style={styles.headerBlock}>
         <Text style={ARCHIVAL_TYPOGRAPHY.eyebrow}>Neuro-Symbolic Synthesis · M4</Text>
         <Text style={ARCHIVAL_TYPOGRAPHY.pageTitle}>AI Jyotish Council</Text>

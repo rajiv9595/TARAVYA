@@ -27,6 +27,7 @@ export default function TodayScreen() {
   return (
     <ArchivalScreen
       edges={["left", "right"]}
+      bottomPadding="floatingTab"
       refreshing={loadingProfiles}
       onRefresh={() => void refreshProfiles()}
     >

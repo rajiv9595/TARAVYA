@@ -6,7 +6,7 @@ import { ARCHIVAL_SPACING, ARCHIVAL_TYPOGRAPHY } from "@/theme/archival";
 
 export default function HoraryAndMatchShellScreen() {
   return (
-    <ArchivalScreen edges={["left", "right"]}>
+    <ArchivalScreen edges={["left", "right"]} bottomPadding="floatingTab">
       <View style={styles.headerBlock}>
         <Text style={ARCHIVAL_TYPOGRAPHY.eyebrow}>Applied Horary & Synastry · M4</Text>
         <Text style={ARCHIVAL_TYPOGRAPHY.pageTitle}>Horary & Matchmaking</Text>

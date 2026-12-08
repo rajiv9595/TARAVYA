@@ -9,7 +9,12 @@ import {
   type StyleProp,
   type ViewStyle,
 } from "react-native";
-import { SafeAreaView, type Edge } from "react-native-safe-area-context";
+import {
+  SafeAreaView,
+  useSafeAreaInsets,
+  type Edge,
+} from "react-native-safe-area-context";
+import { FLOATING_TAB_BAR_CLEARANCE } from "@/components/layout/FloatingGlassTabBar";
 import { ARCHIVAL_COLORS, ARCHIVAL_SPACING } from "@/theme/archival";
 
 export interface ArchivalScreenProps {
@@ -18,6 +23,7 @@ export interface ArchivalScreenProps {
   keyboardAvoiding?: boolean;
   header?: ReactNode;
   edges?: readonly Edge[];
+  bottomPadding?: "default" | "floatingTab";
   contentContainerStyle?: StyleProp<ViewStyle>;
   refreshing?: boolean;
   onRefresh?: () => void;
@@ -29,14 +35,25 @@ export function ArchivalScreen({
   keyboardAvoiding = true,
   header,
   edges = ["top", "left", "right"],
+  bottomPadding = "default",
   contentContainerStyle,
   refreshing = false,
   onRefresh,
 }: ArchivalScreenProps) {
+  const insets = useSafeAreaInsets();
+  const extraBottomPadding =
+    bottomPadding === "floatingTab"
+      ? Math.max(insets.bottom, 12) + FLOATING_TAB_BAR_CLEARANCE
+      : ARCHIVAL_SPACING.xxl;
+
   const inner = scroll ? (
     <ScrollView
       style={styles.flex}
-      contentContainerStyle={[styles.scrollContent, contentContainerStyle]}
+      contentContainerStyle={[
+        styles.scrollContent,
+        { paddingBottom: extraBottomPadding },
+        contentContainerStyle,
+      ]}
       keyboardShouldPersistTaps="handled"
       refreshControl={
         onRefresh ? (
@@ -52,7 +69,16 @@ export function ArchivalScreen({
       {children}
     </ScrollView>
   ) : (
-    <View style={[styles.flex, styles.staticContent, contentContainerStyle]}>{children}</View>
+    <View
+      style={[
+        styles.flex,
+        styles.staticContent,
+        bottomPadding === "floatingTab" && { paddingBottom: extraBottomPadding },
+        contentContainerStyle,
+      ]}
+    >
+      {children}
+    </View>
   );
 
   const wrapped = keyboardAvoiding ? (
@@ -88,7 +114,6 @@ const styles = StyleSheet.create({
   scrollContent: {
     paddingHorizontal: ARCHIVAL_SPACING.lg,
     paddingTop: ARCHIVAL_SPACING.lg,
-    paddingBottom: ARCHIVAL_SPACING.xxl,
     gap: ARCHIVAL_SPACING.md,
   },
   staticContent: {

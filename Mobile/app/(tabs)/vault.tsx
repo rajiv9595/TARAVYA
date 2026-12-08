@@ -83,6 +83,7 @@ export default function VaultScreen() {
   return (
     <ArchivalScreen
       edges={["left", "right"]}
+      bottomPadding="floatingTab"
       refreshing={loadingProfiles}
       onRefresh={() => {
         void refreshProfiles();

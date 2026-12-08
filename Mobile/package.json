@@ -20,8 +20,10 @@
     "@react-native-async-storage/async-storage": "2.2.0",
     "@taravya/shared": "*",
     "expo": "58.1.1",
+    "expo-blur": "~58.0.6",
     "expo-constants": "~58.0.16",
     "expo-font": "~58.0.12",
+    "expo-glass-effect": "~58.0.6",
     "expo-linking": "~58.0.17",
     "expo-router": "~58.0.34",
     "expo-secure-store": "~58.0.3",
@@ -34,6 +36,7 @@
     "react-native-reanimated": "4.7.1",
     "react-native-safe-area-context": "~5.11.1",
     "react-native-screens": "~4.30.1",
+    "react-native-svg": "15.16.0",
     "react-native-worklets": "0.13.0"
   },
   "devDependencies": {

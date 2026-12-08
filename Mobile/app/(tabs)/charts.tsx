@@ -1,46 +1,404 @@
-import { SIDEREAL_AYANAMSA_OPTIONS } from "@taravya/shared/helpers/vedic-helpers";
+import { extractApiErrorMessage } from "@taravya/shared/helpers/api-errors";
+import {
+  buildDefaultJaiminiRequest,
+  buildDefaultKPRequest,
+  buildDefaultNumerologyRequest,
+  buildDefaultWesternRequest,
+} from "@taravya/shared/helpers/multi-system-helpers";
+import {
+  buildDefaultVedicRequest,
+  SIDEREAL_AYANAMSA_OPTIONS,
+} from "@taravya/shared/helpers/vedic-helpers";
+import type {
+  JaiminiChartPayload,
+  KPChartPayload,
+  NumerologyChartPayload,
+  WesternChartPayload,
+} from "@taravya/shared/types/multi-system";
+import type {
+  AyanamsaOption,
+  VedicChartPayload,
+} from "@taravya/shared/types/vedic";
 import { router } from "expo-router";
-import { StyleSheet, Text, View } from "react-native";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  ActivityIndicator,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
+import { JaiminiStudyPanel } from "@/components/charts/JaiminiStudyPanel";
+import { KpStudyPanel } from "@/components/charts/KpStudyPanel";
+import { NumerologyStudyPanel } from "@/components/charts/NumerologyStudyPanel";
+import { VedicStudyPanel } from "@/components/charts/VedicStudyPanel";
+import { WesternStudyPanel } from "@/components/charts/WesternStudyPanel";
 import { ArchivalBadge } from "@/components/ui/ArchivalBadge";
 import { ArchivalButton } from "@/components/ui/ArchivalButton";
 import { ArchivalCard } from "@/components/ui/ArchivalCard";
 import { ArchivalScreen } from "@/components/ui/ArchivalScreen";
 import { useProfiles } from "@/context/ProfileContext";
-import { ARCHIVAL_SPACING, ARCHIVAL_TYPOGRAPHY } from "@/theme/archival";
+import { mobileApi } from "@/lib/api";
+import {
+  buildMobileChartCacheKey,
+  CHART_SYSTEM_TABS,
+  type ChartSystemKey,
+  resolveTodayIsoDate,
+} from "@/lib/chart-helpers";
+import {
+  ARCHIVAL_COLORS,
+  ARCHIVAL_FONT_FAMILIES,
+  ARCHIVAL_RADII,
+  ARCHIVAL_SPACING,
+  ARCHIVAL_TYPOGRAPHY,
+} from "@/theme/archival";
 
-export default function ChartsShellScreen() {
-  const { activeProfile, preferences } = useProfiles();
+type CachedChartData =
+  | { system: "vedic"; payload: VedicChartPayload; cacheStatus: string | null }
+  | { system: "kp"; payload: KPChartPayload; cacheStatus: string | null }
+  | { system: "jaimini"; payload: JaiminiChartPayload; cacheStatus: string | null }
+  | { system: "western"; payload: WesternChartPayload; cacheStatus: string | null }
+  | {
+      system: "numerology";
+      chaldean: NumerologyChartPayload;
+      pythagorean: NumerologyChartPayload;
+      cacheStatus: string | null;
+    };
+
+export default function ChartsWorkspaceScreen() {
+  const { activeProfile, preferences, setChartStyle, setSwitcherOpen } = useProfiles();
+
+  const [activeSystem, setActiveSystem] = useState<ChartSystemKey>("vedic");
+  const [chartCache, setChartCache] = useState<Record<string, CachedChartData>>({});
+  const [errorState, setErrorState] = useState<{ key: string; message: string } | null>(
+    null,
+  );
+  const [manualRefreshing, setManualRefreshing] = useState(false);
 
   const ayanamsaLabel =
     SIDEREAL_AYANAMSA_OPTIONS.find((opt) => opt.value === preferences.ayanamsa)?.label ??
     preferences.ayanamsa;
 
+  const numerologyTargetDate = useMemo(
+    () =>
+      activeProfile ? resolveTodayIsoDate(activeProfile.iana_timezone || "UTC") : "",
+    [activeProfile],
+  );
+
+  const activeCacheKey = useMemo(() => {
+    if (!activeProfile) {
+      return null;
+    }
+    if (activeSystem === "kp") {
+      return buildMobileChartCacheKey({
+        profileId: activeProfile.id,
+        ayanamsa: "krishnamurti",
+        system: "kp",
+      });
+    }
+    if (activeSystem === "western") {
+      return buildMobileChartCacheKey({
+        profileId: activeProfile.id,
+        ayanamsa: "tropical",
+        system: "western",
+      });
+    }
+    if (activeSystem === "numerology") {
+      return buildMobileChartCacheKey({
+        profileId: activeProfile.id,
+        ayanamsa: "none",
+        system: "numerology",
+        subVariant: numerologyTargetDate,
+      });
+    }
+    return buildMobileChartCacheKey({
+      profileId: activeProfile.id,
+      ayanamsa: preferences.ayanamsa,
+      system: activeSystem,
+    });
+  }, [activeProfile, activeSystem, preferences.ayanamsa, numerologyTargetDate]);
+
+  const fetchSystemData = useCallback(
+    async (
+      profileId: string,
+      system: ChartSystemKey,
+      ayanamsa: AyanamsaOption,
+      targetDate: string,
+    ): Promise<CachedChartData> => {
+      if (system === "vedic") {
+        const res = await mobileApi.fetchVedicChart({
+          ...buildDefaultVedicRequest(profileId),
+          ayanamsa,
+          vimshottari_max_level: 3,
+        });
+        return {
+          system: "vedic",
+          payload: res.chart.payload,
+          cacheStatus: res.headerCacheStatus ?? res.chart.cache_status,
+        };
+      }
+      if (system === "kp") {
+        const res = await mobileApi.fetchKPChart(buildDefaultKPRequest(profileId));
+        return {
+          system: "kp",
+          payload: res.chart.payload,
+          cacheStatus: res.headerCacheStatus ?? res.chart.cache_status,
+        };
+      }
+      if (system === "jaimini") {
+        const res = await mobileApi.fetchJaiminiChart({
+          ...buildDefaultJaiminiRequest(profileId),
+          ayanamsa,
+        });
+        return {
+          system: "jaimini",
+          payload: res.chart.payload,
+          cacheStatus: res.headerCacheStatus ?? res.chart.cache_status,
+        };
+      }
+      if (system === "western") {
+        const res = await mobileApi.fetchWesternChart(
+          buildDefaultWesternRequest(profileId),
+        );
+        return {
+          system: "western",
+          payload: res.chart.payload,
+          cacheStatus: res.headerCacheStatus ?? res.chart.cache_status,
+        };
+      }
+
+      const [chRes, pyRes] = await Promise.all([
+        mobileApi.fetchNumerologyChart({
+          ...buildDefaultNumerologyRequest(profileId, targetDate),
+          system: "chaldean",
+        }),
+        mobileApi.fetchNumerologyChart({
+          ...buildDefaultNumerologyRequest(profileId, targetDate),
+          system: "pythagorean",
+        }),
+      ]);
+      return {
+        system: "numerology",
+        chaldean: chRes.chart.payload,
+        pythagorean: pyRes.chart.payload,
+        cacheStatus: chRes.headerCacheStatus ?? chRes.chart.cache_status,
+      };
+    },
+    [],
+  );
+
+  const activeEntry = activeCacheKey ? chartCache[activeCacheKey] ?? null : null;
+  const activeError =
+    activeCacheKey && errorState?.key === activeCacheKey ? errorState.message : null;
+  const needsAutoFetch = Boolean(activeProfile && activeCacheKey && !activeEntry && !activeError);
+  const loadingChart = manualRefreshing || needsAutoFetch;
+
+  useEffect(() => {
+    if (!activeProfile || !activeCacheKey || activeEntry || activeError) {
+      return;
+    }
+
+    let cancelled = false;
+    const targetKey = activeCacheKey;
+    const profileId = activeProfile.id;
+    const system = activeSystem;
+    const ayanamsa = preferences.ayanamsa;
+    const targetDate = numerologyTargetDate;
+
+    void (async () => {
+      try {
+        const fetched = await fetchSystemData(profileId, system, ayanamsa, targetDate);
+        if (!cancelled) {
+          setChartCache((prev) => ({ ...prev, [targetKey]: fetched }));
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setErrorState({
+            key: targetKey,
+            message: extractApiErrorMessage(err, "Unable to compute chart right now."),
+          });
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    activeProfile,
+    activeCacheKey,
+    activeEntry,
+    activeError,
+    activeSystem,
+    preferences.ayanamsa,
+    numerologyTargetDate,
+    fetchSystemData,
+  ]);
+
+  const handleRefresh = useCallback(async () => {
+    if (!activeProfile || !activeCacheKey) {
+      return;
+    }
+    setManualRefreshing(true);
+    setErrorState((prev) => (prev?.key === activeCacheKey ? null : prev));
+    try {
+      const fetched = await fetchSystemData(
+        activeProfile.id,
+        activeSystem,
+        preferences.ayanamsa,
+        numerologyTargetDate,
+      );
+      setChartCache((prev) => ({ ...prev, [activeCacheKey]: fetched }));
+    } catch (err) {
+      setErrorState({
+        key: activeCacheKey,
+        message: extractApiErrorMessage(err, "Unable to refresh chart right now."),
+      });
+    } finally {
+      setManualRefreshing(false);
+    }
+  }, [
+    activeProfile,
+    activeCacheKey,
+    activeSystem,
+    preferences.ayanamsa,
+    numerologyTargetDate,
+    fetchSystemData,
+  ]);
+
   return (
-    <ArchivalScreen edges={["left", "right"]}>
+    <ArchivalScreen
+      edges={["left", "right"]}
+      bottomPadding="floatingTab"
+      refreshing={manualRefreshing}
+      onRefresh={() => void handleRefresh()}
+    >
       <View style={styles.headerBlock}>
-        <Text style={ARCHIVAL_TYPOGRAPHY.eyebrow}>Native SVG Kundli Suite · M2</Text>
-        <Text style={ARCHIVAL_TYPOGRAPHY.pageTitle}>Charts & Systems</Text>
+        <Text style={ARCHIVAL_TYPOGRAPHY.eyebrow}>Native Swiss Ephemeris Suite</Text>
+        <Text style={ARCHIVAL_TYPOGRAPHY.pageTitle}>Charts & Multi-System Study</Text>
       </View>
 
-      <ArchivalCard style={styles.cardGap}>
-        <ArchivalBadge label="Preferences Ready" tone="sage" />
-        <Text style={ARCHIVAL_TYPOGRAPHY.sectionTitle}>
-          {activeProfile ? activeProfile.name : "No Birth Profile Selected"}
-        </Text>
-        <Text style={ARCHIVAL_TYPOGRAPHY.bodyMuted}>
-          Default Chart Layout:{" "}
-          {preferences.chartStyle === "south" ? "South Indian" : "North Indian"} · Sidereal Ayanamsa: {ayanamsaLabel}.
-        </Text>
-        <Text style={ARCHIVAL_TYPOGRAPHY.bodyMuted}>
-          Native SVG Rashi / Navamsha / Shodashvarga wheels, Vimshottari timelines, KP Cusps, Jaimini Karakas, Western Tropical charts, and Numerology land in Mobile M2.
-        </Text>
-        <ArchivalButton
-          label="Adjust Chart Defaults in Vault"
-          variant="secondary"
-          compact
-          onPress={() => router.push("/(tabs)/vault")}
-        />
-      </ArchivalCard>
+      {!activeProfile ? (
+        <ArchivalCard variant="inset" style={styles.emptyCard}>
+          <ArchivalBadge label="No Active Profile" tone="gold" />
+          <Text style={ARCHIVAL_TYPOGRAPHY.sectionTitle}>Select or Create a Birth Profile</Text>
+          <Text style={ARCHIVAL_TYPOGRAPHY.bodyMuted}>
+            Native Vedic D1–D60, KP 249, Jaimini Karakas, Western Tropical wheels, and Numerology require an active Birth Profile.
+          </Text>
+          <ArchivalButton
+            label="Open Birth Profile Vault"
+            onPress={() => router.push("/(tabs)/vault")}
+          />
+        </ArchivalCard>
+      ) : (
+        <>
+          <ArchivalCard style={styles.contextBar}>
+            <View style={styles.contextRow}>
+              <View style={styles.flexOne}>
+                <Text style={styles.profileTitle} numberOfLines={1}>
+                  {activeProfile.name}
+                </Text>
+                <Text style={styles.contextMono} numberOfLines={1}>
+                  {activeProfile.birth_date} · {activeProfile.birth_time} ·{" "}
+                  {activeSystem === "kp"
+                    ? "KP Ayanamsa"
+                    : activeSystem === "western"
+                      ? "Tropical"
+                      : activeSystem === "numerology"
+                        ? "Name + Birth"
+                        : ayanamsaLabel}
+                </Text>
+              </View>
+              <ArchivalButton
+                label="Switch"
+                variant="secondary"
+                compact
+                onPress={() => setSwitcherOpen(true)}
+              />
+            </View>
+
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.railContent}
+            >
+              {CHART_SYSTEM_TABS.map((tab) => {
+                const active = activeSystem === tab.key;
+                return (
+                  <Pressable
+                    key={tab.key}
+                    onPress={() => setActiveSystem(tab.key)}
+                    style={[styles.systemPill, active && styles.systemPillActive]}
+                  >
+                    <Text
+                      style={[styles.systemLabel, active && styles.systemLabelActive]}
+                    >
+                      {tab.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          </ArchivalCard>
+
+          {activeError ? (
+            <ArchivalCard variant="crimson" style={styles.errorCard}>
+              <Text style={styles.errorText}>{activeError}</Text>
+              <ArchivalButton
+                label="Retry Computation"
+                variant="secondary"
+                compact
+                onPress={() => void handleRefresh()}
+              />
+            </ArchivalCard>
+          ) : null}
+
+          {loadingChart && !activeEntry ? (
+            <ArchivalCard style={styles.loadingCard}>
+              <ActivityIndicator size="small" color={ARCHIVAL_COLORS.crimson} />
+              <Text style={ARCHIVAL_TYPOGRAPHY.bodyMuted}>
+                Computing {CHART_SYSTEM_TABS.find((t) => t.key === activeSystem)?.label} chart via Swiss Ephemeris…
+              </Text>
+            </ArchivalCard>
+          ) : null}
+
+          {activeEntry?.system === "vedic" ? (
+            <VedicStudyPanel
+              chart={activeEntry.payload}
+              ayanamsaLabel={ayanamsaLabel}
+              chartStyle={preferences.chartStyle}
+              onChangeChartStyle={(style) => void setChartStyle(style)}
+            />
+          ) : null}
+
+          {activeEntry?.system === "kp" ? (
+            <KpStudyPanel
+              chart={activeEntry.payload}
+              chartStyle={preferences.chartStyle}
+              onChangeChartStyle={(style) => void setChartStyle(style)}
+            />
+          ) : null}
+
+          {activeEntry?.system === "jaimini" ? (
+            <JaiminiStudyPanel
+              chart={activeEntry.payload}
+              ayanamsaLabel={ayanamsaLabel}
+            />
+          ) : null}
+
+          {activeEntry?.system === "western" ? (
+            <WesternStudyPanel chart={activeEntry.payload} />
+          ) : null}
+
+          {activeEntry?.system === "numerology" ? (
+            <NumerologyStudyPanel
+              chaldean={activeEntry.chaldean}
+              pythagorean={activeEntry.pythagorean}
+            />
+          ) : null}
+        </>
+      )}
     </ArchivalScreen>
   );
 }
@@ -49,7 +407,70 @@ const styles = StyleSheet.create({
   headerBlock: {
     gap: 3,
   },
-  cardGap: {
+  emptyCard: {
     gap: ARCHIVAL_SPACING.sm,
+  },
+  contextBar: {
+    gap: ARCHIVAL_SPACING.sm,
+  },
+  contextRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: ARCHIVAL_SPACING.sm,
+  },
+  flexOne: {
+    flex: 1,
+  },
+  profileTitle: {
+    fontFamily: ARCHIVAL_FONT_FAMILIES.serifSemiBold,
+    fontSize: 16,
+    color: ARCHIVAL_COLORS.ink,
+  },
+  contextMono: {
+    fontFamily: ARCHIVAL_FONT_FAMILIES.monoRegular,
+    fontSize: 11,
+    fontVariant: ["tabular-nums"],
+    color: ARCHIVAL_COLORS.inkMuted,
+    marginTop: 2,
+  },
+  railContent: {
+    gap: ARCHIVAL_SPACING.xs,
+    paddingTop: 2,
+  },
+  systemPill: {
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+    borderWidth: 1,
+    borderColor: ARCHIVAL_COLORS.border,
+    borderRadius: ARCHIVAL_RADII.sm,
+    backgroundColor: ARCHIVAL_COLORS.parchment,
+  },
+  systemPillActive: {
+    borderColor: ARCHIVAL_COLORS.crimson,
+    backgroundColor: ARCHIVAL_COLORS.crimsonSoft,
+  },
+  systemLabel: {
+    fontFamily: ARCHIVAL_FONT_FAMILIES.sansMedium,
+    fontSize: 12.5,
+    color: ARCHIVAL_COLORS.inkMuted,
+  },
+  systemLabelActive: {
+    fontFamily: ARCHIVAL_FONT_FAMILIES.sansSemiBold,
+    color: ARCHIVAL_COLORS.crimson,
+  },
+  loadingCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: ARCHIVAL_SPACING.md,
+  },
+  errorCard: {
+    gap: ARCHIVAL_SPACING.sm,
+  },
+  errorText: {
+    fontFamily: ARCHIVAL_FONT_FAMILIES.sansMedium,
+    fontSize: 13,
+    lineHeight: 18,
+    color: ARCHIVAL_COLORS.crimson,
   },
 });
