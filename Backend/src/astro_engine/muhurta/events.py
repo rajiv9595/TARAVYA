@@ -64,6 +64,9 @@ MethodologyId = Literal[
 ]
 HouseEntryType = Literal["nutan", "jeerna"]
 DoorFacingDirection = Literal["east", "south", "west", "north"]
+PriestTier = Literal["uttama", "shubha"]
+MuhurtaSearchMode = Literal["find_best", "check_date"]
+MuhurtaDateVerdict = Literal["good_date", "avoid_date"]
 
 
 # Weekday number (Sunday=1 .. Saturday=7) used by Panchaka Rahita.
@@ -600,6 +603,7 @@ class MahadoshaAudit:
     tithi_gandanta: bool = False
     lagna_tyajya: bool = False
     mahadosha_flags: tuple[str, ...] = ()
+    advisory_doshas: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -712,6 +716,9 @@ class MuhurtaWindow:
     gulika_kalam_overlap: bool = False
     applied_rule_provenance_ids: tuple[str, ...] = ()
     conflict_resolutions: tuple[str, ...] = ()
+    priest_tier: PriestTier | None = None
+    auspicious_highlights: tuple[str, ...] = ()
+    curated_rank: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -766,9 +773,10 @@ class MuhurtaSearchConfig:
     include_rejected_windows: bool = False
     primary_partner_role: Literal["bride", "groom"] = "bride"
     strictness_mode: MuhurtaStrictnessMode = "standard"
-    methodology_id: MethodologyId = "legacy_v1_7"
+    methodology_id: MethodologyId = "telugu_amanta_purohita_v1"
     house_entry_type: HouseEntryType = "nutan"
     door_facing: DoorFacingDirection | None = None
+    mode: MuhurtaSearchMode = "find_best"
 
 
 @dataclass(frozen=True, slots=True)
@@ -785,8 +793,13 @@ class MuhurtaSearchResult:
     summary: MuhurtaSearchSummary
     daily_overview: tuple[MuhurtaDailyOverview, ...]
     windows: tuple[MuhurtaWindow, ...]
-    methodology_id: MethodologyId = "legacy_v1_7"
-    methodology_version: str = "1.7.0-legacy"
-    calendar_system: str = "mixed_legacy_purnimanta_bridge"
+    methodology_id: MethodologyId = "telugu_amanta_purohita_v1"
+    methodology_version: str = "1.0.0"
+    calendar_system: str = "amanta"
     observer_latitude: float | None = None
     observer_longitude: float | None = None
+    mode: MuhurtaSearchMode = "find_best"
+    date_verdict: MuhurtaDateVerdict | None = None
+    avoid_reasons_plain: tuple[str, ...] = ()
+    nearest_good_window: MuhurtaWindow | None = None
+    curated_windows: tuple[MuhurtaWindow, ...] = ()

@@ -11,13 +11,16 @@ import {
   buildPatrikaPdfRequestFromWindow,
   formatMuhurtaDuration,
   formatMuhurtaLocalTimeRange,
-  MUHURTA_VERDICT_STYLES,
+  getWindowHighlights,
   PATRIKA_SCRIPT_OPTIONS,
+  PRIEST_TIER_STYLES,
+  resolveWindowPriestTier,
   summarizeBalaTraya,
   summarizeDoshaBhangas,
   summarizeM6AuditProofs,
 } from "@/lib/muhurta-helpers";
 import {
+  formatTraditionLabel,
   getLayer6BoosterChips,
   getLocalizedPatrikaLabels,
   getMuhurtaM6ProofChipClass,
@@ -99,11 +102,13 @@ export function SumuhurtamPatrikaCard({
 
   const labels = getLocalizedPatrikaLabels(script);
   const scriptFontFamily = getPatrikaScriptFontFamily(script);
-  const verdictStyle = MUHURTA_VERDICT_STYLES[slot.verdict];
+  const priestTier = resolveWindowPriestTier(slot);
+  const tierStyle = PRIEST_TIER_STYLES[priestTier];
   const lagnaMeta = getRashiMeta(slot.lagna_rashi);
   const d9Meta = getRashiMeta(slot.d9_lagna_rashi);
   const timeRange = formatMuhurtaLocalTimeRange(slot);
   const boosters = getLayer6BoosterChips(slot);
+  const highlights = getWindowHighlights(slot);
   const { varga, basePlanets } = buildMuhurtaVargaAdapter(slot.kundli_snapshot);
 
   const l2 = slot.scorecard.layer_2_panchanga;
@@ -118,7 +123,7 @@ export function SumuhurtamPatrikaCard({
     strictness_mode: searchRequest.strictness_mode,
     house_entry_type: searchRequest.house_entry_type,
     door_facing: searchRequest.door_facing,
-  });
+  }).filter((p) => p.key !== "strictness_mode" && p.status !== "caution");
 
   const formatBodies = (bodies: readonly VedicPlanetKey[]) =>
     bodies.length === 0 ? "Clean (Empty)" : bodies.map((b) => PLANET_DISPLAY[b].abbr).join(", ");
@@ -284,12 +289,12 @@ export function SumuhurtamPatrikaCard({
               <span
                 className="inline-block border px-3.5 py-1 text-[12px] font-bold tracking-wide rounded-[2px]"
                 style={{
-                  backgroundColor: verdictStyle.badgeBg,
-                  borderColor: verdictStyle.badgeBorder,
-                  color: verdictStyle.badgeText,
+                  backgroundColor: tierStyle.badgeBg,
+                  borderColor: tierStyle.badgeBorder,
+                  color: tierStyle.badgeText,
                 }}
               >
-                {labels.verdictSeals[slot.verdict]} · {slot.score}/100
+                {labels.priestSeals[priestTier]}
               </span>
             </div>
           </header>
@@ -503,9 +508,9 @@ export function SumuhurtamPatrikaCard({
                     Kendra Benefics: {formatBodies(l4.kendra_benefics)}
                   </span>
                 </div>
-                {boosters.length > 0 && (
+                {(boosters.length > 0 || highlights.length > 0) && (
                   <div className="pt-1 flex flex-wrap gap-1.5">
-                    {boosters.map((chip) => (
+                    {(boosters.length > 0 ? boosters : highlights).map((chip) => (
                       <span
                         key={chip}
                         className="border border-[#9A6B26]/45 bg-[#FDF6E7] px-2 py-0.5 font-mono text-[10px] text-[#8C5A12] rounded-[2px]"
@@ -563,10 +568,13 @@ export function SumuhurtamPatrikaCard({
           {/* Footer Verification Stamp */}
           <footer className="border-t border-[#9A6B26]/45 pt-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-[#5C5449]">
             <span style={{ fontFamily: scriptFontFamily }}>
-              {labels.footerVerifiedPrefix} v{searchResponse.engine_version}
+              {labels.footerVerifiedPrefix} v{searchResponse.engine_version} ·{" "}
+              {searchResponse.calendar_system === "amanta" || !searchResponse.calendar_system
+                ? "Telugu Amanta"
+                : formatLabelToken(searchResponse.calendar_system)}
             </span>
             <span className="tabular-nums">
-              ETag: {searchResponse.etag.replace(/"/g, "")} · Swiss Ephemeris Deterministic
+              {formatTraditionLabel(searchResponse.methodology_id)} · Swiss Ephemeris Deterministic
             </span>
           </footer>
         </div>

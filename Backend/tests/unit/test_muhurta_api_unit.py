@@ -408,13 +408,18 @@ async def test_muhurta_search_and_multi_script_patrika_pdf(
         )
         assert r_explicit.status_code == 200
         explicit_body = r_explicit.json()
-        assert ENGINE_VERSION == "1.7.0"
-        assert explicit_body["engine_version"] == "1.7.0"
+        assert ENGINE_VERSION == "1.8.0"
+        assert explicit_body["engine_version"] == "1.8.0"
+        assert explicit_body["methodology_id"] == "telugu_amanta_purohita_v1"
+        assert explicit_body["mode"] == "find_best"
         assert explicit_body["primary_profile"] is None
         assert explicit_body["location"]["iana_timezone"] == "Asia/Kolkata"
         assert explicit_body["location"]["name"] == "Hyderabad, India"
         assert len(explicit_body["daily_overview"]) == 2
         assert len(explicit_body["windows"]) > 0
+        assert 1 <= len(explicit_body["curated_windows"]) <= 5
+        assert explicit_body["windows"][0]["priest_tier"] in ("uttama", "shubha")
+        assert len(explicit_body["windows"][0]["auspicious_highlights"]) >= 2
 
         # 2. Dual-partner Marriage search -> computed -> redis_hit -> fail-open
         req_marriage = {
@@ -519,11 +524,67 @@ async def test_muhurta_search_and_multi_script_patrika_pdf(
 
             reader = PdfReader(io.BytesIO(pdf_bytes))
             assert len(reader.pages) == 1
+            page_txt = reader.pages[0].extract_text() or ""
+            assert "/100" not in page_txt
+            assert "Caution" not in page_txt
+            assert f"TARAVYA Engine v{ENGINE_VERSION}" in page_txt
+            assert "Telugu Amanta" in page_txt
             basefonts = " ".join(_collect_embedded_basefonts(reader))
             assert "NotoSerif" in basefonts or "Nirmala" in basefonts
             assert "Devanagari" in basefonts or "Nirmala" in basefonts
             if script == "te":
                 assert "Telugu" in basefonts or "Nirmala" in basefonts
+
+        # 3b. Check My Date endpoint validation + good_date vs avoid_date + nearest_good_window
+        r_check_invalid = await client.post(
+            "/api/v1/muhurta/search",
+            json={
+                "event_type": "new_vehicle",
+                "mode": "check_date",
+                "from_date": "2026-05-14",
+                "to_date": "2026-05-16",
+                "latitude": 17.385,
+                "longitude": 78.4867,
+            },
+        )
+        assert r_check_invalid.status_code == 422
+
+        r_check_good = await client.post(
+            "/api/v1/muhurta/search",
+            json={
+                "event_type": "new_vehicle",
+                "mode": "check_date",
+                "from_date": "2026-04-23",
+                "to_date": "2026-04-23",
+                "latitude": 17.385,
+                "longitude": 78.4867,
+            },
+        )
+        assert r_check_good.status_code == 200
+        good_body = r_check_good.json()
+        assert good_body["date_verdict"] == "good_date"
+        assert good_body["avoid_reasons_plain"] == []
+        assert good_body["nearest_good_window"] is None
+        assert len(good_body["windows"]) > 0
+
+        r_check_avoid = await client.post(
+            "/api/v1/muhurta/search",
+            json={
+                "event_type": "marriage",
+                "mode": "check_date",
+                "from_date": "2026-05-09",
+                "to_date": "2026-05-09",
+                "latitude": 17.385,
+                "longitude": 78.4867,
+            },
+        )
+        assert r_check_avoid.status_code == 200
+        avoid_body = r_check_avoid.json()
+        assert avoid_body["date_verdict"] == "avoid_date"
+        assert 1 <= len(avoid_body["avoid_reasons_plain"]) <= 2
+        assert avoid_body["nearest_good_window"] is not None
+        assert avoid_body["nearest_good_window"]["local_date"] > "2026-05-09"
+        assert avoid_body["nearest_good_window"]["priest_tier"] in ("uttama", "shubha")
 
         # 4. Worst-case dense M5 + M6 payload stays strictly 1-page A4 across all 4 scripts
         from dataclasses import replace as dc_replace
@@ -637,3 +698,6 @@ async def test_muhurta_search_and_multi_script_patrika_pdf(
             )
             dense_reader = PdfReader(io.BytesIO(dense_bytes))
             assert len(dense_reader.pages) == 1, f"Dense M6 Patrika overflowed 1 page for {sc}"
+            dense_text = dense_reader.pages[0].extract_text() or ""
+            assert "/100" not in dense_text
+            assert "Caution" not in dense_text

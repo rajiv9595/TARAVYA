@@ -62,6 +62,7 @@ async def search_muhurta_endpoint(
         methodology_id=payload.methodology_id,
         house_entry_type=payload.house_entry_type,
         door_facing=payload.door_facing,
+        mode=payload.mode,
         owner_user_id=current_user.id,
     )
     response.headers["ETag"] = str(result["etag"])

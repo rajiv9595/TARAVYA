@@ -36,6 +36,28 @@ export type BhadraVasaLocation = "none" | "swarga" | "patala" | "mrityuloka";
 
 export type MuhurtaStrictnessMode = "standard" | "strict_purohita";
 
+export type MethodologyId =
+  | "legacy_v1_7"
+  | "telugu_amanta_purohita_v1"
+  | "telugu_amanta_conservative_v1";
+
+export type MuhurtaSearchMode = "find_best" | "check_date";
+
+export type MuhurtaDateVerdict = "good_date" | "avoid_date";
+
+export type PriestTier = "uttama" | "shubha";
+
+export interface MethodologyStampPayload {
+  methodology_id: MethodologyId;
+  methodology_version: string;
+  calendar_system: string;
+  ayanamsa: string;
+  observer_latitude: number;
+  observer_longitude: number;
+  observer_timezone: string;
+  engine_version: string;
+}
+
 export type HouseEntryType = "nutan" | "jeerna";
 
 export type DoorFacingDirection = "east" | "south" | "west" | "north";
@@ -81,8 +103,10 @@ export interface MuhurtaSearchRequestPayload {
   include_rejected_windows?: boolean;
   primary_partner_role?: PrimaryPartnerRole;
   strictness_mode?: MuhurtaStrictnessMode;
+  methodology_id?: MethodologyId;
   house_entry_type?: HouseEntryType;
   door_facing?: DoorFacingDirection | null;
+  mode?: MuhurtaSearchMode;
 }
 
 export interface PatrikaPdfRequestPayload {
@@ -100,6 +124,7 @@ export interface PatrikaPdfRequestPayload {
   chart_style?: PatrikaChartStyle;
   primary_partner_role?: PrimaryPartnerRole;
   strictness_mode?: MuhurtaStrictnessMode;
+  methodology_id?: MethodologyId;
   house_entry_type?: HouseEntryType;
   door_facing?: DoorFacingDirection | null;
 }
@@ -344,6 +369,12 @@ export interface MuhurtaWindowPayload {
   mahadosha_flags?: string[];
   dosha_bhangas?: DoshaBhangaEntryPayload[];
   is_abhijit_fallback?: boolean;
+  gulika_kalam_overlap?: boolean;
+  applied_rule_provenance_ids?: string[];
+  conflict_resolutions?: string[];
+  priest_tier?: PriestTier | null;
+  auspicious_highlights?: string[];
+  curated_rank?: number | null;
 }
 
 export interface MuhurtaDailyOverviewPayload {
@@ -407,7 +438,16 @@ export interface MuhurtaSearchResponsePayload {
   event_type: MuhurtaEventType;
   event_title: string;
   sanskrit_name: string;
+  mode?: MuhurtaSearchMode;
+  date_verdict?: MuhurtaDateVerdict | null;
+  avoid_reasons_plain?: string[];
+  nearest_good_window?: MuhurtaWindowPayload | null;
+  curated_windows?: MuhurtaWindowPayload[];
   strictness_mode?: MuhurtaStrictnessMode;
+  methodology_id?: MethodologyId;
+  methodology_version?: string;
+  calendar_system?: string;
+  methodology_stamp?: MethodologyStampPayload | null;
   house_entry_type?: HouseEntryType;
   door_facing?: DoorFacingDirection | null;
   date_range: MuhurtaDateRangePayload;

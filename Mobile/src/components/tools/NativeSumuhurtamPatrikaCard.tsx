@@ -4,8 +4,10 @@ import {
   buildPatrikaPdfRequestFromWindow,
   formatMuhurtaDuration,
   formatMuhurtaLocalTimeRange,
-  MUHURTA_VERDICT_STYLES,
+  getWindowHighlights,
   PATRIKA_SCRIPT_OPTIONS,
+  PRIEST_TIER_STYLES,
+  resolveWindowPriestTier,
   summarizeBalaTraya,
   summarizeDoshaBhangas,
   summarizeM6AuditProofs,
@@ -32,6 +34,7 @@ import { ArchivalCard } from "@/components/ui/ArchivalCard";
 import { mobileApi, mobileApiConfig } from "@/lib/api";
 import {
   buildPatrikaShareFilename,
+  formatMobileTraditionLabel,
   getMobileLayer6Chips,
   getMobileLocalizedPatrikaLabels,
   getMobileM6ProofTone,
@@ -112,11 +115,13 @@ export function NativeSumuhurtamPatrikaCard({
   const [shareError, setShareError] = useState<string | null>(null);
 
   const labels = getMobileLocalizedPatrikaLabels(script);
-  const verdictStyle = MUHURTA_VERDICT_STYLES[slot.verdict];
+  const priestTier = resolveWindowPriestTier(slot);
+  const tierStyle = PRIEST_TIER_STYLES[priestTier];
   const lagnaMeta = getRashiMeta(slot.lagna_rashi);
   const d9Meta = getRashiMeta(slot.d9_lagna_rashi);
   const timeRange = formatMuhurtaLocalTimeRange(slot);
   const boosters = getMobileLayer6Chips(slot);
+  const highlights = getWindowHighlights(slot);
   const { varga, basePlanets } = buildMuhurtaVargaAdapter(slot.kundli_snapshot);
 
   const l1 = slot.scorecard.layer_1_macro;
@@ -131,7 +136,7 @@ export function NativeSumuhurtamPatrikaCard({
     strictness_mode: searchRequest.strictness_mode,
     house_entry_type: searchRequest.house_entry_type,
     door_facing: searchRequest.door_facing,
-  });
+  }).filter((p) => p.key !== "strictness_mode" && p.status !== "caution");
 
   const handleSharePatrikaPdf = async () => {
     if (sharingPdf) {
@@ -312,13 +317,13 @@ export function NativeSumuhurtamPatrikaCard({
               style={[
                 styles.verdictSeal,
                 {
-                  backgroundColor: verdictStyle.badgeBg,
-                  borderColor: verdictStyle.badgeBorder,
+                  backgroundColor: tierStyle.badgeBg,
+                  borderColor: tierStyle.badgeBorder,
                 },
               ]}
             >
-              <Text style={[styles.verdictSealText, { color: verdictStyle.badgeText }]}>
-                {labels.verdictSeals[slot.verdict]} · {slot.score}/100
+              <Text style={[styles.verdictSealText, { color: tierStyle.badgeText }]}>
+                {labels.priestSeals[priestTier]}
               </Text>
             </View>
           </View>
@@ -413,7 +418,7 @@ export function NativeSumuhurtamPatrikaCard({
                 label={`7th: ${formatBodiesAbbr(l4.seventh_house_planets)}`}
                 tone={l4.seventh_house_planets.length === 0 ? "sage" : "gold"}
               />
-              {boosters.slice(0, 3).map((b) => (
+              {(boosters.length > 0 ? boosters : highlights).slice(0, 3).map((b) => (
                 <ArchivalBadge key={b} label={b} tone="gold" />
               ))}
               {doshaBhangaLines.length > 0 ? (
@@ -457,10 +462,13 @@ export function NativeSumuhurtamPatrikaCard({
           {/* Footer Verification Stamp */}
           <View style={styles.footerRow}>
             <Text style={styles.footerText}>
-              {labels.footerVerifiedPrefix} v{searchResponse.engine_version}
+              {labels.footerVerifiedPrefix} v{searchResponse.engine_version} ·{" "}
+              {searchResponse.calendar_system === "amanta" || !searchResponse.calendar_system
+                ? "Telugu Amanta"
+                : formatLabelToken(searchResponse.calendar_system)}
             </Text>
-            <Text style={styles.footerMono}>
-              {searchResponse.etag.replace(/"/g, "").slice(0, 12)}
+            <Text style={styles.footerMono} numberOfLines={1}>
+              {formatMobileTraditionLabel(searchResponse.methodology_id)}
             </Text>
           </View>
         </View>

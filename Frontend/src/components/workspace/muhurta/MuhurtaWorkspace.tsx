@@ -6,21 +6,29 @@ import { SystemErrorBanner, SystemLoadingPanel } from "@/components/workspace/sh
 import type { SystemErrorBannerState } from "@/hooks/useSystemChartCache";
 import { fetchMuhurtaSearch } from "@/lib/api-client";
 import { TaravyaApiError } from "@/lib/api-errors";
-import { buildDefaultMuhurtaRequest } from "@/lib/muhurta-helpers";
 import {
-  filterMuhurtaWindows,
-  getPrimaryRedBlockersSummary,
-  type MuhurtaSortMode,
-  pickTopMuhurtaWindow,
+  buildDefaultMuhurtaRequest,
+  formatMuhurtaDuration,
+  formatMuhurtaLocalTimeRange,
+  getWindowHighlights,
+  PRIEST_TIER_STYLES,
+  resolveWindowPriestTier,
+} from "@/lib/muhurta-helpers";
+import {
+  formatTraditionLabel,
+  pickBestDefaultPatrikaWindow,
+  pickCuratedWindows,
+  sortMuhurtaWindows,
 } from "@/lib/muhurta-ui-helpers";
+import { getRashiMeta } from "@/lib/vedic-helpers";
 import type {
   DoorFacingDirection,
   HouseEntryType,
+  MethodologyId,
   MuhurtaEventType,
+  MuhurtaSearchMode,
   MuhurtaSearchRequestPayload,
   MuhurtaSearchResponsePayload,
-  MuhurtaStrictnessMode,
-  MuhurtaVerdict,
   MuhurtaWindowPayload,
   PrimaryPartnerRole,
 } from "@/types/muhurta";
@@ -30,7 +38,6 @@ import {
   type LocationOverrideState,
   MuhurtaSearchControls,
 } from "./MuhurtaSearchControls";
-import { MuhurtaVerdictHeatmap } from "./MuhurtaVerdictHeatmap";
 import { MuhurtaWindowCard } from "./MuhurtaWindowCard";
 import { SumuhurtamPatrikaCard } from "./SumuhurtamPatrikaCard";
 
@@ -51,17 +58,20 @@ export function MuhurtaWorkspace({ profiles, activeProfile }: MuhurtaWorkspacePr
   const initialDefaults = buildDefaultMuhurtaRequest({
     event_type: "general_auspicious",
     profile_id: activeProfile?.id ?? null,
+    mode: "find_best",
+    methodology_id: "telugu_amanta_purohita_v1",
   });
 
+  const [searchMode, setSearchMode] = useState<MuhurtaSearchMode>(initialDefaults.mode ?? "find_best");
   const [eventType, setEventType] = useState<MuhurtaEventType>(initialDefaults.event_type);
   const [fromDate, setFromDate] = useState<string>(initialDefaults.from_date);
   const [toDate, setToDate] = useState<string>(initialDefaults.to_date);
   const [secondaryProfileId, setSecondaryProfileId] = useState<string | null>(null);
   const [primaryPartnerRole, setPrimaryPartnerRole] = useState<PrimaryPartnerRole>("bride");
-  const [ayanamsa, setAyanamsa] = useState<AyanamsaOption>(initialDefaults.ayanamsa ?? "lahiri");
-  const [strictnessMode, setStrictnessMode] = useState<MuhurtaStrictnessMode>(
-    initialDefaults.strictness_mode ?? "standard",
+  const [methodologyId, setMethodologyId] = useState<MethodologyId>(
+    initialDefaults.methodology_id ?? "telugu_amanta_purohita_v1",
   );
+  const [ayanamsa, setAyanamsa] = useState<AyanamsaOption>(initialDefaults.ayanamsa ?? "lahiri");
   const [houseEntryType, setHouseEntryType] = useState<HouseEntryType>(
     initialDefaults.house_entry_type ?? "nutan",
   );
@@ -69,27 +79,24 @@ export function MuhurtaWorkspace({ profiles, activeProfile }: MuhurtaWorkspacePr
     initialDefaults.door_facing ?? null,
   );
   const [daytimeOnly, setDaytimeOnly] = useState<boolean>(false);
-  const [includeCautionWindows, setIncludeCautionWindows] = useState<boolean>(true);
-  const [showRejectedWindows, setShowRejectedWindows] = useState<boolean>(false);
   const [locationOverride, setLocationOverride] = useState<LocationOverrideState | null>(null);
 
   const [isSearching, setIsSearching] = useState<boolean>(false);
   const [searchError, setSearchError] = useState<SystemErrorBannerState | null>(null);
   const [resultBundle, setResultBundle] = useState<SearchBundleState | null>(null);
 
-  const [selectedDate, setSelectedDate] = useState<string | null>(null);
-  const [verdictFilter, setVerdictFilter] = useState<MuhurtaVerdict | "all">("all");
-  const [sortMode, setSortMode] = useState<MuhurtaSortMode>("best_first");
+  const [showAllTimings, setShowAllTimings] = useState<boolean>(false);
   const [activePatrikaSlot, setActivePatrikaSlot] = useState<MuhurtaWindowPayload | null>(null);
 
   const effectiveSecondaryProfileId =
     secondaryProfileId && secondaryProfileId !== activeProfile?.id ? secondaryProfileId : null;
 
   const runMuhurtaSearch = async () => {
-    const req: MuhurtaSearchRequestPayload = {
+    const req = buildDefaultMuhurtaRequest({
       event_type: eventType,
+      mode: searchMode,
       from_date: fromDate,
-      to_date: toDate,
+      to_date: searchMode === "check_date" ? fromDate : toDate,
       profile_id: activeProfile?.id ?? null,
       secondary_profile_id: activeProfile ? effectiveSecondaryProfileId : null,
       latitude: locationOverride?.latitude ?? null,
@@ -98,25 +105,20 @@ export function MuhurtaWorkspace({ profiles, activeProfile }: MuhurtaWorkspacePr
       location_name: locationOverride?.placeName ?? null,
       ayanamsa,
       daytime_only: daytimeOnly,
-      min_window_minutes: 10,
-      include_caution_windows: includeCautionWindows,
-      include_rejected_windows: showRejectedWindows,
       primary_partner_role: eventType === "marriage" ? primaryPartnerRole : "bride",
-      strictness_mode: strictnessMode,
+      methodology_id: methodologyId,
       house_entry_type: eventType === "griha_pravesh" ? houseEntryType : "nutan",
       door_facing: eventType === "griha_pravesh" ? doorFacing : null,
-    };
+    });
 
     setIsSearching(true);
     setSearchError(null);
-    setSelectedDate(null);
-    setVerdictFilter("all");
+    setShowAllTimings(false);
 
     try {
       const response = await fetchMuhurtaSearch(apiAuth, req);
       setResultBundle({ request: req, response });
-      // Auto-focus top-ranked valid window for SumuhurtamPatrikaCard
-      setActivePatrikaSlot(pickTopMuhurtaWindow(response.windows));
+      setActivePatrikaSlot(pickBestDefaultPatrikaWindow(response));
     } catch (err) {
       if (err instanceof TaravyaApiError) {
         setSearchError({
@@ -141,27 +143,29 @@ export function MuhurtaWorkspace({ profiles, activeProfile }: MuhurtaWorkspacePr
     patrikaSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
 
-  const visibleWindows = resultBundle
-    ? filterMuhurtaWindows(resultBundle.response.windows, {
-        selectedDate,
-        verdictFilter,
-        showRejected: showRejectedWindows,
-        sortMode,
-      })
+  const validWindows = resultBundle
+    ? sortMuhurtaWindows(
+        resultBundle.response.windows.filter((w) => w.verdict !== "not_considerable"),
+        "best_first",
+      )
     : [];
+  const curatedWindows = resultBundle ? pickCuratedWindows(resultBundle.response) : [];
+  const displayedWindows =
+    showAllTimings || curatedWindows.length === 0 ? validWindows : curatedWindows;
 
-  const allRedBlockers =
-    resultBundle && activePatrikaSlot === null
-      ? getPrimaryRedBlockersSummary(resultBundle.response.daily_overview)
-      : [];
+  const isCheckDateAvoid =
+    resultBundle?.response.mode === "check_date" &&
+    resultBundle.response.date_verdict === "avoid_date";
+  const nearestGoodWindow = resultBundle?.response.nearest_good_window ?? null;
+  const avoidReasons = resultBundle?.response.avoid_reasons_plain ?? [];
 
   return (
     <div className="space-y-5">
-      {/* Page Title Ledger Header */}
+      {/* Page Title Header */}
       <header className="border border-[#D8CFC0] bg-[#FAF7F0] rounded-[3px] px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
         <div>
           <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#9A6B26]">
-            Classical Electional Astrology · Muhurta Shastra
+            Vedic Electional Astrology · Sumuhurtam
           </span>
           <h1 className="font-serif text-[22px] font-semibold text-[#1E1B18]">
             Sumuhurtam &amp; Ceremonial Patrika Workspace
@@ -169,11 +173,11 @@ export function MuhurtaWorkspace({ profiles, activeProfile }: MuhurtaWorkspacePr
         </div>
         {resultBundle && (
           <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] text-[#5C5449] tabular-nums">
-            <span className="border border-[#D8CFC0] bg-[#F5F0E6] px-2 py-0.5 rounded-[2px]">
-              Engine v{resultBundle.response.engine_version}
+            <span className="border border-[#D8CFC0] bg-[#F5F0E6] px-2.5 py-0.5 rounded-[2px]">
+              {formatTraditionLabel(resultBundle.response.methodology_id)}
             </span>
             <span className="border border-[#D8CFC0] bg-[#F5F0E6] px-2 py-0.5 rounded-[2px]">
-              {resultBundle.response.cache_status === "redis_hit" ? "Cache Hit" : "Computed"}
+              v{resultBundle.response.engine_version}
             </span>
           </div>
         )}
@@ -183,20 +187,20 @@ export function MuhurtaWorkspace({ profiles, activeProfile }: MuhurtaWorkspacePr
       <MuhurtaSearchControls
         profiles={profiles}
         activeProfile={activeProfile}
+        searchMode={searchMode}
         eventType={eventType}
         fromDate={fromDate}
         toDate={toDate}
         secondaryProfileId={effectiveSecondaryProfileId}
         primaryPartnerRole={primaryPartnerRole}
+        methodologyId={methodologyId}
         ayanamsa={ayanamsa}
-        strictnessMode={strictnessMode}
         houseEntryType={houseEntryType}
         doorFacing={doorFacing}
         daytimeOnly={daytimeOnly}
-        includeCautionWindows={includeCautionWindows}
-        showRejectedWindows={showRejectedWindows}
         locationOverride={locationOverride}
         isSearching={isSearching}
+        onChangeSearchMode={setSearchMode}
         onChangeEventType={setEventType}
         onChangeDateRange={(nextFrom, nextTo) => {
           setFromDate(nextFrom);
@@ -204,58 +208,149 @@ export function MuhurtaWorkspace({ profiles, activeProfile }: MuhurtaWorkspacePr
         }}
         onChangeSecondaryProfileId={setSecondaryProfileId}
         onChangePrimaryPartnerRole={setPrimaryPartnerRole}
+        onChangeMethodologyId={setMethodologyId}
         onChangeAyanamsa={setAyanamsa}
-        onChangeStrictnessMode={setStrictnessMode}
         onChangeHouseEntryType={setHouseEntryType}
         onChangeDoorFacing={setDoorFacing}
         onChangeDaytimeOnly={setDaytimeOnly}
-        onChangeIncludeCautionWindows={setIncludeCautionWindows}
-        onChangeShowRejectedWindows={setShowRejectedWindows}
         onChangeLocationOverride={setLocationOverride}
         onSubmitSearch={() => void runMuhurtaSearch()}
       />
 
-      {searchError && <SystemErrorBanner error={searchError} onRetry={() => void runMuhurtaSearch()} />}
-
-      {isSearching && !resultBundle && (
-        <SystemLoadingPanel
-          label="Computing 6-Layer Sumuhurtam Windows"
-          detail="Evaluating Macro Calendar exclusions, 5-limb Panchanga Shuddhi, Tarabala & Chandrabala, Panchaka Rahita, Ekavimshati Mahadosha, and Pushkara Navamsha arcs..."
+      {searchError && (
+        <SystemErrorBanner
+          error={searchError}
+          onRetry={() => void runMuhurtaSearch()}
         />
       )}
 
-      {/* Initial Pre-Search Empty State (Decision #1: explicit click required) */}
+      {isSearching && (
+        <SystemLoadingPanel
+          label={
+            searchMode === "check_date"
+              ? "Verifying Selected Date & Nearest Auspicious Alternatives"
+              : "Evaluating Panchangam, Tarabala & Lagna Purity"
+          }
+          detail="Computing exact sunrise, Nakshatra boundaries, Tarabala, Chandrabala, and Muhurta Lagna windows..."
+        />
+      )}
+
       {!isSearching && !resultBundle && !searchError && (
-        <section className="border border-[#D8CFC0] bg-[#FAF7F0] rounded-[3px] p-6 space-y-2.5">
-          <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#9A6B26]">
-            Ready to Scan · Deterministic 6-Layer Muhurta Engine
-          </div>
-          <h2 className="font-serif text-[18px] font-semibold text-[#1E1B18]">
-            Choose Your Occasion &amp; Date Range, Then Click Calculate Sumuhurtam
-          </h2>
-          <p className="text-[13px] text-[#5C5449] max-w-2xl leading-relaxed">
-            Every calendar window is verified deterministically across Macro Calendar gates
-            (Adhika Masa, Kharmas, Chaturmas, Moudhya, Pitru Paksha), Panchanga Shuddhi, natal
-            Tarabala &amp; Chandrabala, Lagna Shuddhi &amp; Panchaka Rahita, Ekavimshati Mahadosha,
-            and Pushkara Navamsha / Siddhi Yoga micro-boosters.
+        <section className="border border-[#D8CFC0] bg-[#FAF7F0] rounded-[3px] p-6 text-center space-y-2">
+          <div className="font-serif text-[20px] text-[#7C241D]">ॐ</div>
+          <h3 className="font-serif text-[18px] font-semibold text-[#1E1B18]">
+            Ready to {searchMode === "check_date" ? "Check Your Date" : "Find Your Sumuhurtam"}
+          </h3>
+          <p className="mx-auto max-w-2xl text-[13px] text-[#5C5449]">
+            Choose your occasion and dates above, then click{" "}
+            <strong className="text-[#7C241D]">
+              {searchMode === "check_date" ? "Check This Date" : "Find Muhurtam"}
+            </strong>{" "}
+            to receive priest-grade Uttama &amp; Shubha timings and your multi-script
+            Turmeric-Cornered Sumuhurtam Patrika.
           </p>
         </section>
       )}
 
-      {/* Computed Results */}
-      {resultBundle && (
-        <div className="space-y-5">
-          <MuhurtaVerdictHeatmap
-            summary={resultBundle.response.summary}
-            dailyOverview={resultBundle.response.daily_overview}
-            windows={resultBundle.response.windows}
-            selectedDate={selectedDate}
-            verdictFilter={verdictFilter}
-            onSelectDate={setSelectedDate}
-            onSelectVerdictFilter={setVerdictFilter}
-          />
+      {!isSearching && resultBundle && (
+        <div className="space-y-6">
+          {/* Check-My-Date Verdict Card (Good Date or Calm Avoid + Nearest Good Window) */}
+          {resultBundle.response.mode === "check_date" && (
+            <section
+              className={`rounded-[3px] border p-4 space-y-3 ${
+                isCheckDateAvoid
+                  ? "border-[#9A6B26] bg-[#FAF0EE]"
+                  : "border-[#9A6B26] bg-[#EDF6F0]"
+              }`}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <span
+                    className={`font-mono text-[10px] uppercase tracking-[0.12em] ${
+                      isCheckDateAvoid ? "text-[#7C241D]" : "text-[#1F6E4A]"
+                    }`}
+                  >
+                    {isCheckDateAvoid
+                      ? "Date Check · Not Recommended"
+                      : "Date Check · Auspicious Date Verified"}
+                  </span>
+                  <h3 className="font-serif text-[19px] font-semibold text-[#1E1B18]">
+                    {isCheckDateAvoid
+                      ? `${resultBundle.response.date_range.from_date} is not suitable for this occasion`
+                      : `${resultBundle.response.date_range.from_date} holds ${validWindows.length} priest-approved ${validWindows.length === 1 ? "timing" : "timings"}`}
+                  </h3>
+                </div>
+              </div>
 
-          {/* Auto-focused Turmeric-Cornered Patrika OR Full Red Varjya Summary */}
+              {isCheckDateAvoid && avoidReasons.length > 0 && (
+                <ul className="space-y-1 text-[13px] text-[#7C241D]">
+                  {avoidReasons.map((reason) => (
+                    <li key={reason} className="flex items-start gap-2">
+                      <span aria-hidden="true">•</span>
+                      <span>{reason}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+
+              {isCheckDateAvoid && nearestGoodWindow && (
+                <div className="border border-[#9A6B26]/70 bg-[#FAF7F0] rounded-[3px] p-3.5 space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <span className="font-mono text-[10px] uppercase tracking-[0.1em] text-[#9A6B26] block">
+                        Nearest Good Date Automatically Found
+                      </span>
+                      <div className="font-mono text-[16px] font-semibold text-[#1E1B18] tabular-nums">
+                        {nearestGoodWindow.local_date} · {formatMuhurtaLocalTimeRange(nearestGoodWindow)}{" "}
+                        <span className="text-[12px] font-normal text-[#5C5449]">
+                          ({formatMuhurtaDuration(nearestGoodWindow.duration_minutes)})
+                        </span>
+                      </div>
+                    </div>
+
+                    <span
+                      className="border px-2.5 py-0.5 rounded-[2px] font-mono text-[11px] font-semibold uppercase"
+                      style={{
+                        backgroundColor:
+                          PRIEST_TIER_STYLES[resolveWindowPriestTier(nearestGoodWindow)].badgeBg,
+                        borderColor:
+                          PRIEST_TIER_STYLES[resolveWindowPriestTier(nearestGoodWindow)].badgeBorder,
+                        color:
+                          PRIEST_TIER_STYLES[resolveWindowPriestTier(nearestGoodWindow)].badgeText,
+                      }}
+                    >
+                      {PRIEST_TIER_STYLES[resolveWindowPriestTier(nearestGoodWindow)].shortLabel}
+                    </span>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[12px] text-[#5C5449]">
+                    <span>
+                      Rising Lagna:{" "}
+                      <strong className="font-serif text-[#1E1B18]">
+                        {getRashiMeta(nearestGoodWindow.lagna_rashi).sanskrit} (
+                        {getRashiMeta(nearestGoodWindow.lagna_rashi).english})
+                      </strong>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => handleViewPatrika(nearestGoodWindow)}
+                      className="border border-[#7C241D] bg-[#7C241D] px-4 py-1.5 text-[12px] font-semibold text-[#FAF7F0] rounded-[2px] hover:bg-[#661D17] cursor-pointer"
+                    >
+                      View Nearest Good Date
+                    </button>
+                  </div>
+
+                  {getWindowHighlights(nearestGoodWindow).length > 0 && (
+                    <div className="text-[12px] text-[#5C5449]">
+                      {getWindowHighlights(nearestGoodWindow).slice(0, 3).join(" · ")}
+                    </div>
+                  )}
+                </div>
+              )}
+            </section>
+          )}
+
+          {/* Turmeric-Cornered Patrika OR Calm Empty Range Notice */}
           <div ref={patrikaSectionRef}>
             {activePatrikaSlot ? (
               <SumuhurtamPatrikaCard
@@ -263,84 +358,74 @@ export function MuhurtaWorkspace({ profiles, activeProfile }: MuhurtaWorkspacePr
                 searchResponse={resultBundle.response}
                 slot={activePatrikaSlot}
               />
-            ) : (
+            ) : !isCheckDateAvoid ? (
               <section
                 role="status"
-                className="border-2 border-[#9E1B1B] bg-[#FAF0EE] rounded-[3px] p-5 space-y-3"
+                className="border border-[#9A6B26] bg-[#FAF0EE] rounded-[3px] p-5 space-y-3"
               >
-                <div className="font-mono text-[11px] font-semibold uppercase tracking-[0.12em] text-[#9E1B1B]">
-                  All Dates Varjya (Not Considerable) · No Auspicious Sumuhurtam Found
+                <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#7C241D]">
+                  No Auspicious Windows in This Date Span
                 </div>
-                <h3 className="font-serif text-[19px] font-semibold text-[#7C241D]">
-                  No Valid Window Available in {resultBundle.response.date_range.from_date} to{" "}
+                <h3 className="font-serif text-[19px] font-semibold text-[#1E1B18]">
+                  No Valid Sumuhurtam Found Between {resultBundle.response.date_range.from_date} and{" "}
                   {resultBundle.response.date_range.to_date}
                 </h3>
-                <p className="text-[13px] text-[#7C241D]">
-                  Every day in this selected scan range failed at least one classical disqualification
-                  gate. Extend the date span or adjust event dates to avoid these primary blockers:
-                </p>
-                {allRedBlockers.length > 0 && (
-                  <ul className="list-disc pl-5 space-y-1 text-[12px] text-[#7C241D]">
-                    {allRedBlockers.map((blocker) => (
-                      <li key={blocker}>{blocker}</li>
+                {avoidReasons.length > 0 ? (
+                  <ul className="space-y-1 text-[13px] text-[#7C241D]">
+                    {avoidReasons.map((reason) => (
+                      <li key={reason} className="flex items-start gap-2">
+                        <span aria-hidden="true">•</span>
+                        <span>{reason}</span>
+                      </li>
                     ))}
                   </ul>
+                ) : (
+                  <p className="text-[13px] text-[#5C5449]">
+                    Try selecting Next 30 Days or adjusting your date range to discover clean Uttama and Shubha windows.
+                  </p>
                 )}
               </section>
-            )}
+            ) : null}
           </div>
 
-          {/* Ranked Sumuhurtam Window Ledger */}
-          <section className="space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#D8CFC0] pb-2">
-              <div>
-                <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#9A6B26]">
-                  Sumuhurtam Micro-Window Ledger
-                </span>
-                <h3 className="font-serif text-[18px] font-semibold text-[#1E1B18]">
-                  {visibleWindows.length}{" "}
-                  {visibleWindows.length === 1 ? "Matching Window" : "Matching Windows"}
-                  {selectedDate ? ` on ${selectedDate}` : ""}
-                </h3>
-              </div>
+          {/* Curated Recommended Timings & Expandable Full Valid List */}
+          {validWindows.length > 0 && (
+            <section className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#D8CFC0] pb-2">
+                <div>
+                  <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#9A6B26]">
+                    Priest-Approved Timings
+                  </span>
+                  <h3 className="font-serif text-[18px] font-semibold text-[#1E1B18]">
+                    {showAllTimings
+                      ? `All ${validWindows.length} Valid Timings`
+                      : `Top ${displayedWindows.length} Recommended ${
+                          displayedWindows.length === 1 ? "Timing" : "Timings"
+                        }`}
+                  </h3>
+                </div>
 
-              <div className="flex items-center gap-1.5">
-                <span className="font-mono text-[10px] uppercase text-[#5C5449]">Sort</span>
-                {(
-                  [
-                    { id: "best_first", label: "Highest Score" },
-                    { id: "chronological", label: "Chronological" },
-                  ] as const
-                ).map((opt) => (
+                {validWindows.length > curatedWindows.length && curatedWindows.length > 0 && (
                   <button
-                    key={opt.id}
                     type="button"
-                    onClick={() => setSortMode(opt.id)}
-                    className={`border px-2.5 py-1 font-mono text-[11px] rounded-[2px] cursor-pointer ${
-                      sortMode === opt.id
-                        ? "border-[#7C241D] bg-[#F5F0E6] text-[#1E1B18] font-semibold"
-                        : "border-[#D8CFC0] bg-[#FAF7F0] text-[#5C5449]"
-                    }`}
+                    onClick={() => setShowAllTimings((prev) => !prev)}
+                    className="border border-[#D8CFC0] bg-[#FAF7F0] px-3 py-1 font-mono text-[11px] text-[#7C241D] rounded-[2px] hover:border-[#9A6B26] cursor-pointer"
                   >
-                    {opt.label}
+                    {showAllTimings
+                      ? `Show top ${curatedWindows.length} recommended`
+                      : `Show all valid timings (${validWindows.length})`}
                   </button>
-                ))}
+                )}
               </div>
-            </div>
 
-            {visibleWindows.length === 0 ? (
-              <div className="border border-[#D8CFC0] bg-[#FAF7F0] rounded-[3px] p-5 text-[13px] text-[#5C5449]">
-                No windows match the active date/verdict filters. Click a valid day in the calendar
-                strip above or enable Caution / Rejected toggles to inspect excluded windows.
-              </div>
-            ) : (
               <div className="grid grid-cols-1 xl:grid-cols-2 gap-3.5">
-                {visibleWindows.map((win, idx) => (
+                {displayedWindows.map((win, idx) => (
                   <MuhurtaWindowCard
                     key={`${win.start_utc}-${win.end_utc}`}
                     slot={win}
                     rankIndex={idx}
                     strictnessMode={resultBundle.request.strictness_mode}
+                    methodologyStamp={resultBundle.response.methodology_stamp}
                     isActivePatrika={
                       activePatrikaSlot !== null &&
                       activePatrikaSlot.start_utc === win.start_utc &&
@@ -350,8 +435,8 @@ export function MuhurtaWorkspace({ profiles, activeProfile }: MuhurtaWorkspacePr
                   />
                 ))}
               </div>
-            )}
-          </section>
+            </section>
+          )}
         </div>
       )}
     </div>

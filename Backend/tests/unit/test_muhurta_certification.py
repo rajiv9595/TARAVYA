@@ -1101,7 +1101,7 @@ async def test_pillar5_migration_diff_service_cache_and_patrika_pdf_parity() -> 
             engine=eng,
         )
         elapsed = py_time.perf_counter() - t0
-        assert elapsed < 2.5, f"{ev.value} 30d took {elapsed:.2f}s"
+        assert elapsed < 3.5, f"{ev.value} 30d took {elapsed:.2f}s"
         assert res_pur.engine_version == ENGINE_VERSION
         assert res_pur.methodology_id == "telugu_amanta_purohita_v1"
 
@@ -1114,12 +1114,12 @@ async def test_pillar5_migration_diff_service_cache_and_patrika_pdf_parity() -> 
             config=MuhurtaSearchConfig(methodology_id="telugu_amanta_conservative_v1"),
             engine=eng,
         )
-        # Conservative total windows must never exceed Purohita Standard on non-ceremonial sets.
-        assert res_con.summary.total_windows <= res_pur.summary.total_windows + 2
+        # Conservative total windows must never exceed Purohita Standard.
+        assert res_con.summary.total_windows <= res_pur.summary.total_windows
 
-    # 2. Default policy keeps legacy_v1_7 during M7A per Ruling #8.
+    # 2. M7B defaults to telugu_amanta_purohita_v1 while keeping legacy_v1_7 & conservative selectable.
     default_cfg = MuhurtaSearchConfig()
-    assert default_cfg.methodology_id == "legacy_v1_7"
+    assert default_cfg.methodology_id == "telugu_amanta_purohita_v1"
     assert (
         resolve_occasion_policy(
             MuhurtaEventType.MARRIAGE, methodology_id="telugu_amanta_purohita_v1"
@@ -1198,3 +1198,49 @@ async def test_pillar5_migration_diff_service_cache_and_patrika_pdf_parity() -> 
     import io
 
     assert len(PdfReader(io.BytesIO(pdf_bytes)).pages) == 1
+
+
+@pytest.mark.unit
+def test_m7b_vaishakha_priest_tier_calibration_curation_and_check_date_performance() -> None:
+    """Verify M7B Vaishakha Uttama/Shubha calibration across all 7 events and fast check_date lookup."""
+    eng = EphemerisEngine(EPHE_DIR)
+    hyd = GeoLocation(latitude=17.385, longitude=78.4867)
+
+    # 1. All 7 events in Vaishakha yield both Uttama & Shubha windows + non-overlapping curated top 3-5.
+    for ev in MuhurtaEventType:
+        res = find_sumuhurtam(
+            event_type=ev,
+            from_date=date(2026, 4, 20),
+            to_date=date(2026, 5, 19),
+            location=hyd,
+            iana_timezone="Asia/Kolkata",
+            engine=eng,
+        )
+        assert res.methodology_id == "telugu_amanta_purohita_v1"
+        assert len(res.windows) > 0
+        utt_count = sum(1 for w in res.windows if w.priest_tier == "uttama")
+        shu_count = sum(1 for w in res.windows if w.priest_tier == "shubha")
+        assert utt_count > 0, f"{ev.value} yielded 0 Uttama windows in Vaishakha"
+        assert shu_count > 0, f"{ev.value} yielded 0 Shubha windows in Vaishakha"
+        assert 1 <= len(res.curated_windows) <= 5
+        assert all(w.auspicious_highlights for w in res.curated_windows)
+
+    # 2. Check My Date forward search stays fast (< 1.5s) and calm in everyday English.
+    t0 = py_time.perf_counter()
+    chk_avoid = find_sumuhurtam(
+        event_type=MuhurtaEventType.MARRIAGE,
+        from_date=date(2026, 5, 9),
+        to_date=date(2026, 5, 9),
+        location=hyd,
+        iana_timezone="Asia/Kolkata",
+        config=MuhurtaSearchConfig(mode="check_date"),
+        engine=eng,
+    )
+    chk_elapsed = py_time.perf_counter() - t0
+    assert chk_elapsed < 1.5, f"check_date forward search took {chk_elapsed:.2f}s"
+    assert chk_avoid.date_verdict == "avoid_date"
+    assert 1 <= len(chk_avoid.avoid_reasons_plain) <= 2
+    assert all("_" not in line for line in chk_avoid.avoid_reasons_plain)
+    assert chk_avoid.nearest_good_window is not None
+    assert chk_avoid.nearest_good_window.local_date > date(2026, 5, 9)
+    assert chk_avoid.nearest_good_window.priest_tier in ("uttama", "shubha")

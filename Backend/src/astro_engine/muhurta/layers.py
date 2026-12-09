@@ -32,6 +32,7 @@ from src.astro_engine.muhurta.events import (
     PanchakaRahitaAudit,
     PanchangaShuddhiAudit,
     PartnerCompatibilityAudit,
+    PriestTier,
     PushkaraBhagaInfo,
     PushkaraNavamshaInfo,
     TithiClass,
@@ -650,6 +651,8 @@ def evaluate_macro_calendar_layer(
         if (strictness_mode == "strict_purohita" or eff_policy.strict_purohita_escalations)
         else "standard"
     )
+    demote_stage4 = eff_policy.demote_secondary_to_stage4
+    demote_stage4 = eff_policy.demote_secondary_to_stage4
     kharmas = is_kharmas_sun(lunar_info.sun_rashi)
     chaturmas = is_chaturmas_period(lunar_info.amanta_masa, tithi_number)
     pitru = is_pitru_paksha_period(lunar_info.amanta_masa, tithi_number)
@@ -837,28 +840,31 @@ def evaluate_macro_calendar_layer(
         karaka_health_notes.append(
             f"Karaka Venus combust ({shukra_dist:.2f}° from Sun, orb {shukra_orb:.0f}°)"
         )
-    if planet_longitudes is not None:
+    deb_check_bodies: tuple[PlanetBody, ...]
+    if rule.event_type == MuhurtaEventType.NEW_VEHICLE:
+        deb_check_bodies = (PlanetBody.VENUS,)
+    elif rule.event_type == MuhurtaEventType.LAND_PROPERTY:
+        deb_check_bodies = (PlanetBody.MARS,)
+    elif rule.event_type == MuhurtaEventType.BUSINESS_OPENING:
+        deb_check_bodies = (PlanetBody.MERCURY,)
+    elif rule.event_type in (
+        MuhurtaEventType.GOLD_JEWELRY,
+        MuhurtaEventType.MARRIAGE,
+        MuhurtaEventType.GRIHA_PRAVESH,
+    ):
+        deb_check_bodies = (PlanetBody.JUPITER, PlanetBody.VENUS)
+    else:
+        deb_check_bodies = ()
+
+    if planet_longitudes is not None and (
+        deb_check_bodies or rule.event_type == MuhurtaEventType.BUSINESS_OPENING
+    ):
         p_states, p_digs, nb_map = build_vedic_planet_states_for_muhurta(
             lagna_rashi=lagna_rashi,
             planet_longitudes=planet_longitudes,
             planet_speeds=planet_speeds,
             planet_combust_map=planet_combust_map,
         )
-        deb_check_bodies: tuple[PlanetBody, ...]
-        if rule.event_type == MuhurtaEventType.NEW_VEHICLE:
-            deb_check_bodies = (PlanetBody.VENUS,)
-        elif rule.event_type == MuhurtaEventType.LAND_PROPERTY:
-            deb_check_bodies = (PlanetBody.MARS,)
-        elif rule.event_type == MuhurtaEventType.BUSINESS_OPENING:
-            deb_check_bodies = (PlanetBody.MERCURY,)
-        elif rule.event_type in (
-            MuhurtaEventType.GOLD_JEWELRY,
-            MuhurtaEventType.MARRIAGE,
-            MuhurtaEventType.GRIHA_PRAVESH,
-        ):
-            deb_check_bodies = (PlanetBody.JUPITER, PlanetBody.VENUS)
-        else:
-            deb_check_bodies = ()
 
         for body in deb_check_bodies:
             b_state = p_states[body]
@@ -867,7 +873,10 @@ def evaluate_macro_calendar_layer(
                 karaka_health_ok = False
                 active_flags.append(f"{body.value.title()} Moudhya")
                 msg_c = f"Karaka {body.value.title()} combust ({b_state.sun_distance_deg:.2f}° from Sun)"
-                fatal.append(msg_c)
+                if body == PlanetBody.MERCURY and demote_stage4:
+                    caution.append(msg_c)
+                else:
+                    fatal.append(msg_c)
                 karaka_health_notes.append(msg_c)
             if b_dig.is_debilitated:
                 nb_reasons = nb_map.get(body, ())
@@ -902,7 +911,7 @@ def evaluate_macro_calendar_layer(
         fatal.append(f"Eclipse Blackout (±3d around {' / '.join(dict.fromkeys(eclipse_labels))})")
     if eclipse_nakshatra_taint:
         active_flags.append("Eclipse-Tainted Nakshatra")
-        if rule.event_type == MuhurtaEventType.MARRIAGE:
+        if rule.event_type == MuhurtaEventType.MARRIAGE and not demote_stage4:
             fatal.append("Grahanotpata Dosha: Nakshatra tainted by eclipse within 6 months")
         else:
             caution.append("Grahanotpata advisory: Nakshatra eclipsed within past 6 months")
@@ -915,7 +924,7 @@ def evaluate_macro_calendar_layer(
         caution.append(
             f"Masa Shunya Nakshatra (#{moon_nakshatra_number} in {lunar_info.amanta_masa})"
         )
-    if masa_shunya_tithi and masa_shunya_nak and strict_balatva_event:
+    if masa_shunya_tithi and masa_shunya_nak and strict_balatva_event and not demote_stage4:
         fatal.append(f"Dual Masa Shunya (Tithi & Star) in {lunar_info.amanta_masa}")
 
     return MacroCalendarAudit(
@@ -1042,7 +1051,10 @@ def evaluate_panchanga_shuddhi_layer(
         if (strictness_mode == "strict_purohita" or eff_policy.strict_purohita_escalations)
         else "standard"
     )
+    demote_stage4 = eff_policy.demote_secondary_to_stage4
+    demote_stage4 = eff_policy.demote_secondary_to_stage4
     strict_amanta = get_methodology_profile(methodology_id).strict_amanta_festivals
+    demote_stage4 = eff_policy.demote_secondary_to_stage4
     t_class = tithi_class_from_number(tithi_number)
     nak_nature = NAKSHATRA_NATURE_MAP[nakshatra.number]
     vara_num = VARA_TO_PANCHAKA_NUMBER[vara]
@@ -1136,7 +1148,7 @@ def evaluate_panchanga_shuddhi_layer(
     )
 
     if is_dagdha:
-        if rule.event_type == MuhurtaEventType.MARRIAGE:
+        if rule.event_type == MuhurtaEventType.MARRIAGE and not demote_stage4:
             fatal.append(f"Dagdha Yoga ({vara_name} + {tithi_name} burnt combination)")
         else:
             caution.append(f"Dagdha Yoga ({vara_name} + {tithi_name}) advisory")
@@ -1176,7 +1188,11 @@ def evaluate_panchanga_shuddhi_layer(
             )
         bhumi_shayana_active = kalasha_count in BHUMI_SHAYANA_STAR_NUMBERS
         if bhumi_shayana_active and rule.event_type == MuhurtaEventType.LAND_PROPERTY:
-            fatal.append(f"Bhumi Shayana (Earth sleeping at Sun-to-Moon star #{kalasha_count})")
+            msg_bs = f"Bhumi Shayana (Earth sleeping at Sun-to-Moon star #{kalasha_count})"
+            if demote_stage4:
+                caution.append(f"{msg_bs} advisory")
+            else:
+                fatal.append(msg_bs)
 
     if (
         days_since_sankranti is not None
@@ -1199,7 +1215,7 @@ def evaluate_panchanga_shuddhi_layer(
         if mal_lattas:
             names = ", ".join(b.value.title() for b in mal_lattas)
             msg_latta = f"Malefic Latta Dosha ({names} aspecting {nakshatra.name})"
-            if rule.event_type == MuhurtaEventType.MARRIAGE:
+            if rule.event_type == MuhurtaEventType.MARRIAGE and not demote_stage4:
                 fatal.append(msg_latta)
             elif rule.event_type != MuhurtaEventType.GENERAL_AUSPICIOUS:
                 caution.append(msg_latta)
@@ -1546,6 +1562,7 @@ def evaluate_udayasta_shuddhi(
     d1_houses: dict[PlanetBody, int],
     houses: dict[int, list[PlanetBody]],
     planet_combust_map: dict[PlanetBody, bool] | None = None,
+    demote_to_caution: bool = False,
 ) -> tuple[bool, str, tuple[str, ...], tuple[str, ...]]:
     """Evaluate classical Udayasta Shuddhi (#6): strength & protection of Lagna (1st) and 7th."""
     lagna_lord = SIGN_LORDS[lagna_rashi]
@@ -1575,9 +1592,13 @@ def evaluate_udayasta_shuddhi(
 
     if l_house in (6, 8, 12) and (l_deb or l_combust):
         udayasta_ok = False
-        fatal.append(
+        msg_u1 = (
             f"Udayasta Shuddhi failed: Lagna lord {lagna_lord.value.title()} weakened in H{l_house}"
         )
+        if demote_to_caution:
+            caution.append(msg_u1)
+        else:
+            fatal.append(msg_u1)
     elif l_house in (6, 8, 12) and not h1_benefic_support:
         caution.append(
             f"Moderate Udayasta friction: Lagna lord {lagna_lord.value.title()} in H{l_house}"
@@ -1587,9 +1608,13 @@ def evaluate_udayasta_shuddhi(
         s_deb or s_combust or (rule.require_shuddha_saptama and not h7_benefic_support)
     ):
         udayasta_ok = False
-        fatal.append(
+        msg_u7 = (
             f"Udayasta Shuddhi failed: 7th lord {seventh_lord.value.title()} weakened in H{s_house}"
         )
+        if demote_to_caution:
+            caution.append(msg_u7)
+        else:
+            fatal.append(msg_u7)
     elif s_house in (6, 8, 12) and not h7_benefic_support:
         caution.append(
             f"Moderate Udayasta friction: 7th lord {seventh_lord.value.title()} in H{s_house}"
@@ -1604,7 +1629,7 @@ def evaluate_udayasta_shuddhi(
         caution.append(f"Unmitigated malefic in Lagna ({names}) without benefic aspect")
 
     if not udayasta_ok:
-        note = fatal[0]
+        note = fatal[0] if fatal else caution[0]
     elif caution:
         note = caution[0]
     else:
@@ -1644,6 +1669,8 @@ def evaluate_lagna_shuddhi_layer(
         if (strictness_mode == "strict_purohita" or eff_policy.strict_purohita_escalations)
         else "standard"
     )
+    demote_stage4 = eff_policy.demote_secondary_to_stage4
+    demote_stage4 = eff_policy.demote_secondary_to_stage4
     lagna_rashi = rashi_from_longitude(lagna_longitude)
     lagna_modality = rashi_modality(lagna_rashi)
     d9_lagna_rashi, _, _, _ = calculate_varga_sign_and_degree(
@@ -1853,7 +1880,12 @@ def evaluate_lagna_shuddhi_layer(
                 f"debilitated in {lagna_lord_state.rashi.name.title()} without Neecha Bhanga"
             )
         ll_msg = f"Lagna lord {lagna_lord.value.title()} weakened ({', '.join(detail_parts)})"
-        if rule.event_type in (MuhurtaEventType.MARRIAGE, MuhurtaEventType.GRIHA_PRAVESH):
+        dusthana_only = (
+            lagna_lord_dusthana and not lagna_lord_state.is_combust and not lagna_lord_deb_no_nb
+        )
+        if rule.event_type in (MuhurtaEventType.MARRIAGE, MuhurtaEventType.GRIHA_PRAVESH) and not (
+            demote_stage4 and dusthana_only
+        ):
             fatal.append(ll_msg)
         else:
             caution.append(ll_msg)
@@ -1905,6 +1937,7 @@ def evaluate_lagna_shuddhi_layer(
         d1_houses=d1_houses,
         houses=houses,
         planet_combust_map=planet_combust_map,
+        demote_to_caution=demote_stage4,
     )
     fatal.extend(udayasta_fatal)
     caution.extend(udayasta_caution)
@@ -1976,6 +2009,7 @@ def evaluate_mahadosha_layer(
     in_tithi_gandanta: bool = False,
     lagna_tyajya_band: str | None = None,
     past_yoga_opening_cutoff: bool = False,
+    demote_secondary_to_stage4: bool = False,
 ) -> MahadoshaAudit:
     """Evaluate Layer 5: Ekavimshati Mahadosha audit (including #6, #9, #16, #17, #18, #20)."""
     del vara  # Reserved for weekday-coupled Mahadosha audits
@@ -2087,6 +2121,7 @@ def evaluate_mahadosha_layer(
     lagna_tyajya = detected_band is not None
 
     doshas: list[str] = []
+    advisories: list[str] = []
     flags: list[str] = []
 
     if kartari:
@@ -2100,11 +2135,19 @@ def evaluate_mahadosha_layer(
         doshas.append("Bhrigu Shatka (Venus placed in 6th house)")
     if shad_ashta_chandra:
         flags.append("#12 Shad-Ashta Chandra")
-        doshas.append(f"Shad-Ashta Chandra (Moon in {d1_houses[PlanetBody.MOON]}th house)")
+        msg_sac = f"Shad-Ashta Chandra (Moon in {d1_houses[PlanetBody.MOON]}th house)"
+        if demote_secondary_to_stage4:
+            advisories.append(msg_sac)
+        else:
+            doshas.append(msg_sac)
     if sagraha_chandra:
         flags.append("#14 Sagraha Chandra")
         joined = ", ".join(b.value.title() for b in sagraha_malefics)
-        doshas.append(f"Sagraha Chandra (Moon conjoined with {joined})")
+        msg_sc = f"Sagraha Chandra (Moon conjoined with {joined})"
+        if demote_secondary_to_stage4:
+            advisories.append(msg_sc)
+        else:
+            doshas.append(msg_sc)
     if moon_gandanta:
         flags.append("#8 Moon Gandanta")
         doshas.append("Moon Gandanta (water-fire junction within 3°20')")
@@ -2124,19 +2167,31 @@ def evaluate_mahadosha_layer(
         flags.append("Rasi Visha Ghatika")
     if kunavamsha:
         flags.append("#13 Kunavamsha")
-        doshas.append("Kunavamsha Dosha (8th D9 Lagna or malefic occupying D9 Lagna)")
+        msg_kuna = "Kunavamsha Dosha (8th D9 Lagna or malefic occupying D9 Lagna)"
+        if demote_secondary_to_stage4:
+            advisories.append(msg_kuna)
+        else:
+            doshas.append(msg_kuna)
     if grahanotpata_dosha:
         flags.append("#16 Grahanotpata")
         if eclipse_blackout:
             doshas.append("Grahanotpata Dosha (Solar/Lunar Eclipse blackout)")
     if krura_samyuta:
         flags.append("#18 Krura Samyuta")
-        doshas.append("Krura Samyuta Dosha (Moon within +/-1 Nakshatra of Sun)")
+        msg_ks = "Krura Samyuta Dosha (Moon within +/-1 Nakshatra of Sun)"
+        if demote_secondary_to_stage4:
+            advisories.append(msg_ks)
+        else:
+            doshas.append(msg_ks)
     if papashadvarga:
         flags.append(f"#9 Papashadvarga ({papashadvarga_count}/6)")
-        doshas.append(
+        msg_psv = (
             f"Papashadvarga Dosha ({papashadvarga_count}/6 Shadvarga Lagnas occupied by malefics)"
         )
+        if demote_secondary_to_stage4:
+            advisories.append(msg_psv)
+        else:
+            doshas.append(msg_psv)
     if mahapata_dosha:
         flags.append("#20 Mahapata")
         doshas.append(
@@ -2144,7 +2199,11 @@ def evaluate_mahadosha_layer(
         )
     if ekargala_dosha and yoga_name is not None:
         flags.append("#17 Ekargala")
-        doshas.append(f"Ekargala Dosha (daytime {yoga_name} Yoga)")
+        msg_ek = f"Ekargala Dosha (daytime {yoga_name} Yoga)"
+        if demote_secondary_to_stage4:
+            advisories.append(msg_ek)
+        else:
+            doshas.append(msg_ek)
     if udayasta_dosha:
         flags.append("#6 Udayasta")
 
@@ -2170,6 +2229,7 @@ def evaluate_mahadosha_layer(
         tithi_gandanta=in_tithi_gandanta,
         lagna_tyajya=lagna_tyajya,
         mahadosha_flags=tuple(dict.fromkeys(flags)),
+        advisory_doshas=tuple(dict.fromkeys(advisories)),
     )
 
 
@@ -2364,10 +2424,12 @@ def _has_hard_ceiling_blocker(
     )
     if macro.is_adhika_masa and block_adhika:
         return True
+    demote_stage4 = bool(eff_policy is not None and eff_policy.demote_secondary_to_stage4)
     if (
         macro.eclipse_nakshatra_taint
         and rule is not None
         and rule.event_type == MuhurtaEventType.MARRIAGE
+        and not demote_stage4
     ):
         return True
 
@@ -2416,19 +2478,24 @@ def _has_hard_ceiling_blocker(
         mahadosha.kartari_dosha
         or mahadosha.kuja_ashtama
         or mahadosha.bhrigu_shatka
-        or mahadosha.shad_ashta_chandra
-        or mahadosha.sagraha_chandra
         or mahadosha.moon_gandanta
         or mahadosha.lagna_gandanta
         or mahadosha.sankranti_16_ghati
         or mahadosha.tithi_gandanta
         or mahadosha.lagna_tyajya
-        or mahadosha.kunavamsha
-        or mahadosha.krura_samyuta
         or mahadosha.mahapata_dosha
-        or mahadosha.ekargala_dosha
-        or mahadosha.udayasta_dosha
-        or mahadosha.papashadvarga_count >= 5
+        or (
+            not demote_stage4
+            and (
+                mahadosha.shad_ashta_chandra
+                or mahadosha.sagraha_chandra
+                or mahadosha.kunavamsha
+                or mahadosha.krura_samyuta
+                or mahadosha.ekargala_dosha
+                or mahadosha.udayasta_dosha
+                or mahadosha.papashadvarga_count >= 5
+            )
+        )
     )
 
 
@@ -2798,6 +2865,7 @@ def classify_window_verdict_with_bhanga(
         *(reason for item in compatibilities for reason in item.caution_reasons),
         *bala_traya_caution,
         *lagna.caution_reasons,
+        *mahadosha.advisory_doshas,
     ]
     if gulika_kalam_overlap and (eff_policy is None or not eff_policy.hard_exclude_gulika_kalam):
         cautions.append("Gulika Kalam overlap (non-ceremonial Stage-4 advisory)")
@@ -2919,3 +2987,222 @@ def classify_window_verdict_with_bhanga(
 def build_event_rule_summary(event_type: MuhurtaEventType) -> MuhurtaEventRule:
     """Convenience accessor mirroring ``get_event_rule``."""
     return MUHURTA_EVENT_RULES[event_type]
+
+
+_RASHI_ENGLISH_MAP: Final[dict[Rashi, str]] = {
+    Rashi.ARIES: "Mesha (Aries)",
+    Rashi.TAURUS: "Vrishabha (Taurus)",
+    Rashi.GEMINI: "Mithuna (Gemini)",
+    Rashi.CANCER: "Karka (Cancer)",
+    Rashi.LEO: "Simha (Leo)",
+    Rashi.VIRGO: "Kanya (Virgo)",
+    Rashi.LIBRA: "Tula (Libra)",
+    Rashi.SCORPIO: "Vrischika (Scorpio)",
+    Rashi.SAGITTARIUS: "Dhanu (Sagittarius)",
+    Rashi.CAPRICORN: "Makara (Capricorn)",
+    Rashi.AQUARIUS: "Kumbha (Aquarius)",
+    Rashi.PISCES: "Meena (Pisces)",
+}
+
+_UTTAMA_SPECIAL_YOGAS: Final[frozenset[str]] = frozenset(
+    {
+        "Sarvartha Siddhi Yoga",
+        "Amrita Siddhi Yoga",
+        "Guru Pushya Amrita Siddhi Yoga",
+        "Ravi Pushya Yoga",
+        "Tripushkara Yoga (3x Prosperity)",
+        "Dwipushkara Yoga (2x Prosperity)",
+        "Siddha Yoga",
+        "Kalasha Chakra Shuddha (Uttama)",
+    }
+)
+
+
+def classify_priest_tier(
+    *,
+    verdict: MuhurtaVerdict,
+    rule: MuhurtaEventRule,
+    panchanga: PanchangaShuddhiAudit,
+    lagna: LagnaShuddhiAudit,
+    boosters: MicroTimingBoosters,
+    cautions: tuple[str, ...],
+    dosha_bhangas: tuple[DoshaBhangaEntry, ...],
+    bala_traya: BalaTrayaSummary | None = None,
+    gulika_kalam_overlap: bool = False,
+    is_abhijit_fallback: bool = False,
+) -> PriestTier | None:
+    """Assign calm priest tier (``uttama`` / ``shubha``) to Stage-3 eligible windows."""
+    if verdict == MuhurtaVerdict.NOT_CONSIDERABLE:
+        return None
+    if is_abhijit_fallback or gulika_kalam_overlap:
+        return "shubha"
+    if any(db.code == "DB_WAXING_BENEFIC_D9_CHANDRASHTAMA" for db in dosha_bhangas):
+        return "shubha"
+    if rule.event_type == MuhurtaEventType.GRIHA_PRAVESH and panchanga.kalasha_chakra_ok is False:
+        return "shubha"
+
+    has_special_yoga = any(
+        y.startswith("Abujha Muhurta:") or y in _UTTAMA_SPECIAL_YOGAS
+        for y in panchanga.special_yogas
+    )
+    has_strong_alignment = (
+        boosters.pushkara_navamsha.is_active
+        or boosters.pushkara_bhaga.is_active
+        or boosters.abhijit_overlap
+        or has_special_yoga
+        or (boosters.choghadiya_quality == "auspicious" and boosters.hora_aligned)
+    )
+    friction_count = len(cautions)
+
+    if rule.event_type == MuhurtaEventType.MARRIAGE:
+        bala_weak = bala_traya is not None and (
+            bala_traya.guru_bala_status == "weak" or bala_traya.surya_bala_status == "weak"
+        )
+        # Strict classical promotion: require auspicious Micro/Siddhi + clean Bala + <=2 notes.
+        if (
+            not bala_weak
+            and friction_count <= 2
+            and (
+                boosters.pushkara_navamsha.is_active or has_special_yoga or boosters.abhijit_overlap
+            )
+        ):
+            return "uttama"
+        return "shubha"
+
+    if rule.event_type == MuhurtaEventType.BUSINESS_OPENING:
+        trade_support = (
+            has_strong_alignment
+            or boosters.choghadiya_quality == "auspicious"
+            or boosters.hora_aligned
+        )
+        if trade_support and lagna.house_11_count >= lagna.house_12_count and friction_count <= 4:
+            return "uttama"
+        return "shubha"
+
+    if has_strong_alignment and friction_count <= 3:
+        return "uttama"
+    return "shubha"
+
+
+def build_auspicious_highlights(
+    *,
+    rule: MuhurtaEventRule,
+    panchanga: PanchangaShuddhiAudit,
+    lagna: LagnaShuddhiAudit,
+    boosters: MicroTimingBoosters,
+) -> tuple[str, ...]:
+    """Build 2-4 serene plain-English highlights describing why a timing shines."""
+    items: list[str] = [
+        f"{panchanga.nakshatra_name} Nakshatra · {panchanga.paksha.value.title()} {panchanga.tithi_name}",
+        f"{_RASHI_ENGLISH_MAP[lagna.lagna_rashi]} Lagna",
+    ]
+    if not lagna.eighth_house_planets:
+        items.append("Empty 8th House (Ashtama Shuddhi)")
+    if rule.event_type == MuhurtaEventType.MARRIAGE and not lagna.seventh_house_planets:
+        items.append("Clean 7th House (Shuddha Saptama)")
+
+    for label in (*panchanga.special_yogas, *boosters.booster_labels):
+        if len(items) >= 4:
+            break
+        if label not in items:
+            items.append(label)
+
+    if len(items) < 4 and boosters.choghadiya_quality == "auspicious":
+        items.append(
+            f"{boosters.choghadiya_name} Choghadiya · {boosters.hora_lord.value.title()} Hora"
+        )
+
+    return tuple(dict.fromkeys(items))[:4]
+
+
+def summarize_plain_avoid_reasons(
+    *,
+    raw_reasons: tuple[str, ...],
+    macro_flags: tuple[str, ...] = (),
+) -> tuple[str, ...]:
+    """Translate technical disqualifiers into 1-2 calm, everyday English sentences."""
+    combined = " | ".join((*macro_flags, *raw_reasons)).lower()
+    sentences: list[str] = []
+
+    if "eclipse" in combined:
+        sentences.append("A solar or lunar eclipse falls within ±3 days of this date.")
+    if any(tok in combined for tok in ("moudhya", "balatva", "vriddhatva", "combust")):
+        sentences.append(
+            "Key auspicious planets (such as Jupiter or Venus) are combust or near combustion, so priests advise pausing ceremonies."
+        )
+    if any(
+        tok in combined
+        for tok in (
+            "chaturmas",
+            "kharmas",
+            "pitru",
+            "adhika",
+            "dakshinayana",
+            "vivaha masa",
+            "griha",
+        )
+    ):
+        sentences.append(
+            "This lunar month or seasonal period is traditionally avoided for this ceremony."
+        )
+    if any(
+        tok in combined
+        for tok in (
+            "tarabala",
+            "janma tara",
+            "chandrashtama",
+            "chandrabala",
+            "ashtama lagna",
+            "bala",
+        )
+    ):
+        sentences.append(
+            "The day's star or Moon placement does not align favourably with the native's birth chart."
+        )
+    if any(tok in combined for tok in ("shuddha saptama", "jamitra")):
+        sentences.append(
+            "Available rising Lagnas on this date do not keep the 7th house clear for marriage vows."
+        )
+    if any(tok in combined for tok in ("ashtama shuddhi", "kuja ashtama")):
+        sentences.append("Planets occupy the 8th house across the rising Lagnas on this date.")
+    if any(
+        tok in combined
+        for tok in (
+            "blocked tithi",
+            "unsuitable nakshatra",
+            "inauspicious weekday",
+            "excluded nitya yoga",
+            "mrityuloka",
+            "fixed karana",
+            "parigha",
+            "initial",
+            "krishna ashtami",
+            "purnima",
+        )
+    ):
+        sentences.append(
+            "The day's Tithi, Nakshatra, or weekday alignment does not match this occasion's classical rules."
+        )
+    if any(
+        tok in combined
+        for tok in (
+            "rahu kalam",
+            "yamagandam",
+            "durmuhurtam",
+            "varjyam",
+            "gandanta",
+            "sankramana",
+            "visha ghatika",
+            "excluded by",
+        )
+    ):
+        sentences.append(
+            "Daily inauspicious periods (such as Rahu Kalam, Durmuhurtam, or Varjyam) cover the remaining rising Lagnas."
+        )
+
+    if not sentences:
+        sentences.append(
+            "This date does not offer a clean classical Muhurta window for the selected occasion."
+        )
+
+    return tuple(dict.fromkeys(sentences))[:2]

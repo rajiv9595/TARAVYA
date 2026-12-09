@@ -9,7 +9,7 @@ from typing import Final
 from src.astro_engine.core.exceptions import InvalidAstroConfigError
 from src.astro_engine.core.types import Ayanamsa, HouseSystem, NodeType
 
-ENGINE_VERSION: Final[str] = "1.7.0"
+ENGINE_VERSION: Final[str] = "1.8.0"
 EPHEMERIS_SERIES: Final[str] = "se18_de431_1800_2399"
 
 

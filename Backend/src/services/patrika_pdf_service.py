@@ -123,10 +123,13 @@ _SCRIPT_COPY: Final[dict[PatrikaScript, dict[str, str]]] = {
         "audit": "6-Layer Verification Ledger",
         "chart_north": "Muhurta Lagna Kundli (North Indian)",
         "chart_south": "Muhurta Lagna Kundli (South Indian)",
-        "verdict_most_favourable": "ATI-SHUBHA (MOST FAVOURABLE)",
-        "verdict_favourable": "SHUBHA (FAVOURABLE)",
-        "verdict_caution": "SAMANYA (WITH CAUTION)",
-        "verdict_not_considerable": "VARJYA (NOT CONSIDERABLE)",
+        "verdict_most_favourable": "Uttama Sumuhurtam",
+        "verdict_favourable": "Shubha Sumuhurtam",
+        "verdict_caution": "Shubha Sumuhurtam",
+        "verdict_not_considerable": "Varjya (Avoid)",
+        "seal_uttama": "Uttama Sumuhurtam",
+        "seal_shubha": "Shubha Sumuhurtam",
+        "seal_avoid": "Varjya (Avoid)",
     },
     "te": {
         "invocation": "శ్రీ గణేశాయ నమః",
@@ -146,10 +149,13 @@ _SCRIPT_COPY: Final[dict[PatrikaScript, dict[str, str]]] = {
         "audit": "ఆరు అంచెల శాస్త్రీయ పరిశీలన",
         "chart_north": "ముహూర్త లగ్న కుండలి (ఉత్తర భారతీయ)",
         "chart_south": "ముహూర్త లగ్న కుండలి (దక్షిణ భారతీయ)",
-        "verdict_most_favourable": "అతి శుభ ముహూర్తం",
+        "verdict_most_favourable": "ఉత్తమ సుముహూర్తం",
         "verdict_favourable": "శుభ ముహూర్తం",
-        "verdict_caution": "సామాన్య ముహూర్తం (జాగ్రత్తలు)",
-        "verdict_not_considerable": "వర్జ్యము (పనికిరాని సమయం)",
+        "verdict_caution": "శుభ ముహూర్తం",
+        "verdict_not_considerable": "వర్జ్య కాలం",
+        "seal_uttama": "ఉత్తమ సుముహూర్తం",
+        "seal_shubha": "శుభ ముహూర్తం",
+        "seal_avoid": "వర్జ్య కాలం",
     },
     "hi": {
         "invocation": "श्री गणेशाय नमः",
@@ -169,10 +175,13 @@ _SCRIPT_COPY: Final[dict[PatrikaScript, dict[str, str]]] = {
         "audit": "षड्-स्तरीय शास्त्रीय परीक्षण",
         "chart_north": "मुहूर्त लग्न कुंडली (उत्तर भारतीय)",
         "chart_south": "मुहूर्त लग्न कुंडली (दक्षिण भारतीय)",
-        "verdict_most_favourable": "अति-शुभ मुहूर्त",
+        "verdict_most_favourable": "उत्तम सुमुहूर्त",
         "verdict_favourable": "शुभ मुहूर्त",
-        "verdict_caution": "सामान्य मुहूर्त (सावधानी सहित)",
-        "verdict_not_considerable": "वर्ज्य समय (अस्वीकृत)",
+        "verdict_caution": "शुभ मुहूर्त",
+        "verdict_not_considerable": "वर्ज्य काल",
+        "seal_uttama": "उत्तम सुमुहूर्त",
+        "seal_shubha": "शुभ मुहूर्त",
+        "seal_avoid": "वर्ज्य काल",
     },
     "sa": {
         "invocation": "श्री गणेशाय नमः",
@@ -192,10 +201,13 @@ _SCRIPT_COPY: Final[dict[PatrikaScript, dict[str, str]]] = {
         "audit": "षड्-वर्ग शास्त्रीय प्रमाणम्",
         "chart_north": "मुहूर्त लग्न चक्रम् (उत्तरम्)",
         "chart_south": "मुहूर्त लग्न चक्रम् (दक्षिणम्)",
-        "verdict_most_favourable": "अति-शुभ सुमुहूर्तम्",
-        "verdict_favourable": "शुभ मुहूर्तम्",
-        "verdict_caution": "सामान्य मुहूर्तम्",
+        "verdict_most_favourable": "उत्तम सुमुहूर्तः",
+        "verdict_favourable": "शुभ मुहूर्तः",
+        "verdict_caution": "शुभ मुहूर्तः",
         "verdict_not_considerable": "वर्ज्य कालः",
+        "seal_uttama": "उत्तम सुमुहूर्तः",
+        "seal_shubha": "शुभ मुहूर्तः",
+        "seal_avoid": "वर्ज्य कालः",
     },
 }
 
@@ -450,7 +462,7 @@ class PatrikaPdfGenerator:
         self,
         *,
         window: MuhurtaWindow,
-        score: int,
+        score: int = 0,
         event_type: MuhurtaEventType,
         script: PatrikaScript,
         chart_style: PatrikaChartStyle,
@@ -458,6 +470,7 @@ class PatrikaPdfGenerator:
         iana_timezone: str,
         ayanamsa_label: str,
         engine_version: str,
+        calendar_label: str = "Telugu Amanta",
         primary_native: PatrikaNativeInfo | None = None,
         secondary_native: PatrikaNativeInfo | None = None,
         strictness_mode: MuhurtaStrictnessMode = "standard",
@@ -465,6 +478,7 @@ class PatrikaPdfGenerator:
         door_facing: DoorFacingDirection | None = None,
     ) -> bytes:
         """Render a single-page ceremonial A4 PDF returning raw ``%PDF-`` bytes."""
+        del score  # M7B serene Patrika surfaces Uttama/Shubha seals instead of /100 scores.
         fonts = _resolve_font_paths()
         pdf = FPDF(orientation="P", unit="mm", format="A4")
         pdf.set_auto_page_break(auto=False)
@@ -576,9 +590,9 @@ class PatrikaPdfGenerator:
         end_hhmm = window.end_local_iso[11:16]
         mode_tags: list[str] = []
         if strictness_mode == "strict_purohita":
-            mode_tags.append("Strict Purohita")
+            mode_tags.append("Conservative Custom")
         if window.is_abhijit_fallback:
-            mode_tags.append("Abhijit Fallback")
+            mode_tags.append("Abhijit")
         if event_type == MuhurtaEventType.GRIHA_PRAVESH and house_entry_type:
             mode_tags.append(house_entry_type.title())
         if door_facing is not None and event_type == MuhurtaEventType.GRIHA_PRAVESH:
@@ -600,14 +614,23 @@ class PatrikaPdfGenerator:
             f"Muhurta Lagna: {_RASHI_ENGLISH[window.lagna_rashi]} ({window.lagna_start_deg_in_sign:.1f}° - {window.lagna_end_deg_in_sign:.1f}°)   |   D9: {_RASHI_ENGLISH[window.d9_lagna_rashi].split(' ')[0]}",
         )
 
-        verdict_key = f"verdict_{window.verdict.value}"
-        badge_rgb = _VERDICT_BADGE_RGB[window.verdict]
+        if window.verdict == MuhurtaVerdict.NOT_CONSIDERABLE:
+            seal_key = "seal_avoid"
+            badge_rgb = _VERDICT_BADGE_RGB[MuhurtaVerdict.NOT_CONSIDERABLE]
+        elif window.priest_tier == "uttama" or (
+            window.priest_tier is None and window.verdict == MuhurtaVerdict.MOST_FAVOURABLE
+        ):
+            seal_key = "seal_uttama"
+            badge_rgb = _VERDICT_BADGE_RGB[MuhurtaVerdict.MOST_FAVOURABLE]
+        else:
+            seal_key = "seal_shubha"
+            badge_rgb = _VERDICT_BADGE_RGB[MuhurtaVerdict.FAVOURABLE]
         pdf.set_fill_color(*badge_rgb)
         pdf.rect(134.0, 84.5, 57.0, 8.5, style="F")
-        pdf.set_font(script_font, "B", 7.8)
+        pdf.set_font(script_font, "B", 8.2)
         pdf.set_text_color(255, 255, 255)
         pdf.set_xy(134.0, 86.2)
-        pdf.cell(57.0, 5.0, f"{copy[verdict_key]} · {score}/100", align="C")
+        pdf.cell(57.0, 5.0, copy[seal_key], align="C")
 
         # 4. Left Ledger + Right North/South Kundli Diagram
         left_x = 16.0
@@ -802,18 +825,30 @@ class PatrikaPdfGenerator:
         if window.disqualifiers:
             pdf.set_font("NotoSerif", "B", 7.5)
             pdf.set_text_color(*_KUMKUM)
-            pdf.text(19.5, note_y, f"Disqualifiers: {'; '.join(window.disqualifiers[:2])}"[:104])
+            pdf.text(19.5, note_y, f"Excluded: {'; '.join(window.disqualifiers[:2])}"[:104])
+        elif window.auspicious_highlights:
+            pdf.set_font("NotoSerif", "", 7.5)
+            pdf.set_text_color(27, 94, 58)
+            pdf.text(
+                19.5,
+                note_y,
+                f"Highlights: {' | '.join(window.auspicious_highlights[:3])}"[:104],
+            )
         elif window.cautions:
-            pdf.set_font("NotoSerif", "B", 7.5)
-            pdf.set_text_color(161, 98, 7)
-            pdf.text(19.5, note_y, f"Cautions: {'; '.join(window.cautions[:2])}"[:104])
+            pdf.set_font("NotoSerif", "", 7.5)
+            pdf.set_text_color(27, 94, 58)
+            pdf.text(
+                19.5,
+                note_y,
+                f"Notes: {'; '.join(window.cautions[:2])}"[:104],
+            )
         else:
             pdf.set_font("NotoSerif", "", 7.5)
             pdf.set_text_color(27, 94, 58)
             pdf.text(
                 19.5,
                 note_y,
-                "All 6 Muhurta Shastra verification gates passed cleanly with zero disqualifiers or cautions.",
+                "All 6 Muhurta Shastra verification gates passed cleanly.",
             )
 
         if window.dosha_bhangas:
@@ -834,7 +869,7 @@ class PatrikaPdfGenerator:
         pdf.cell(
             180.0,
             5.0,
-            f"TARAVYA Sumuhurtam Patrika  |  Engine v{engine_version}  |  Ayanamsa: {ayanamsa_label}  |  Deterministic 6-Layer Audit",
+            f"Verified · TARAVYA Engine v{engine_version} · {calendar_label} · Ayanamsa: {ayanamsa_label}",
             align="C",
         )
 

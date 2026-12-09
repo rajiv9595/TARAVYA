@@ -4,14 +4,21 @@ import {
   summarizeM6AuditProofs,
 } from "@taravya/shared/helpers/muhurta-helpers";
 import { formatLabelToken, getRashiMeta, PLANET_DISPLAY } from "@taravya/shared/helpers/vedic-helpers";
-import type { MuhurtaStrictnessMode, MuhurtaWindowPayload } from "@taravya/shared/types/muhurta";
+import type {
+  MethodologyStampPayload,
+  MuhurtaStrictnessMode,
+  MuhurtaWindowPayload,
+} from "@taravya/shared/types/muhurta";
 import type { VedicPlanetKey } from "@taravya/shared/types/vedic";
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ArchivalBadge } from "@/components/ui/ArchivalBadge";
 import { ArchivalButton } from "@/components/ui/ArchivalButton";
 import { ArchivalCard } from "@/components/ui/ArchivalCard";
-import { getMobileM6ProofTone } from "@/lib/muhurta-mobile-helpers";
+import {
+  formatMobileTraditionLabel,
+  getMobileM6ProofTone,
+} from "@/lib/muhurta-mobile-helpers";
 import {
   ARCHIVAL_COLORS,
   ARCHIVAL_FONT_FAMILIES,
@@ -24,6 +31,7 @@ export interface MuhurtaAuditSheetProps {
   visible: boolean;
   slot: MuhurtaWindowPayload | null;
   strictnessMode?: MuhurtaStrictnessMode;
+  methodologyStamp?: MethodologyStampPayload | null;
   onClose: () => void;
 }
 
@@ -34,7 +42,13 @@ function formatPlanetList(bodies: readonly VedicPlanetKey[]): string {
   return bodies.map((b) => PLANET_DISPLAY[b].name).join(", ");
 }
 
-export function MuhurtaAuditSheet({ visible, slot, strictnessMode, onClose }: MuhurtaAuditSheetProps) {
+export function MuhurtaAuditSheet({
+  visible,
+  slot,
+  strictnessMode,
+  methodologyStamp,
+  onClose,
+}: MuhurtaAuditSheetProps) {
   if (!slot) {
     return null;
   }
@@ -51,6 +65,8 @@ export function MuhurtaAuditSheet({ visible, slot, strictnessMode, onClose }: Mu
   const bhadraLabel = formatBhadraVasaLabel(l2.bhadra_vasa ?? slot.bhadra_vasa);
   const doshaBhangas = slot.dosha_bhangas ?? scorecard.dosha_bhangas ?? [];
   const mahadoshaFlags = l5.mahadosha_flags ?? slot.mahadosha_flags ?? [];
+  const provenanceIds = slot.applied_rule_provenance_ids ?? [];
+  const conflictResolutions = slot.conflict_resolutions ?? [];
   const m6Proofs = summarizeM6AuditProofs(slot, { strictness_mode: strictnessMode });
 
   return (
@@ -63,8 +79,8 @@ export function MuhurtaAuditSheet({ visible, slot, strictnessMode, onClose }: Mu
       <SafeAreaView style={styles.container} edges={["top", "bottom", "left", "right"]}>
         <View style={styles.header}>
           <View style={styles.headerText}>
-            <Text style={ARCHIVAL_TYPOGRAPHY.eyebrow}>Six-Layer Sumuhurtam Proof</Text>
-            <Text style={ARCHIVAL_TYPOGRAPHY.sectionTitle}>Classical Audit Ledger</Text>
+            <Text style={ARCHIVAL_TYPOGRAPHY.eyebrow}>Panchangam &amp; Shastra Details</Text>
+            <Text style={ARCHIVAL_TYPOGRAPHY.sectionTitle}>For Astrologers · Audit Ledger</Text>
           </View>
           <Pressable onPress={onClose} style={styles.closeBtn} accessibilityRole="button">
             <Text style={styles.closeBtnText}>Close</Text>
@@ -72,6 +88,22 @@ export function MuhurtaAuditSheet({ visible, slot, strictnessMode, onClose }: Mu
         </View>
 
         <ScrollView contentContainerStyle={styles.scrollBody}>
+          {methodologyStamp ? (
+            <ArchivalCard style={styles.card}>
+              <Text style={styles.layerTitle}>Declared Tradition &amp; Provenance Stamp</Text>
+              <Text style={styles.body}>
+                {formatMobileTraditionLabel(methodologyStamp.methodology_id)} (v
+                {methodologyStamp.methodology_version})
+              </Text>
+              <Text style={styles.monoSmall}>
+                Calendar: {methodologyStamp.calendar_system.toUpperCase()} · Ayanamsa:{" "}
+                {formatLabelToken(methodologyStamp.ayanamsa)} · Observer:{" "}
+                {methodologyStamp.observer_latitude.toFixed(2)},{" "}
+                {methodologyStamp.observer_longitude.toFixed(2)} ({methodologyStamp.observer_timezone}) ·
+                Engine v{methodologyStamp.engine_version}
+              </Text>
+            </ArchivalCard>
+          ) : null}
           {/* Layer 1 */}
           <ArchivalCard style={styles.card}>
             <View style={styles.rowBetween}>
@@ -293,18 +325,35 @@ export function MuhurtaAuditSheet({ visible, slot, strictnessMode, onClose }: Mu
             </ArchivalCard>
           ) : null}
 
-          {/* Cautions & Disqualifiers */}
+          {provenanceIds.length > 0 || conflictResolutions.length > 0 ? (
+            <ArchivalCard style={styles.card}>
+              <Text style={styles.layerTitle}>Applied Shastra Provenance &amp; Policy</Text>
+              {conflictResolutions.slice(0, 4).map((note) => (
+                <Text key={note} style={styles.body}>
+                  • {note}
+                </Text>
+              ))}
+              {provenanceIds.length > 0 ? (
+                <Text style={styles.monoSmall}>
+                  Provenance IDs ({provenanceIds.length}): {provenanceIds.slice(0, 6).join(", ")}
+                  {provenanceIds.length > 6 ? ` +${provenanceIds.length - 6} more` : ""}
+                </Text>
+              ) : null}
+            </ArchivalCard>
+          ) : null}
+
+          {/* Exclusions & Astrologer Notes */}
           {slot.disqualifiers.length > 0 || slot.cautions.length > 0 ? (
             <ArchivalCard variant="inset" style={styles.card}>
-              <Text style={styles.layerTitle}>Disqualifiers & Cautions</Text>
+              <Text style={styles.layerTitle}>Astrologer Notes &amp; Exclusions</Text>
               {slot.disqualifiers.map((d) => (
                 <Text key={d} style={styles.crimsonNote}>
-                  • Disqualifier: {d}
+                  • Exclusion: {d}
                 </Text>
               ))}
               {slot.cautions.map((c) => (
                 <Text key={c} style={styles.goldNote}>
-                  • Caution: {c}
+                  • Astrologer Note: {c}
                 </Text>
               ))}
             </ArchivalCard>

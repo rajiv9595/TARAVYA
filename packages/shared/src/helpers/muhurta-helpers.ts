@@ -4,8 +4,10 @@ import type {
   DoorFacingDirection,
   DoshaBhangaEntryPayload,
   HouseEntryType,
+  MethodologyId,
   MuhurtaEventType,
   MuhurtaKundliSnapshotPayload,
+  MuhurtaSearchMode,
   MuhurtaSearchRequestPayload,
   MuhurtaStrictnessMode,
   MuhurtaVerdict,
@@ -13,6 +15,7 @@ import type {
   PatrikaChartStyle,
   PatrikaPdfRequestPayload,
   PatrikaScript,
+  PriestTier,
   PrimaryPartnerRole,
 } from "../types/muhurta.ts";
 import type {
@@ -156,6 +159,35 @@ export const MUHURTA_VERDICT_STYLES: Record<
   },
 };
 
+export const PRIEST_TIER_STYLES: Record<
+  PriestTier,
+  {
+    label: string;
+    shortLabel: string;
+    subtitle: string;
+    badgeBg: string;
+    badgeBorder: string;
+    badgeText: string;
+  }
+> = {
+  uttama: {
+    label: "Uttama Sumuhurtam",
+    shortLabel: "Uttama",
+    subtitle: "Best Classical Alignment",
+    badgeBg: "#EDF6F0",
+    badgeBorder: "#9A6B26",
+    badgeText: "#1F6E4A",
+  },
+  shubha: {
+    label: "Shubha Sumuhurtam",
+    shortLabel: "Shubha",
+    subtitle: "Good & Approved",
+    badgeBg: "#F2F7F3",
+    badgeBorder: "#4B7F5E",
+    badgeText: "#2F6F4E",
+  },
+};
+
 export interface PatrikaScriptCopy {
   script: PatrikaScript;
   label: string;
@@ -164,6 +196,9 @@ export interface PatrikaScriptCopy {
   title: string;
   subtitle: string;
   downloadLabel: string;
+  uttamaSeal: string;
+  shubhaSeal: string;
+  avoidSeal: string;
 }
 
 export const PATRIKA_SCRIPT_COPY: Record<PatrikaScript, PatrikaScriptCopy> = {
@@ -175,6 +210,9 @@ export const PATRIKA_SCRIPT_COPY: Record<PatrikaScript, PatrikaScriptCopy> = {
     title: "Sumuhurtam Patrika",
     subtitle: "Six-Layer Vedic Electional Certificate",
     downloadLabel: "Download Patrika (English)",
+    uttamaSeal: "Uttama Sumuhurtam",
+    shubhaSeal: "Shubha Sumuhurtam",
+    avoidSeal: "Varjya (Avoid)",
   },
   te: {
     script: "te",
@@ -184,6 +222,9 @@ export const PATRIKA_SCRIPT_COPY: Record<PatrikaScript, PatrikaScriptCopy> = {
     title: "శుభ ముహూర్త పత్రిక",
     subtitle: "షడ్-స్తర వేద జ్యోతిష ముహూర్త నిర్ధారణ",
     downloadLabel: "పత్రిక డౌన్‌లోడ్ (తెలుగు)",
+    uttamaSeal: "ఉత్తమ సుముహూర్తం",
+    shubhaSeal: "శుభ ముహూర్తం",
+    avoidSeal: "వర్జ్య కాలం",
   },
   hi: {
     script: "hi",
@@ -193,6 +234,9 @@ export const PATRIKA_SCRIPT_COPY: Record<PatrikaScript, PatrikaScriptCopy> = {
     title: "शुभ मुहूर्त पत्रिका",
     subtitle: "षड्-स्तरीय वैदिक ज्योतिष मुहूर्त निर्णय",
     downloadLabel: "पत्रिका डाउनलोड (हिन्दी)",
+    uttamaSeal: "उत्तम सुमुहूर्त",
+    shubhaSeal: "शुभ मुहूर्त",
+    avoidSeal: "वर्ज्य काल",
   },
   sa: {
     script: "sa",
@@ -202,8 +246,43 @@ export const PATRIKA_SCRIPT_COPY: Record<PatrikaScript, PatrikaScriptCopy> = {
     title: "शुभ मुहूर्त पत्रिका",
     subtitle: "षड्वर्ग ज्योतिषशास्त्र मुहूर्त निर्णयः",
     downloadLabel: "पत्रिका (संस्कृतम्)",
+    uttamaSeal: "उत्तम सुमुहूर्तः",
+    shubhaSeal: "शुभ मुहूर्तः",
+    avoidSeal: "वर्ज्य कालः",
   },
 };
+
+export function resolveWindowPriestTier(
+  slot: Pick<MuhurtaWindowPayload, "priest_tier" | "verdict">,
+): PriestTier {
+  if (slot.priest_tier === "uttama" || slot.priest_tier === "shubha") {
+    return slot.priest_tier;
+  }
+  return slot.verdict === "most_favourable" ? "uttama" : "shubha";
+}
+
+export function getWindowHighlights(slot: MuhurtaWindowPayload): string[] {
+  if (slot.auspicious_highlights && slot.auspicious_highlights.length > 0) {
+    return slot.auspicious_highlights.slice(0, 4);
+  }
+  const l2 = slot.scorecard.layer_2_panchanga;
+  const l4 = slot.scorecard.layer_4_lagna;
+  const items: string[] = [
+    `${l2.nakshatra_name} Nakshatra · ${capitalizeWord(l2.paksha)} ${l2.tithi_name}`,
+  ];
+  if (l4.eighth_house_planets.length === 0) {
+    items.push("Empty 8th House (Ashtama Shuddhi)");
+  }
+  for (const label of [...l2.special_yogas, ...slot.boosters]) {
+    if (items.length >= 4) {
+      break;
+    }
+    if (!items.includes(label)) {
+      items.push(label);
+    }
+  }
+  return items.slice(0, 4);
+}
 
 export const PATRIKA_SCRIPT_OPTIONS: readonly {
   value: PatrikaScript;
@@ -250,15 +329,19 @@ export function buildDefaultMuhurtaRequest(params?: {
   include_rejected_windows?: boolean;
   primary_partner_role?: PrimaryPartnerRole;
   strictness_mode?: MuhurtaStrictnessMode;
+  methodology_id?: MethodologyId;
   house_entry_type?: HouseEntryType;
   door_facing?: DoorFacingDirection | null;
+  mode?: MuhurtaSearchMode;
 }): MuhurtaSearchRequestPayload {
+  const mode = params?.mode ?? "find_best";
   const fromDate = params?.from_date ?? new Date().toISOString().slice(0, 10);
   const spanDays = Math.max(
     1,
     Math.min(MAX_MUHURTA_SEARCH_DAYS, Math.trunc(params?.days ?? DEFAULT_MUHURTA_SEARCH_DAYS)),
   );
-  const toDate = params?.to_date ?? addDaysToIsoDate(fromDate, spanDays - 1);
+  const toDate = mode === "check_date" ? fromDate : (params?.to_date ?? addDaysToIsoDate(fromDate, spanDays - 1));
+  const methodologyId = params?.methodology_id ?? "telugu_amanta_purohita_v1";
 
   return {
     event_type: params?.event_type ?? "general_auspicious",
@@ -276,9 +359,13 @@ export function buildDefaultMuhurtaRequest(params?: {
     include_caution_windows: params?.include_caution_windows ?? true,
     include_rejected_windows: params?.include_rejected_windows ?? false,
     primary_partner_role: params?.primary_partner_role ?? "bride",
-    strictness_mode: params?.strictness_mode ?? "standard",
+    strictness_mode:
+      params?.strictness_mode ??
+      (methodologyId === "telugu_amanta_conservative_v1" ? "strict_purohita" : "standard"),
+    methodology_id: methodologyId,
     house_entry_type: params?.house_entry_type ?? "nutan",
     door_facing: params?.door_facing ?? null,
+    mode,
   };
 }
 
@@ -296,12 +383,14 @@ export function buildPatrikaPdfRequestFromWindow(params: {
     | "ayanamsa"
     | "primary_partner_role"
     | "strictness_mode"
+    | "methodology_id"
     | "house_entry_type"
     | "door_facing"
   >;
   script?: PatrikaScript;
   chart_style?: PatrikaChartStyle;
 }): PatrikaPdfRequestPayload {
+  const methodologyId = params.searchRequest.methodology_id ?? "telugu_amanta_purohita_v1";
   return {
     event_type: params.searchRequest.event_type,
     start_utc: params.slot.start_utc,
@@ -316,7 +405,10 @@ export function buildPatrikaPdfRequestFromWindow(params: {
     script: params.script ?? "en",
     chart_style: params.chart_style ?? "south",
     primary_partner_role: params.searchRequest.primary_partner_role ?? "bride",
-    strictness_mode: params.searchRequest.strictness_mode ?? "standard",
+    strictness_mode:
+      params.searchRequest.strictness_mode ??
+      (methodologyId === "telugu_amanta_conservative_v1" ? "strict_purohita" : "standard"),
+    methodology_id: methodologyId,
     house_entry_type: params.searchRequest.house_entry_type ?? "nutan",
     door_facing: params.searchRequest.door_facing ?? null,
   };

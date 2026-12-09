@@ -2,11 +2,14 @@ import {
   MAX_MUHURTA_SEARCH_DAYS,
   type MuhurtaM6ProofItem,
   PATRIKA_SCRIPT_COPY,
+  resolveWindowPriestTier,
 } from "./muhurta-helpers.ts";
 import { formatLabelToken } from "./vedic-helpers.ts";
 import type {
+  MethodologyId,
   MuhurtaDailyOverviewPayload,
   MuhurtaEventType,
+  MuhurtaSearchResponsePayload,
   MuhurtaVerdict,
   MuhurtaWindowPayload,
   PatrikaScript,
@@ -93,6 +96,11 @@ export function sortMuhurtaWindows(
     if (mode === "chronological") {
       return a.start_utc.localeCompare(b.start_utc);
     }
+    const tierA = resolveWindowPriestTier(a) === "uttama" ? 0 : 1;
+    const tierB = resolveWindowPriestTier(b) === "uttama" ? 0 : 1;
+    if (tierA !== tierB) {
+      return tierA - tierB;
+    }
     const rankDiff = VERDICT_RANK[a.verdict] - VERDICT_RANK[b.verdict];
     if (rankDiff !== 0) {
       return rankDiff;
@@ -103,6 +111,59 @@ export function sortMuhurtaWindows(
     return a.start_utc.localeCompare(b.start_utc);
   });
   return copy;
+}
+
+export function pickCuratedWindows(
+  response: Pick<MuhurtaSearchResponsePayload, "windows" | "curated_windows">,
+): MuhurtaWindowPayload[] {
+  if (response.curated_windows && response.curated_windows.length > 0) {
+    return response.curated_windows.filter((w) => w.verdict !== "not_considerable");
+  }
+  const sorted = sortMuhurtaWindows(
+    response.windows.filter((w) => w.verdict !== "not_considerable"),
+    "best_first",
+  );
+  const perDay = new Map<string, number>();
+  const curated: MuhurtaWindowPayload[] = [];
+  for (const win of sorted) {
+    const count = perDay.get(win.local_date) ?? 0;
+    if (count >= 2) {
+      continue;
+    }
+    perDay.set(win.local_date, count + 1);
+    curated.push(win);
+    if (curated.length >= 5) {
+      break;
+    }
+  }
+  return curated;
+}
+
+export function pickBestDefaultPatrikaWindow(
+  response: Pick<
+    MuhurtaSearchResponsePayload,
+    "mode" | "date_verdict" | "windows" | "curated_windows"
+  >,
+): MuhurtaWindowPayload | null {
+  if (response.mode === "check_date" && response.date_verdict === "avoid_date") {
+    return null;
+  }
+  const curated = pickCuratedWindows(response);
+  if (curated.length > 0) {
+    return curated[0];
+  }
+  return pickTopMuhurtaWindow(response.windows);
+}
+
+export function formatTraditionLabel(methodologyId?: MethodologyId | null): string {
+  switch (methodologyId) {
+    case "telugu_amanta_conservative_v1":
+      return "Conservative Telugu Family Custom";
+    case "legacy_v1_7":
+      return "Legacy v1.7 Baseline";
+    default:
+      return "Telugu Amanta Purohita (Default)";
+  }
 }
 
 export function filterMuhurtaWindows(
@@ -281,6 +342,11 @@ export interface LocalizedPatrikaLabels {
   boosters: string;
   chartNorth: string;
   chartSouth: string;
+  priestSeals: {
+    uttama: string;
+    shubha: string;
+    avoid: string;
+  };
   verdictSeals: Record<MuhurtaVerdict, string>;
   eventNames: Record<MuhurtaEventType, string>;
   footerVerifiedPrefix: string;
@@ -301,14 +367,19 @@ const LOCALIZED_PATRIKA_TABLE: Record<PatrikaScript, LocalizedPatrikaLabels> = {
     panchanga: "Panchanga Shuddhi",
     panchaka: "Panchaka Rahita",
     compat: "Tarabala & Chandrabala",
-    boosters: "Micro-Timing Boosters",
+    boosters: "Auspicious Highlights",
     chartNorth: "Muhurta Lagna Kundli (North Indian)",
     chartSouth: "Muhurta Lagna Kundli (South Indian)",
+    priestSeals: {
+      uttama: PATRIKA_SCRIPT_COPY.en.uttamaSeal,
+      shubha: PATRIKA_SCRIPT_COPY.en.shubhaSeal,
+      avoid: PATRIKA_SCRIPT_COPY.en.avoidSeal,
+    },
     verdictSeals: {
-      most_favourable: "ATI-SHUBHA SUMUHURTAM",
-      favourable: "SHUBHA MUHURTAM",
-      caution: "MADHYAMA (CAUTION)",
-      not_considerable: "VARJYA (AVOID)",
+      most_favourable: PATRIKA_SCRIPT_COPY.en.uttamaSeal,
+      favourable: PATRIKA_SCRIPT_COPY.en.shubhaSeal,
+      caution: PATRIKA_SCRIPT_COPY.en.shubhaSeal,
+      not_considerable: PATRIKA_SCRIPT_COPY.en.avoidSeal,
     },
     eventNames: {
       new_vehicle: "Vahana Kraya (New Vehicle)",
@@ -338,11 +409,16 @@ const LOCALIZED_PATRIKA_TABLE: Record<PatrikaScript, LocalizedPatrikaLabels> = {
     boosters: "పుష్కర నవాంశ & ప్రత్యేక యోగాలు",
     chartNorth: "ముహూర్త లగ్న కుండలి (ఉత్తర భారతీయ)",
     chartSouth: "ముహూర్త లగ్న కుండలి (దక్షిణ భారతీయ)",
+    priestSeals: {
+      uttama: PATRIKA_SCRIPT_COPY.te.uttamaSeal,
+      shubha: PATRIKA_SCRIPT_COPY.te.shubhaSeal,
+      avoid: PATRIKA_SCRIPT_COPY.te.avoidSeal,
+    },
     verdictSeals: {
-      most_favourable: "అతి శుభ సుముహూర్తము",
-      favourable: "శుభ ముహూర్తము",
-      caution: "సామాన్య ముహూర్తము",
-      not_considerable: "వర్జ్య సమయము",
+      most_favourable: PATRIKA_SCRIPT_COPY.te.uttamaSeal,
+      favourable: PATRIKA_SCRIPT_COPY.te.shubhaSeal,
+      caution: PATRIKA_SCRIPT_COPY.te.shubhaSeal,
+      not_considerable: PATRIKA_SCRIPT_COPY.te.avoidSeal,
     },
     eventNames: {
       new_vehicle: "వాహన క్రయము (కొత్త వాహనం)",
@@ -372,11 +448,16 @@ const LOCALIZED_PATRIKA_TABLE: Record<PatrikaScript, LocalizedPatrikaLabels> = {
     boosters: "पुष्कर नवांश एवं विशेष योग",
     chartNorth: "मुहूर्त लग्न कुंडली (उत्तर भारतीय)",
     chartSouth: "मुहूर्त लग्न कुंडली (दक्षिण भारतीय)",
+    priestSeals: {
+      uttama: PATRIKA_SCRIPT_COPY.hi.uttamaSeal,
+      shubha: PATRIKA_SCRIPT_COPY.hi.shubhaSeal,
+      avoid: PATRIKA_SCRIPT_COPY.hi.avoidSeal,
+    },
     verdictSeals: {
-      most_favourable: "अति-शुभ मुहूर्त",
-      favourable: "शुभ मुहूर्त",
-      caution: "सामान्य मुहूर्त (सावधानी सहित)",
-      not_considerable: "वर्ज्य समय (अस्वीकृत)",
+      most_favourable: PATRIKA_SCRIPT_COPY.hi.uttamaSeal,
+      favourable: PATRIKA_SCRIPT_COPY.hi.shubhaSeal,
+      caution: PATRIKA_SCRIPT_COPY.hi.shubhaSeal,
+      not_considerable: PATRIKA_SCRIPT_COPY.hi.avoidSeal,
     },
     eventNames: {
       new_vehicle: "वाहन क्रय मुहूर्त",
@@ -406,11 +487,16 @@ const LOCALIZED_PATRIKA_TABLE: Record<PatrikaScript, LocalizedPatrikaLabels> = {
     boosters: "पुष्कर नवांशः सिद्धियोगाः च",
     chartNorth: "मुहूर्त लग्न चक्रम् (उत्तरम्)",
     chartSouth: "मुहूर्त लग्न चक्रम् (दक्षिणम्)",
+    priestSeals: {
+      uttama: PATRIKA_SCRIPT_COPY.sa.uttamaSeal,
+      shubha: PATRIKA_SCRIPT_COPY.sa.shubhaSeal,
+      avoid: PATRIKA_SCRIPT_COPY.sa.avoidSeal,
+    },
     verdictSeals: {
-      most_favourable: "अति-शुभ सुमुहूर्तम्",
-      favourable: "शुभ मुहूर्तम्",
-      caution: "सामान्य मुहूर्तम्",
-      not_considerable: "वर्ज्य कालः",
+      most_favourable: PATRIKA_SCRIPT_COPY.sa.uttamaSeal,
+      favourable: PATRIKA_SCRIPT_COPY.sa.shubhaSeal,
+      caution: PATRIKA_SCRIPT_COPY.sa.shubhaSeal,
+      not_considerable: PATRIKA_SCRIPT_COPY.sa.avoidSeal,
     },
     eventNames: {
       new_vehicle: "वाहन क्रय मुहूर्तम्",

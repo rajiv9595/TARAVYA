@@ -315,7 +315,7 @@ def verify_and_repair_response(
         ad_lord = str(parashari.get("active_dasha", {}).get("antardasha", "Unknown"))
         correction_footer = (
             f"\n\n**Symbolic Verification Correction:** "
-            f"Confirmed Engine v{fact_pack.get('engine_version', '1.7.0')} anchors -> "
+            f"Confirmed Engine v{fact_pack.get('engine_version', '1.8.0')} anchors -> "
             f"Lagna: {expected_lagna}, Moon: {expected_moon}, "
             f"Active Vimshottari: {expected_md}-{ad_lord}, Sade Sati: {ss_label}."
         )

@@ -14,7 +14,9 @@ from src.astro_engine.muhurta.events import (
     DoorFacingDirection,
     HouseEntryType,
     MethodologyId,
+    MuhurtaDateVerdict,
     MuhurtaEventType,
+    MuhurtaSearchMode,
     MuhurtaStrictnessMode,
 )
 
@@ -43,14 +45,17 @@ class MuhurtaSearchRequest(BaseModel):
     include_rejected_windows: bool = False
     primary_partner_role: Literal["bride", "groom"] = "bride"
     strictness_mode: MuhurtaStrictnessMode = "standard"
-    methodology_id: MethodologyId = "legacy_v1_7"
+    methodology_id: MethodologyId = "telugu_amanta_purohita_v1"
     house_entry_type: HouseEntryType = "nutan"
     door_facing: DoorFacingDirection | None = None
+    mode: MuhurtaSearchMode = "find_best"
 
     @model_validator(mode="after")
     def _validate_request(self) -> MuhurtaSearchRequest:
         if self.from_date > self.to_date:
             raise ValueError("from_date must be <= to_date")
+        if self.mode == "check_date" and self.from_date != self.to_date:
+            raise ValueError("check_date mode requires from_date == to_date")
         total_days = (self.to_date - self.from_date).days + 1
         if total_days > MAX_SEARCH_DAYS:
             raise ValueError(f"Muhurta search range cannot exceed {MAX_SEARCH_DAYS} days")
@@ -90,7 +95,7 @@ class PatrikaPdfRequest(BaseModel):
     chart_style: PatrikaChartStyle = "south"
     primary_partner_role: Literal["bride", "groom"] = "bride"
     strictness_mode: MuhurtaStrictnessMode = "standard"
-    methodology_id: MethodologyId = "legacy_v1_7"
+    methodology_id: MethodologyId = "telugu_amanta_purohita_v1"
     house_entry_type: HouseEntryType = "nutan"
     door_facing: DoorFacingDirection | None = None
 
@@ -152,7 +157,7 @@ class MuhurtaNativeSummarySchema(BaseModel):
 
 
 class MuhurtaSearchResponse(BaseModel):
-    """Structured Sumuhurtam search response envelope (``ENGINE_VERSION`` 1.7.0+)."""
+    """Structured Sumuhurtam search response envelope (``ENGINE_VERSION`` 1.8.0+)."""
 
     model_config = ConfigDict(extra="forbid")
 
@@ -163,10 +168,15 @@ class MuhurtaSearchResponse(BaseModel):
     event_type: MuhurtaEventType
     event_title: str
     sanskrit_name: str
+    mode: MuhurtaSearchMode = "find_best"
+    date_verdict: MuhurtaDateVerdict | None = None
+    avoid_reasons_plain: list[str] = Field(default_factory=list)
+    nearest_good_window: dict[str, Any] | None = None
+    curated_windows: list[dict[str, Any]] = Field(default_factory=list)
     strictness_mode: MuhurtaStrictnessMode = "standard"
-    methodology_id: MethodologyId = "legacy_v1_7"
-    methodology_version: str = "1.7.0-legacy"
-    calendar_system: str = "mixed_legacy_purnimanta_bridge"
+    methodology_id: MethodologyId = "telugu_amanta_purohita_v1"
+    methodology_version: str = "1.0.0"
+    calendar_system: str = "amanta"
     methodology_stamp: dict[str, Any] | None = None
     house_entry_type: HouseEntryType = "nutan"
     door_facing: DoorFacingDirection | None = None

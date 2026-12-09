@@ -155,7 +155,7 @@ def test_event_registry_covers_all_7_profiles_and_27_nakshatras() -> None:
 
     general = get_event_rule(MuhurtaEventType.GENERAL_AUSPICIOUS)
     assert TithiClass.RIKTA in general.blocked_tithi_classes
-    assert ENGINE_VERSION == "1.7.0"
+    assert ENGINE_VERSION == "1.8.0"
 
 
 @pytest.mark.unit
@@ -1670,7 +1670,11 @@ def test_m6_karaka_health_lagna_lord_dusthana_and_event_deepening() -> None:
         to_date=date(2026, 5, 8),
         location=HYDERABAD,
         iana_timezone="Asia/Kolkata",
-        config=MuhurtaSearchConfig(door_facing="east", strictness_mode="standard"),
+        config=MuhurtaSearchConfig(
+            door_facing="east",
+            strictness_mode="standard",
+            methodology_id="legacy_v1_7",
+        ),
         engine=engine,
     )
     assert any(w.local_date == date(2026, 4, 29) for w in gp_apr.windows)

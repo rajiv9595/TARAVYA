@@ -7,6 +7,7 @@ import {
   MUHURTA_VERDICT_STYLES,
   PATRIKA_SCRIPT_COPY,
   PATRIKA_SCRIPT_OPTIONS,
+  PRIEST_TIER_STYLES,
   buildDefaultMuhurtaRequest,
   buildMuhurtaPatrikaPdfPath,
   buildMuhurtaVargaAdapter,
@@ -16,6 +17,8 @@ import {
   formatMuhurtaLocalTimeRange,
   formatTarabalaParyayaBadge,
   getMuhurtaEventMeta,
+  getWindowHighlights,
+  resolveWindowPriestTier,
   summarizeBalaTraya,
   summarizeDoshaBhangas,
   summarizeM6AuditProofs,
@@ -367,5 +370,40 @@ describe("muhurta-helpers contracts & adapters", () => {
     assert.ok(proofs.some((p) => p.key === "agnivasa" && p.status === "good"));
     assert.ok(proofs.some((p) => p.key === "lagna_lord" && p.status === "good"));
     assert.ok(proofs.some((p) => p.key === "door_facing" && p.status === "rejected"));
+  });
+
+  it("supports M7B serene Uttama/Shubha 4-script seals, check_date mode, and methodology_id propagation", () => {
+    assert.equal(PRIEST_TIER_STYLES.uttama.shortLabel, "Uttama");
+    assert.equal(PRIEST_TIER_STYLES.shubha.shortLabel, "Shubha");
+    assert.equal(PATRIKA_SCRIPT_COPY.en.uttamaSeal, "Uttama Sumuhurtam");
+    assert.equal(PATRIKA_SCRIPT_COPY.te.uttamaSeal, "ఉత్తమ సుముహూర్తం");
+    assert.equal(PATRIKA_SCRIPT_COPY.hi.shubhaSeal, "शुभ मुहूर्त");
+    assert.equal(PATRIKA_SCRIPT_COPY.sa.shubhaSeal, "शुभ मुहूर्तः");
+
+    const checkReq = buildDefaultMuhurtaRequest({
+      event_type: "marriage",
+      mode: "check_date",
+      from_date: "2026-05-08",
+      to_date: "2026-05-20",
+      methodology_id: "telugu_amanta_conservative_v1",
+    });
+    assert.equal(checkReq.mode, "check_date");
+    assert.equal(checkReq.from_date, "2026-05-08");
+    assert.equal(checkReq.to_date, "2026-05-08");
+    assert.equal(checkReq.methodology_id, "telugu_amanta_conservative_v1");
+    assert.equal(checkReq.strictness_mode, "strict_purohita");
+
+    const pdfCheckReq = buildPatrikaPdfRequestFromWindow({
+      slot: {
+        start_utc: "2026-05-08T04:15:00Z",
+        end_utc: "2026-05-08T05:30:00Z",
+      },
+      searchRequest: checkReq,
+      script: "sa",
+    });
+    assert.equal(pdfCheckReq.methodology_id, "telugu_amanta_conservative_v1");
+    assert.equal(pdfCheckReq.strictness_mode, "strict_purohita");
+    assert.equal(resolveWindowPriestTier({ priest_tier: "uttama", verdict: "caution" }), "uttama");
+    assert.equal(resolveWindowPriestTier({ priest_tier: null, verdict: "caution" }), "shubha");
   });
 });

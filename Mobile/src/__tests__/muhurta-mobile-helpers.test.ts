@@ -9,8 +9,11 @@ import {
   computeMuhurtaPresetToDate,
   extractMobileRedDayDetails,
   filterMuhurtaMobileWindows,
+  formatMobileTraditionLabel,
   getMobileAllRedBlockers,
   getMobileLocalizedPatrikaLabels,
+  pickBestDefaultMobilePatrikaWindow,
+  pickCuratedMobileWindows,
   pickTopMuhurtaMobileWindow,
   validateMuhurtaMobileDateRange,
 } from "../lib/muhurta-mobile-helpers.ts";
@@ -279,5 +282,94 @@ describe("muhurta-mobile-helpers date bounds, filenames & heatmap selectors", ()
     assert.ok(proofs.some((p) => p.key === "abhijit_fallback" && p.status === "caution"));
     assert.ok(proofs.some((p) => p.key === "kalasha_chakra" && p.status === "rejected"));
     assert.ok(proofs.some((p) => p.key === "door_facing" && p.status === "rejected"));
+  });
+
+  it("curates top non-overlapping mobile timings, provides serene Uttama/Shubha seals, and propagates M7B methodology_id", async () => {
+    const {
+      buildDefaultMuhurtaRequest,
+      buildPatrikaPdfRequestFromWindow,
+    } = await import("@taravya/shared/helpers/muhurta-helpers");
+
+    const w1a = makeMobileStubWindow({
+      local_date: "2026-05-01",
+      start_utc: "2026-05-01T02:00:00Z",
+      verdict: "most_favourable",
+      priest_tier: "uttama",
+      score: 91,
+    });
+    const w1b = makeMobileStubWindow({
+      local_date: "2026-05-01",
+      start_utc: "2026-05-01T04:00:00Z",
+      verdict: "favourable",
+      priest_tier: "shubha",
+      score: 84,
+    });
+    const w1c = makeMobileStubWindow({
+      local_date: "2026-05-01",
+      start_utc: "2026-05-01T06:00:00Z",
+      verdict: "favourable",
+      priest_tier: "shubha",
+      score: 79,
+    });
+    const w2 = makeMobileStubWindow({
+      local_date: "2026-05-02",
+      start_utc: "2026-05-02T03:00:00Z",
+      verdict: "most_favourable",
+      priest_tier: "uttama",
+      score: 89,
+    });
+
+    const curated = pickCuratedMobileWindows({
+      windows: [w1a, w1b, w1c, w2],
+      curated_windows: [],
+    });
+    assert.equal(curated.length, 3);
+    assert.equal(curated[0].local_date, "2026-05-01");
+    assert.equal(curated[1].local_date, "2026-05-02");
+    assert.equal(curated[2].local_date, "2026-05-01");
+
+    assert.equal(
+      pickBestDefaultMobilePatrikaWindow({
+        mode: "check_date",
+        date_verdict: "avoid_date",
+        windows: [],
+        curated_windows: [],
+      }),
+      null,
+    );
+    assert.equal(
+      pickBestDefaultMobilePatrikaWindow({
+        mode: "find_best",
+        windows: [w1a, w2],
+        curated_windows: [w2],
+      })?.local_date,
+      "2026-05-02",
+    );
+
+    assert.equal(
+      formatMobileTraditionLabel("telugu_amanta_purohita_v1"),
+      "Telugu Amanta Purohita (Default)",
+    );
+    assert.equal(
+      formatMobileTraditionLabel("telugu_amanta_conservative_v1"),
+      "Conservative Telugu Family Custom",
+    );
+
+    for (const script of ["en", "te", "hi", "sa"] as const) {
+      const labels = getMobileLocalizedPatrikaLabels(script);
+      assert.ok(labels.priestSeals.uttama.length > 0);
+      assert.ok(labels.priestSeals.shubha.length > 0);
+      assert.ok(!labels.priestSeals.shubha.toUpperCase().includes("CAUTION"));
+      assert.ok(!labels.priestSeals.shubha.toUpperCase().includes("MADHYAMA"));
+    }
+
+    const req = buildDefaultMuhurtaRequest({
+      event_type: "marriage",
+      mode: "check_date",
+      methodology_id: "telugu_amanta_conservative_v1",
+      from_date: "2026-05-02",
+    });
+    const pdfReq = buildPatrikaPdfRequestFromWindow({ slot: w2, searchRequest: req });
+    assert.equal(pdfReq.methodology_id, "telugu_amanta_conservative_v1");
   });
 });

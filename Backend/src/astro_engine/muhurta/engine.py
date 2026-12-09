@@ -33,6 +33,7 @@ from src.astro_engine.muhurta.events import (
     EclipseBlackoutRecord,
     MacroCalendarAudit,
     MuhurtaDailyOverview,
+    MuhurtaDateVerdict,
     MuhurtaEventRule,
     MuhurtaEventType,
     MuhurtaKundliSnapshot,
@@ -47,6 +48,8 @@ from src.astro_engine.muhurta.events import (
 )
 from src.astro_engine.muhurta.layers import (
     _OPENING_DEFECT_YOGA_MINUTES,
+    build_auspicious_highlights,
+    classify_priest_tier,
     classify_window_verdict_with_bhanga,
     detect_abujha_muhurta,
     evaluate_bala_traya,
@@ -56,6 +59,7 @@ from src.astro_engine.muhurta.layers import (
     evaluate_micro_boosters_layer,
     evaluate_panchanga_shuddhi_layer,
     evaluate_partner_compatibility,
+    summarize_plain_avoid_reasons,
     tithi_class_from_number,
 )
 from src.astro_engine.muhurta.methodology import (
@@ -597,27 +601,28 @@ def _check_full_day_blockers(
                 ):
                     reasons.append(msg)
 
-        sr_jd = day_panchang.sunrise_jd_ut + 1e-4
-        nsr_jd = day_panchang.next_sunrise_jd_ut - 1e-4
-        for mal in (
-            PlanetBody.SUN,
-            PlanetBody.MARS,
-            PlanetBody.SATURN,
-            PlanetBody.RAHU,
-            PlanetBody.KETU,
-        ):
-            m_sr = rashi_from_longitude(
-                engine.calculate_planet_position(
-                    sr_jd, mal, ayanamsa=config.ayanamsa, node_type=config.node_type
-                ).longitude
-            )
-            m_nsr = rashi_from_longitude(
-                engine.calculate_planet_position(
-                    nsr_jd, mal, ayanamsa=config.ayanamsa, node_type=config.node_type
-                ).longitude
-            )
-            if m_sr == moon_rashi_sr and m_nsr == moon_rashi_sr:
-                reasons.append(f"Full-day Sagraha Chandra (Moon conjoined {mal.value.title()})")
+        if not eff_policy.demote_secondary_to_stage4:
+            sr_jd = day_panchang.sunrise_jd_ut + 1e-4
+            nsr_jd = day_panchang.next_sunrise_jd_ut - 1e-4
+            for mal in (
+                PlanetBody.SUN,
+                PlanetBody.MARS,
+                PlanetBody.SATURN,
+                PlanetBody.RAHU,
+                PlanetBody.KETU,
+            ):
+                m_sr = rashi_from_longitude(
+                    engine.calculate_planet_position(
+                        sr_jd, mal, ayanamsa=config.ayanamsa, node_type=config.node_type
+                    ).longitude
+                )
+                m_nsr = rashi_from_longitude(
+                    engine.calculate_planet_position(
+                        nsr_jd, mal, ayanamsa=config.ayanamsa, node_type=config.node_type
+                    ).longitude
+                )
+                if m_sr == moon_rashi_sr and m_nsr == moon_rashi_sr:
+                    reasons.append(f"Full-day Sagraha Chandra (Moon conjoined {mal.value.title()})")
 
     dedup_reasons = tuple(dict.fromkeys(reasons))
     return bool(dedup_reasons), macro_sr, dedup_reasons, sunrise_limbs
@@ -892,6 +897,7 @@ def _evaluate_candidate_slice(
         in_tithi_gandanta=cand.in_tithi_gandanta,
         lagna_tyajya_band=cand.lagna_tyajya_band or lagna_audit.lagna_tyajya_band,
         past_yoga_opening_cutoff=past_yoga_cutoff,
+        demote_secondary_to_stage4=eff_policy.demote_secondary_to_stage4,
     )
     bhaga_bounds = (
         (cand.pushkara_bhaga_span.start_utc, cand.pushkara_bhaga_span.end_utc)
@@ -995,6 +1001,24 @@ def _evaluate_candidate_slice(
         h8_malefic_aspect_unprotected=lagna_audit.h8_malefic_aspect_unprotected,
         dosha_bhanga_codes=tuple(db.code for db in dosha_bhangas),
     )
+    priest_tier = classify_priest_tier(
+        verdict=verdict,
+        rule=rule,
+        panchanga=panchanga_audit,
+        lagna=lagna_audit,
+        boosters=boosters_audit,
+        cautions=cautions,
+        dosha_bhangas=dosha_bhangas,
+        bala_traya=bala_traya_summary,
+        gulika_kalam_overlap=cand.gulika_kalam_overlap,
+        is_abhijit_fallback=False,
+    )
+    highlights = build_auspicious_highlights(
+        rule=rule,
+        panchanga=panchanga_audit,
+        lagna=lagna_audit,
+        boosters=boosters_audit,
+    )
 
     return MuhurtaWindow(
         start_utc=start_utc,
@@ -1042,7 +1066,54 @@ def _evaluate_candidate_slice(
         gulika_kalam_overlap=cand.gulika_kalam_overlap,
         applied_rule_provenance_ids=prov_ids,
         conflict_resolutions=conflict_notes,
+        priest_tier=priest_tier,
+        auspicious_highlights=highlights,
     )
+
+
+def _curate_top_windows(
+    ranked_windows: tuple[MuhurtaWindow, ...],
+    *,
+    max_items: int = 5,
+) -> tuple[MuhurtaWindow, ...]:
+    """Select up to 3-5 non-overlapping top windows prioritizing day diversity."""
+    valid = [w for w in ranked_windows if w.verdict != MuhurtaVerdict.NOT_CONSIDERABLE]
+    if not valid:
+        return ()
+
+    selected: list[MuhurtaWindow] = []
+    by_day: dict[date, list[MuhurtaWindow]] = {}
+
+    def _overlaps_existing(cand: MuhurtaWindow) -> bool:
+        for existing in by_day.get(cand.local_date, ()):
+            if min(cand.end_utc, existing.end_utc) > max(cand.start_utc, existing.start_utc):
+                return True
+        return False
+
+    # Pass 1: At most 1 flagship slot per distinct day.
+    for win in valid:
+        if len(selected) >= max_items:
+            break
+        if win.local_date in by_day:
+            continue
+        selected.append(win)
+        by_day.setdefault(win.local_date, []).append(win)
+
+    # Pass 2: Fill remaining slots up to max_items with at most 2 non-overlapping windows per day.
+    if len(selected) < max_items:
+        for win in valid:
+            if len(selected) >= max_items:
+                break
+            if any(s.start_utc == win.start_utc and s.end_utc == win.end_utc for s in selected):
+                continue
+            if len(by_day.get(win.local_date, ())) >= 2:
+                continue
+            if _overlaps_existing(win):
+                continue
+            selected.append(win)
+            by_day.setdefault(win.local_date, []).append(win)
+
+    return tuple(replace(w, curated_rank=idx + 1) for idx, w in enumerate(selected))
 
 
 def find_sumuhurtam(
@@ -1067,6 +1138,10 @@ def find_sumuhurtam(
         )
 
     runtime_cfg = config or MuhurtaSearchConfig()
+    if runtime_cfg.mode == "check_date" and from_date != to_date:
+        raise ValueError(
+            f"check_date mode requires from_date == to_date, got {from_date}..{to_date}"
+        )
     if not runtime_cfg.ayanamsa.is_sidereal:
         raise InvalidAstroConfigError("Muhurta calculation requires a sidereal ayanamsa")
     if runtime_cfg.min_window_minutes < 1:
@@ -1109,6 +1184,8 @@ def find_sumuhurtam(
     last_sankranti_cache: dict[int, float] = {}
     all_returned_windows: list[MuhurtaWindow] = []
     daily_overviews: list[MuhurtaDailyOverview] = []
+    all_raw_reject_reasons: list[str] = []
+    all_raw_macro_flags: list[str] = []
 
     total_not_considerable_windows = 0
 
@@ -1151,6 +1228,8 @@ def find_sumuhurtam(
         )
 
         if skip_day:
+            all_raw_reject_reasons.extend(full_day_reasons)
+            all_raw_macro_flags.extend(macro_sr.active_flags)
             daily_overviews.append(
                 MuhurtaDailyOverview(
                     local_date=cur_date,
@@ -1301,10 +1380,15 @@ def find_sumuhurtam(
                     and not l5.sankranti_16_ghati
                     and not l5.tithi_gandanta
                     and not l5.moon_gandanta
-                    and not l5.sagraha_chandra
-                    and not l5.krura_samyuta
                     and not l5.mahapata_dosha
-                    and not l5.ekargala_dosha
+                    and (
+                        eff_policy.demote_secondary_to_stage4
+                        or (
+                            not l5.sagraha_chandra
+                            and not l5.krura_samyuta
+                            and not l5.ekargala_dosha
+                        )
+                    )
                 )
                 if not layer_123_ok:
                     continue
@@ -1346,6 +1430,7 @@ def find_sumuhurtam(
                     ab_win,
                     verdict=ab_verdict,
                     is_abhijit_fallback=True,
+                    priest_tier="shubha",
                     cautions=ab_notes,
                     disqualifiers=(),
                     boosters=ab_boosters,
@@ -1380,6 +1465,8 @@ def find_sumuhurtam(
         else:
             best_v = MuhurtaVerdict.NOT_CONSIDERABLE
             collected_disq = tuple(dict.fromkeys(d for w in day_rej for d in w.disqualifiers))
+            all_raw_reject_reasons.extend(collected_disq)
+            all_raw_macro_flags.extend(macro_sr.active_flags)
             top_notes = (
                 collected_disq[:3]
                 if collected_disq
@@ -1414,16 +1501,71 @@ def find_sumuhurtam(
             )
         )
 
-    ranked_windows = sorted(
+    ranked_windows_list = sorted(
         all_returned_windows,
         key=lambda w: (
+            0 if w.priest_tier == "uttama" else (1 if w.priest_tier == "shubha" else 2),
             _VERDICT_PRIORITY[w.verdict],
             0 if w.scorecard.layer_2_panchanga.kalasha_chakra_ok is True else 1,
             0 if w.pushkara_navamsha.is_active else 1,
+            len(w.cautions),
             -len(w.boosters),
+            -w.duration_minutes,
             w.start_utc,
         ),
     )
+    curated_windows = _curate_top_windows(tuple(ranked_windows_list), max_items=5)
+    curated_rank_map = {(c.start_utc, c.end_utc): c.curated_rank for c in curated_windows}
+    ranked_windows = tuple(
+        replace(w, curated_rank=curated_rank_map[(w.start_utc, w.end_utc)])
+        if (w.start_utc, w.end_utc) in curated_rank_map
+        else w
+        for w in ranked_windows_list
+    )
+
+    valid_windows = [w for w in ranked_windows if w.verdict != MuhurtaVerdict.NOT_CONSIDERABLE]
+    date_verdict: MuhurtaDateVerdict | None = None
+    avoid_reasons_plain: tuple[str, ...] = ()
+    nearest_good_window: MuhurtaWindow | None = None
+    if runtime_cfg.mode == "check_date":
+        if valid_windows:
+            date_verdict = "good_date"
+        else:
+            date_verdict = "avoid_date"
+            avoid_reasons_plain = summarize_plain_avoid_reasons(
+                raw_reasons=tuple(dict.fromkeys(all_raw_reject_reasons)),
+                macro_flags=tuple(dict.fromkeys(all_raw_macro_flags)),
+            )
+            probe_cfg = replace(
+                runtime_cfg,
+                mode="find_best",
+                include_rejected_windows=False,
+                include_caution_windows=True,
+            )
+            for forward_offset in range(1, 31):
+                probe_date = from_date + timedelta(days=forward_offset)
+                probe_res = find_sumuhurtam(
+                    event_type=event_type,
+                    from_date=probe_date,
+                    to_date=probe_date,
+                    location=location,
+                    iana_timezone=zone_name,
+                    config=probe_cfg,
+                    primary_natal=primary_natal,
+                    secondary_natal=secondary_natal,
+                    engine=engine,
+                )
+                probe_valid = [
+                    pw for pw in probe_res.windows if pw.verdict != MuhurtaVerdict.NOT_CONSIDERABLE
+                ]
+                if probe_valid:
+                    nearest_good_window = probe_valid[0]
+                    break
+    elif not valid_windows:
+        avoid_reasons_plain = summarize_plain_avoid_reasons(
+            raw_reasons=tuple(dict.fromkeys(all_raw_reject_reasons)),
+            macro_flags=tuple(dict.fromkeys(all_raw_macro_flags)),
+        )
 
     most_wins = sum(1 for w in ranked_windows if w.verdict == MuhurtaVerdict.MOST_FAVOURABLE)
     fav_wins = sum(1 for w in ranked_windows if w.verdict == MuhurtaVerdict.FAVOURABLE)
@@ -1465,10 +1607,15 @@ def find_sumuhurtam(
         config=runtime_cfg,
         summary=summary,
         daily_overview=tuple(daily_overviews),
-        windows=tuple(ranked_windows),
+        windows=ranked_windows,
         methodology_id=stamp.methodology_id,
         methodology_version=stamp.methodology_version,
         calendar_system=stamp.calendar_system,
         observer_latitude=stamp.observer_latitude,
         observer_longitude=stamp.observer_longitude,
+        mode=runtime_cfg.mode,
+        date_verdict=date_verdict,
+        avoid_reasons_plain=avoid_reasons_plain,
+        nearest_good_window=nearest_good_window,
+        curated_windows=curated_windows,
     )

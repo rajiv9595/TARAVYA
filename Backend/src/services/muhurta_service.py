@@ -48,13 +48,16 @@ from src.astro_engine.muhurta import (
     MuhurtaPlanetSnapshot,
     MuhurtaScorecard,
     MuhurtaSearchConfig,
+    MuhurtaSearchMode,
     MuhurtaStrictnessMode,
     MuhurtaVerdict,
     MuhurtaWindow,
     NatalCompatibilityInput,
     assess_planetary_balatva_vriddhatva,
+    build_auspicious_highlights,
     build_eclipse_records,
     build_methodology_stamp,
+    classify_priest_tier,
     classify_window_verdict_with_bhanga,
     collect_applied_provenance_and_conflicts,
     evaluate_bala_traya,
@@ -421,9 +424,10 @@ class MuhurtaService:
         include_rejected_windows: bool,
         primary_partner_role: Literal["bride", "groom"] = "bride",
         strictness_mode: MuhurtaStrictnessMode = "standard",
-        methodology_id: MethodologyId = "legacy_v1_7",
+        methodology_id: MethodologyId = "telugu_amanta_purohita_v1",
         house_entry_type: HouseEntryType = "nutan",
         door_facing: DoorFacingDirection | None = None,
+        mode: MuhurtaSearchMode = "find_best",
         owner_user_id: UUID | None,
     ) -> dict[str, Any]:
         """Run 6-layer Sumuhurtam search with IDOR profile validation & graceful Redis caching."""
@@ -465,9 +469,10 @@ class MuhurtaService:
             "method": methodology_id,
             "entry": house_entry_type,
             "door": door_facing or "none",
+            "mode": mode,
         }
         rule_fp = canonical_rule_fingerprint("muhurta_search", fp_inputs)
-        cache_key = f"taravya:muhurta:search:v1:{ENGINE_VERSION}:{rule_fp}"
+        cache_key = f"taravya:muhurta:search:v2:{ENGINE_VERSION}:{rule_fp}"
         etag = f'"{hashlib.sha256(f"{ENGINE_VERSION}:{rule_fp}".encode()).hexdigest()[:24]}"'
 
         cached = await self._safe_redis_get(cache_key)
@@ -489,6 +494,7 @@ class MuhurtaService:
             methodology_id=methodology_id,
             house_entry_type=house_entry_type,
             door_facing=door_facing,
+            mode=mode,
         )
 
         def _compute_sync() -> dict[str, Any]:
@@ -504,17 +510,37 @@ class MuhurtaService:
                 engine=self._ephemeris,
             )
             serialized = serialize_astro_payload(result)
-            # Attach deterministic 0..100 score onto each serialized window cleanly.
+            # Attach deterministic score onto each serialized window cleanly.
             scored_windows: list[dict[str, Any]] = []
             for win_obj, win_dict in zip(result.windows, serialized["windows"], strict=True):
                 win_item = dict(win_dict)
                 win_item["score"] = compute_window_score(win_obj)
                 scored_windows.append(win_item)
 
+            scored_curated: list[dict[str, Any]] = []
+            for cur_obj, cur_dict in zip(
+                result.curated_windows, serialized["curated_windows"], strict=True
+            ):
+                cur_item = dict(cur_dict)
+                cur_item["score"] = compute_window_score(cur_obj)
+                scored_curated.append(cur_item)
+
+            nearest_dict: dict[str, Any] | None = None
+            if (
+                result.nearest_good_window is not None
+                and serialized.get("nearest_good_window") is not None
+            ):
+                nearest_dict = dict(serialized["nearest_good_window"])
+                nearest_dict["score"] = compute_window_score(result.nearest_good_window)
+
             return {
                 "summary": serialized["summary"],
                 "daily_overview": serialized["daily_overview"],
                 "windows": scored_windows,
+                "curated_windows": scored_curated,
+                "date_verdict": serialized.get("date_verdict"),
+                "avoid_reasons_plain": serialized.get("avoid_reasons_plain", []),
+                "nearest_good_window": nearest_dict,
                 "rule_title": result.event_rule.title,
                 "sanskrit_name": result.event_rule.sanskrit_name,
             }
@@ -524,6 +550,14 @@ class MuhurtaService:
 
         now = datetime.now(UTC)
         total_days = (to_date - from_date).days + 1
+        stamp = build_methodology_stamp(
+            methodology_id=methodology_id,
+            ayanamsa=ayanamsa,
+            latitude=loc.latitude,
+            longitude=loc.longitude,
+            iana_timezone=eff_tz,
+            engine_version=ENGINE_VERSION,
+        )
         response_payload: dict[str, Any] = {
             "engine_version": ENGINE_VERSION,
             "cache_status": "computed",
@@ -532,20 +566,14 @@ class MuhurtaService:
             "event_type": event_type.value,
             "event_title": computed_bundle["rule_title"],
             "sanskrit_name": computed_bundle["sanskrit_name"],
+            "mode": mode,
+            "date_verdict": computed_bundle["date_verdict"],
+            "avoid_reasons_plain": computed_bundle["avoid_reasons_plain"],
+            "nearest_good_window": computed_bundle["nearest_good_window"],
+            "curated_windows": computed_bundle["curated_windows"],
             "strictness_mode": strictness_mode,
             "methodology_id": methodology_id,
-            "methodology_version": stamp.methodology_version
-            if (
-                stamp := build_methodology_stamp(
-                    methodology_id=methodology_id,
-                    ayanamsa=ayanamsa,
-                    latitude=loc.latitude,
-                    longitude=loc.longitude,
-                    iana_timezone=eff_tz,
-                    engine_version=ENGINE_VERSION,
-                )
-            )
-            else "1.7.0-legacy",
+            "methodology_version": stamp.methodology_version,
             "calendar_system": stamp.calendar_system,
             "methodology_stamp": serialize_astro_payload(stamp),
             "house_entry_type": house_entry_type,
@@ -583,7 +611,7 @@ class MuhurtaService:
         partners: tuple[NatalCompatibilityInput, ...],
         primary_partner_role: Literal["bride", "groom"] = "bride",
         strictness_mode: MuhurtaStrictnessMode = "standard",
-        methodology_id: MethodologyId = "legacy_v1_7",
+        methodology_id: MethodologyId = "telugu_amanta_purohita_v1",
         house_entry_type: HouseEntryType = "nutan",
         door_facing: DoorFacingDirection | None = None,
     ) -> tuple[MuhurtaWindow, int]:
@@ -857,6 +885,7 @@ class MuhurtaService:
             in_tithi_gandanta=in_tithi_gandanta,
             lagna_tyajya_band=find_lagna_tyajya_band(lagna_lon),
             past_yoga_opening_cutoff=past_yoga_cutoff,
+            demote_secondary_to_stage4=eff_policy.demote_secondary_to_stage4,
         )
         boosters_audit = evaluate_micro_boosters_layer(
             rule=rule,
@@ -926,10 +955,15 @@ class MuhurtaService:
                 and not mahadosha_audit.sankranti_16_ghati
                 and not mahadosha_audit.tithi_gandanta
                 and not mahadosha_audit.moon_gandanta
-                and not mahadosha_audit.sagraha_chandra
-                and not mahadosha_audit.krura_samyuta
                 and not mahadosha_audit.mahapata_dosha
-                and not mahadosha_audit.ekargala_dosha
+                and (
+                    eff_policy.demote_secondary_to_stage4
+                    or (
+                        not mahadosha_audit.sagraha_chandra
+                        and not mahadosha_audit.krura_samyuta
+                        and not mahadosha_audit.ekargala_dosha
+                    )
+                )
             )
             if layer_123_ok:
                 is_abhijit_fallback = True
@@ -1009,6 +1043,29 @@ class MuhurtaService:
             dosha_bhanga_codes=tuple(db.code for db in dosha_bhangas),
         )
 
+        priest_tier = (
+            "shubha"
+            if is_abhijit_fallback
+            else classify_priest_tier(
+                verdict=verdict,
+                rule=rule,
+                panchanga=panchanga_audit,
+                lagna=lagna_audit,
+                boosters=boosters_audit,
+                cautions=cautions,
+                dosha_bhangas=dosha_bhangas,
+                bala_traya=bala_traya_summary,
+                gulika_kalam_overlap=gulika_overlap,
+                is_abhijit_fallback=is_abhijit_fallback,
+            )
+        )
+        highlights = build_auspicious_highlights(
+            rule=rule,
+            panchanga=panchanga_audit,
+            lagna=lagna_audit,
+            boosters=boosters_audit,
+        )
+
         window = MuhurtaWindow(
             start_utc=start_utc.astimezone(UTC),
             end_utc=end_utc.astimezone(UTC),
@@ -1056,6 +1113,8 @@ class MuhurtaService:
             gulika_kalam_overlap=gulika_overlap,
             applied_rule_provenance_ids=prov_ids,
             conflict_resolutions=conflict_notes,
+            priest_tier=priest_tier if verdict != MuhurtaVerdict.NOT_CONSIDERABLE else None,
+            auspicious_highlights=highlights,
         )
         return window, compute_window_score(window)
 
@@ -1076,7 +1135,7 @@ class MuhurtaService:
         chart_style: PatrikaChartStyle,
         primary_partner_role: Literal["bride", "groom"] = "bride",
         strictness_mode: MuhurtaStrictnessMode = "standard",
-        methodology_id: MethodologyId = "legacy_v1_7",
+        methodology_id: MethodologyId = "telugu_amanta_purohita_v1",
         house_entry_type: HouseEntryType = "nutan",
         door_facing: DoorFacingDirection | None = None,
         owner_user_id: UUID | None,
@@ -1102,6 +1161,15 @@ class MuhurtaService:
         )
 
         partners = tuple(p.natal for p in (res_primary, res_secondary) if p is not None)
+        stamp = build_methodology_stamp(
+            methodology_id=methodology_id,
+            ayanamsa=ayanamsa,
+            latitude=loc.latitude,
+            longitude=loc.longitude,
+            iana_timezone=eff_tz,
+            engine_version=ENGINE_VERSION,
+        )
+        cal_label = "Telugu Amanta" if stamp.calendar_system == "amanta" else "Compatibility Legacy"
 
         def _render_sync() -> tuple[bytes, MuhurtaWindow]:
             window, score = self._reverify_window_sync(
@@ -1128,6 +1196,7 @@ class MuhurtaService:
                 iana_timezone=eff_tz,
                 ayanamsa_label=ayanamsa.value.upper(),
                 engine_version=ENGINE_VERSION,
+                calendar_label=cal_label,
                 primary_native=res_primary.native_info if res_primary else None,
                 secondary_native=res_secondary.native_info if res_secondary else None,
                 strictness_mode=strictness_mode,

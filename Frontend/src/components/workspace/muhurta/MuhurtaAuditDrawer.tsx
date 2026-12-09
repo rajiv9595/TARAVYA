@@ -5,16 +5,28 @@ import {
   summarizeBalaTraya,
   summarizeM6AuditProofs,
 } from "@/lib/muhurta-helpers";
-import { getMuhurtaM6ProofChipClass } from "@/lib/muhurta-ui-helpers";
+import {
+  formatTraditionLabel,
+  getMuhurtaM6ProofChipClass,
+} from "@/lib/muhurta-ui-helpers";
 import { formatLabelToken, getRashiMeta, PLANET_DISPLAY } from "@/lib/vedic-helpers";
-import type { MuhurtaStrictnessMode, MuhurtaWindowPayload } from "@/types/muhurta";
+import type {
+  MethodologyStampPayload,
+  MuhurtaStrictnessMode,
+  MuhurtaWindowPayload,
+} from "@/types/muhurta";
 
 interface MuhurtaAuditDrawerProps {
   slot: MuhurtaWindowPayload;
   strictnessMode?: MuhurtaStrictnessMode;
+  methodologyStamp?: MethodologyStampPayload | null;
 }
 
-export function MuhurtaAuditDrawer({ slot, strictnessMode }: MuhurtaAuditDrawerProps) {
+export function MuhurtaAuditDrawer({
+  slot,
+  strictnessMode,
+  methodologyStamp,
+}: MuhurtaAuditDrawerProps) {
   const { scorecard } = slot;
   const l1 = scorecard.layer_1_macro;
   const l2 = scorecard.layer_2_panchanga;
@@ -28,6 +40,8 @@ export function MuhurtaAuditDrawer({ slot, strictnessMode }: MuhurtaAuditDrawerP
   const bhadraLabel = formatBhadraVasaLabel(l2.bhadra_vasa ?? slot.bhadra_vasa);
   const doshaBhangas = slot.dosha_bhangas ?? scorecard.dosha_bhangas ?? [];
   const mahadoshaFlags = l5.mahadosha_flags ?? slot.mahadosha_flags ?? [];
+  const provenanceIds = slot.applied_rule_provenance_ids ?? [];
+  const conflictResolutions = slot.conflict_resolutions ?? [];
   const m6Proofs = summarizeM6AuditProofs(slot, { strictness_mode: strictnessMode });
 
   const formatPlanetList = (bodies: readonly (keyof typeof PLANET_DISPLAY)[]): string =>
@@ -36,8 +50,27 @@ export function MuhurtaAuditDrawer({ slot, strictnessMode }: MuhurtaAuditDrawerP
   return (
     <div className="border-t border-[#D8CFC0] bg-[#F5F0E6]/65 p-3.5 space-y-3 text-[12px]">
       <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#9A6B26]">
-        Six-Layer Classical Electional Verification Audit
+        Panchangam &amp; Shastra Verification (For Astrologers)
       </div>
+
+      {methodologyStamp && (
+        <div className="border border-[#D8CFC0] bg-[#FAF7F0] rounded-[2px] p-2.5 space-y-1 text-[11px]">
+          <div className="font-mono text-[10px] uppercase tracking-[0.08em] text-[#5C5449]">
+            Declared Tradition &amp; Provenance Stamp
+          </div>
+          <div className="font-medium text-[#1E1B18]">
+            {formatTraditionLabel(methodologyStamp.methodology_id)} (v
+            {methodologyStamp.methodology_version})
+          </div>
+          <div className="font-mono text-[10px] text-[#5C5449] tabular-nums">
+            Calendar: {methodologyStamp.calendar_system.toUpperCase()} · Ayanamsa:{" "}
+            {formatLabelToken(methodologyStamp.ayanamsa)} · Observer:{" "}
+            {methodologyStamp.observer_latitude.toFixed(2)},{" "}
+            {methodologyStamp.observer_longitude.toFixed(2)} ({methodologyStamp.observer_timezone}) ·
+            Engine v{methodologyStamp.engine_version}
+          </div>
+        </div>
+      )}
 
       {/* Layers 1 & 2 */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -290,17 +323,39 @@ export function MuhurtaAuditDrawer({ slot, strictnessMode }: MuhurtaAuditDrawerP
         </div>
       )}
 
-      {/* Explicit Cautions & Disqualifiers */}
+      {/* Classical Provenance Rules & Conflict Policy */}
+      {(provenanceIds.length > 0 || conflictResolutions.length > 0) && (
+        <div className="border border-[#D8CFC0] bg-[#FAF7F0] rounded-[2px] p-2.5 space-y-1.5 text-[11px]">
+          <div className="font-mono text-[10px] uppercase tracking-[0.08em] text-[#5C5449]">
+            Applied Shastra Provenance &amp; Ranking Policy
+          </div>
+          {conflictResolutions.length > 0 && (
+            <div className="space-y-0.5 text-[#5C5449]">
+              {conflictResolutions.slice(0, 4).map((note) => (
+                <div key={note}>• {note}</div>
+              ))}
+            </div>
+          )}
+          {provenanceIds.length > 0 && (
+            <div className="font-mono text-[10px] text-[#5C5449] break-all">
+              Provenance IDs ({provenanceIds.length}): {provenanceIds.slice(0, 8).join(", ")}
+              {provenanceIds.length > 8 ? ` +${provenanceIds.length - 8} more` : ""}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Auditable Notes & Disqualifiers */}
       {(slot.disqualifiers.length > 0 || slot.cautions.length > 0) && (
         <div className="border border-[#D8CFC0] bg-[#FAF7F0] rounded-[2px] p-2.5 space-y-1 text-[11px]">
           {slot.disqualifiers.map((d) => (
             <div key={d} className="text-[#9E1B1B] font-medium">
-              • Disqualifier: {d}
+              • Exclusion: {d}
             </div>
           ))}
           {slot.cautions.map((c) => (
-            <div key={c} className="text-[#8C5A12]">
-              • Caution: {c}
+            <div key={c} className="text-[#5C5449]">
+              • Astrologer Note: {c}
             </div>
           ))}
         </div>

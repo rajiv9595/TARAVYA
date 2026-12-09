@@ -94,6 +94,7 @@ class OccasionPolicy:
     allow_krishna_ashtami_caution: bool
     strict_purohita_escalations: bool
     conflict_resolution_order: tuple[str, ...]
+    demote_secondary_to_stage4: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -643,6 +644,7 @@ def _legacy_policy_for(rule: MuhurtaEventRule) -> OccasionPolicy:
         allow_krishna_ashtami_caution=rule.allow_krishna_ashtami_caution,
         strict_purohita_escalations=False,
         conflict_resolution_order=_DEFAULT_CONFLICT_ORDER,
+        demote_secondary_to_stage4=False,
     )
 
 
@@ -698,6 +700,7 @@ def _purohita_v1_policy_for(rule: MuhurtaEventRule) -> OccasionPolicy:
         allow_krishna_ashtami_caution=rule.allow_krishna_ashtami_caution,
         strict_purohita_escalations=False,
         conflict_resolution_order=_DEFAULT_CONFLICT_ORDER,
+        demote_secondary_to_stage4=True,
     )
 
 
@@ -780,7 +783,9 @@ METHODOLOGY_PROFILES: Final[dict[MethodologyId, MethodologyProfile]] = {
 }
 
 
-def get_methodology_profile(methodology_id: MethodologyId = "legacy_v1_7") -> MethodologyProfile:
+def get_methodology_profile(
+    methodology_id: MethodologyId = "telugu_amanta_purohita_v1",
+) -> MethodologyProfile:
     """Return declared immutable ``MethodologyProfile`` for ``methodology_id``."""
     return METHODOLOGY_PROFILES[methodology_id]
 
@@ -788,7 +793,7 @@ def get_methodology_profile(methodology_id: MethodologyId = "legacy_v1_7") -> Me
 def resolve_occasion_policy(
     event_type: MuhurtaEventType,
     *,
-    methodology_id: MethodologyId = "legacy_v1_7",
+    methodology_id: MethodologyId = "telugu_amanta_purohita_v1",
     strictness_mode: MuhurtaStrictnessMode | None = None,
 ) -> OccasionPolicy:
     """Resolve effective ``OccasionPolicy`` for event and methodology profile."""
