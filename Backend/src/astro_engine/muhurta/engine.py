@@ -58,6 +58,13 @@ from src.astro_engine.muhurta.layers import (
     evaluate_partner_compatibility,
     tithi_class_from_number,
 )
+from src.astro_engine.muhurta.methodology import (
+    OccasionPolicy,
+    build_methodology_stamp,
+    collect_applied_provenance_and_conflicts,
+    get_methodology_profile,
+    resolve_occasion_policy,
+)
 from src.astro_engine.muhurta.slicer import (
     CandidateSlice,
     carve_abhijit_fallback_slices,
@@ -383,6 +390,7 @@ def _macro_at_instant(
     engine: EphemerisEngine,
     cache: list[_SynodicBracket],
     eclipses: tuple[EclipseBlackoutRecord, ...] = (),
+    policy: OccasionPolicy | None = None,
 ) -> tuple[MacroCalendarAudit, TithiInfo, float, int, str, YogaInfo, KaranaInfo]:
     raw_pos = {
         body: engine.calculate_planet_position(
@@ -441,6 +449,8 @@ def _macro_at_instant(
         house_entry_type=config.house_entry_type,
         planet_longitudes=planet_longitudes,
         planet_speeds=planet_speeds,
+        methodology_id=config.methodology_id,
+        policy=policy,
     )
     return macro, tithi, moon_p.longitude, nak.number, nak.name, yoga, karana
 
@@ -464,12 +474,22 @@ def _check_full_day_blockers(
     engine: EphemerisEngine,
     cache: list[_SynodicBracket],
     eclipses: tuple[EclipseBlackoutRecord, ...] = (),
+    policy: OccasionPolicy | None = None,
 ) -> tuple[bool, MacroCalendarAudit, tuple[str, ...], _SunriseLimbs]:
     """Determine if a fatal blocker holds across the ENTIRE ``[sunrise, next_sunrise)`` span.
 
     Guard 4 compliance: Never skips a day when Tithi, Nakshatra, Moon Rashi, or Macro state
     transitions mid-day out of an adverse state, or when Shukla Chandrashtama Parihara can apply.
     """
+    eff_policy = policy or resolve_occasion_policy(
+        rule.event_type,
+        methodology_id=config.methodology_id,
+        strictness_mode=config.strictness_mode,
+    )
+    eff_strict = (
+        eff_policy.strict_purohita_escalations or config.strictness_mode == "strict_purohita"
+    )
+    strict_amanta = get_methodology_profile(config.methodology_id).strict_amanta_festivals
     macro_sr, tithi_sr_info, moon_sr, nak_sr, nak_sr_name, yoga_sr, karana_sr = _macro_at_instant(
         jd_ut=day_panchang.sunrise_jd_ut + 1e-4,
         local_date=local_date,
@@ -478,6 +498,7 @@ def _check_full_day_blockers(
         engine=engine,
         cache=cache,
         eclipses=eclipses,
+        policy=eff_policy,
     )
     sunrise_limbs = _SunriseLimbs(
         tithi=tithi_sr_info,
@@ -497,13 +518,14 @@ def _check_full_day_blockers(
         engine=engine,
         cache=cache,
         eclipses=eclipses,
+        policy=eff_policy,
     )
     tithi_sr = tithi_sr_info.number
     tithi_nsr = tithi_nsr_info.number
 
     reasons: list[str] = []
 
-    if day_panchang.vara in rule.blocked_varas:
+    if day_panchang.vara in eff_policy.blocked_varas:
         vara_label = VARA_DISPLAY_NAMES[day_panchang.vara]
         reasons.append(f"Inauspicious weekday ({vara_label}) blocked for {rule.sanskrit_name}")
 
@@ -511,7 +533,7 @@ def _check_full_day_blockers(
     if macro_sr.fatal_reasons and macro_nsr.fatal_reasons:
         reasons.extend(macro_sr.fatal_reasons)
 
-    # Constant-day Tithi check (respecting Ugadi / Bali Pratipada Prathama waiver & strict Ashtami 23).
+    # Constant-day Tithi check (respecting Ugadi / Bali Pratipada Prathama waiver & Purnima Marriage ban).
     if tithi_sr == tithi_nsr:
         tc = tithi_class_from_number(tithi_sr)
         abujha_sr = detect_abujha_muhurta(
@@ -520,17 +542,17 @@ def _check_full_day_blockers(
             tithi_number=tithi_sr,
             is_adhika_masa=macro_sr.is_adhika_masa,
             is_morning_half=True,
+            strict_amanta=strict_amanta,
         )
         prathama_waived = tithi_sr == 1 and abujha_sr in ("Ugadi / Gudi Padwa", "Bali Pratipada")
-        if tc in rule.blocked_tithi_classes or (
-            tithi_sr in rule.blocked_tithis and not prathama_waived
+        purnima_excluded = eff_policy.exclude_purnima_tithi and tithi_sr == 15
+        if (
+            purnima_excluded
+            or tc in rule.blocked_tithi_classes
+            or (tithi_sr in rule.blocked_tithis and not prathama_waived)
         ):
             reasons.append(f"Full-day blocked Tithi ({tc.value})")
-        elif (
-            tithi_sr == 23
-            and rule.allow_krishna_ashtami_caution
-            and config.strictness_mode == "strict_purohita"
-        ):
+        elif tithi_sr == 23 and rule.allow_krishna_ashtami_caution and eff_strict:
             reasons.append("Full-day Krishna Ashtami (Tithi 23 rejected in Strict Purohita mode)")
 
     # Constant-day Nakshatra check (event suitability & Tarabala).
@@ -544,18 +566,19 @@ def _check_full_day_blockers(
                 muhurta_lagna_rashi=None,
                 event_type=rule.event_type,
                 strictness_mode=config.strictness_mode,
+                methodology_id=config.methodology_id,
+                policy=eff_policy,
             )
             for msg in c_res.fatal_reasons:
                 if "Tarabala" in msg or "Janma Tara" in msg:
                     reasons.append(msg)
 
     # Constant-day Moon Rashi check (Chandrashtama & Sagraha Chandra all day).
-    # Allow Shukla non-Marriage Chandrashtama days in standard mode for Benefic-D9 Dosha Bhanga check.
     moon_rashi_sr = rashi_from_longitude(moon_sr)
     if moon_rashi_sr == rashi_from_longitude(moon_nsr):
         may_apply_shukla_parihara = (
-            config.strictness_mode != "strict_purohita"
-            and rule.event_type != MuhurtaEventType.MARRIAGE
+            eff_policy.chandrashtama_allow_bhanga
+            and not eff_strict
             and (tithi_sr_info.paksha == Paksha.SHUKLA or tithi_nsr_info.paksha == Paksha.SHUKLA)
         )
         for partner in partners:
@@ -565,6 +588,8 @@ def _check_full_day_blockers(
                 muhurta_lagna_rashi=None,
                 event_type=rule.event_type,
                 strictness_mode=config.strictness_mode,
+                methodology_id=config.methodology_id,
+                policy=eff_policy,
             )
             for msg in c_res.fatal_reasons:
                 if ("Chandrashtama" in msg and not may_apply_shukla_parihara) or (
@@ -674,7 +699,13 @@ def _evaluate_candidate_slice(
     is_avama_tithi: bool = False,
     last_sankranti_cache: dict[int, float] | None = None,
     force_snapshot: bool = False,
+    policy: OccasionPolicy | None = None,
 ) -> MuhurtaWindow:
+    eff_policy = policy or resolve_occasion_policy(
+        rule.event_type,
+        methodology_id=config.methodology_id,
+        strictness_mode=config.strictness_mode,
+    )
     mid_jd = cand.midpoint_jd
     lagna_lon = calculate_houses(
         mid_jd,
@@ -764,6 +795,8 @@ def _evaluate_candidate_slice(
         planet_speeds=planet_speeds,
         planet_combust_map=combust_map,
         lagna_rashi=lagna_rashi,
+        methodology_id=config.methodology_id,
+        policy=eff_policy,
     )
     yoga_elapsed_min, yoga_dur_min, past_yoga_cutoff = _yoga_timing_info(
         mid_jd, yoga_info.number, yoga_info.name, almanac
@@ -803,6 +836,8 @@ def _evaluate_candidate_slice(
         strictness_mode=config.strictness_mode,
         planet_longitudes=planet_longitudes,
         days_since_sankranti=days_since_sk,
+        methodology_id=config.methodology_id,
+        policy=eff_policy,
     )
     compat_audits = tuple(
         evaluate_partner_compatibility(
@@ -813,6 +848,8 @@ def _evaluate_candidate_slice(
             sun_longitude=sun_lon,
             event_type=rule.event_type,
             strictness_mode=config.strictness_mode,
+            methodology_id=config.methodology_id,
+            policy=eff_policy,
         )
         for partner in partners
     )
@@ -835,6 +872,8 @@ def _evaluate_candidate_slice(
         planet_speeds=planet_speeds,
         door_facing=config.door_facing,
         strictness_mode=config.strictness_mode,
+        methodology_id=config.methodology_id,
+        policy=eff_policy,
     )
     mahadosha_audit = evaluate_mahadosha_layer(
         lagna_longitude=lagna_lon,
@@ -887,6 +926,9 @@ def _evaluate_candidate_slice(
             midpoint_jd=mid_jd,
             solar_midday_jd=cand.solar_midday_jd,
             strictness_mode=config.strictness_mode,
+            methodology_id=config.methodology_id,
+            policy=eff_policy,
+            gulika_kalam_overlap=cand.gulika_kalam_overlap,
         )
     )
 
@@ -944,6 +986,15 @@ def _evaluate_candidate_slice(
         planet_snaps = tuple(snaps)
 
     primary_paryaya = compat_audits[0].tarabala_paryaya if compat_audits else None
+    prov_ids, conflict_notes = collect_applied_provenance_and_conflicts(
+        policy=eff_policy,
+        has_partners=bool(compat_audits),
+        pitru_or_adhika_active=(macro_audit.is_pitru_paksha or macro_audit.is_adhika_masa),
+        gulika_kalam_overlap=cand.gulika_kalam_overlap,
+        h8_benefic_caution_applied=lagna_audit.h8_benefic_caution_applied,
+        h8_malefic_aspect_unprotected=lagna_audit.h8_malefic_aspect_unprotected,
+        dosha_bhanga_codes=tuple(db.code for db in dosha_bhangas),
+    )
 
     return MuhurtaWindow(
         start_utc=start_utc,
@@ -988,6 +1039,9 @@ def _evaluate_candidate_slice(
         special_yogas=panchanga_audit.special_yogas,
         mahadosha_flags=mahadosha_audit.mahadosha_flags,
         dosha_bhangas=dosha_bhangas,
+        gulika_kalam_overlap=cand.gulika_kalam_overlap,
+        applied_rule_provenance_ids=prov_ids,
+        conflict_resolutions=conflict_notes,
     )
 
 
@@ -1078,6 +1132,12 @@ def find_sumuhurtam(
             include_almanac=False,
         )
 
+        rule = MUHURTA_EVENT_RULES[event_type]
+        eff_policy = resolve_occasion_policy(
+            event_type,
+            methodology_id=runtime_cfg.methodology_id,
+            strictness_mode=runtime_cfg.strictness_mode,
+        )
         skip_day, macro_sr, full_day_reasons, sr_limbs = _check_full_day_blockers(
             day_panchang=day_panchang,
             local_date=cur_date,
@@ -1087,6 +1147,7 @@ def find_sumuhurtam(
             engine=engine,
             cache=synodic_cache,
             eclipses=eclipse_records,
+            policy=eff_policy,
         )
 
         if skip_day:
@@ -1146,6 +1207,8 @@ def find_sumuhurtam(
             daytime_only=runtime_cfg.daytime_only,
             include_rejected_windows=runtime_cfg.include_rejected_windows,
             require_shuddha_saptama=rule.require_shuddha_saptama,
+            allow_h8_benefic_caution=eff_policy.allow_h8_benefic_caution,
+            hard_exclude_gulika_kalam=eff_policy.hard_exclude_gulika_kalam,
         )
 
         day_evaluated = [
@@ -1165,6 +1228,7 @@ def find_sumuhurtam(
                 eclipses=eclipse_records,
                 is_avama_tithi=avama_flag,
                 last_sankranti_cache=last_sankranti_cache,
+                policy=eff_policy,
             )
             for cand in candidates
         ]
@@ -1185,6 +1249,7 @@ def find_sumuhurtam(
                 node_type=runtime_cfg.node_type,
                 engine=engine,
                 min_window_minutes=runtime_cfg.min_window_minutes,
+                hard_exclude_gulika_kalam=eff_policy.hard_exclude_gulika_kalam,
             )
             for ab_cand in ab_slices:
                 ab_win = _evaluate_candidate_slice(
@@ -1204,6 +1269,7 @@ def find_sumuhurtam(
                     is_avama_tithi=avama_flag,
                     last_sankranti_cache=last_sankranti_cache,
                     force_snapshot=True,
+                    policy=eff_policy,
                 )
                 sc = ab_win.scorecard
                 l1 = sc.layer_1_macro
@@ -1222,7 +1288,8 @@ def find_sumuhurtam(
                         or (
                             c.chandrabala_status == "rejected"
                             and (
-                                runtime_cfg.strictness_mode == "strict_purohita"
+                                not eff_policy.chandrashtama_allow_bhanga
+                                or eff_policy.strict_purohita_escalations
                                 or not any(
                                     db.code == "DB_WAXING_BENEFIC_D9_CHANDRASHTAMA"
                                     for db in ab_win.dosha_bhangas
@@ -1241,6 +1308,7 @@ def find_sumuhurtam(
                 )
                 if not layer_123_ok:
                     continue
+                h8_clean_or_ben = (not l4.eighth_house_planets) or l4.h8_benefic_caution_applied
                 if ab_win.verdict in (
                     MuhurtaVerdict.MOST_FAVOURABLE,
                     MuhurtaVerdict.FAVOURABLE,
@@ -1257,6 +1325,7 @@ def find_sumuhurtam(
                         MuhurtaVerdict.FAVOURABLE
                         if (
                             not l4.eighth_house_planets
+                            and h8_clean_or_ben
                             and not ab_win.cautions
                             and not l4.fatal_reasons
                         )
@@ -1349,6 +1418,7 @@ def find_sumuhurtam(
         all_returned_windows,
         key=lambda w: (
             _VERDICT_PRIORITY[w.verdict],
+            0 if w.scorecard.layer_2_panchanga.kalasha_chakra_ok is True else 1,
             0 if w.pushkara_navamsha.is_active else 1,
             -len(w.boosters),
             w.start_utc,
@@ -1376,6 +1446,14 @@ def find_sumuhurtam(
         caution_days=caut_days,
         not_considerable_days=not_days,
     )
+    stamp = build_methodology_stamp(
+        methodology_id=runtime_cfg.methodology_id,
+        ayanamsa=runtime_cfg.ayanamsa,
+        latitude=location.latitude,
+        longitude=location.longitude,
+        iana_timezone=zone_name,
+        engine_version=ENGINE_VERSION,
+    )
 
     return MuhurtaSearchResult(
         engine_version=ENGINE_VERSION,
@@ -1388,4 +1466,9 @@ def find_sumuhurtam(
         summary=summary,
         daily_overview=tuple(daily_overviews),
         windows=tuple(ranked_windows),
+        methodology_id=stamp.methodology_id,
+        methodology_version=stamp.methodology_version,
+        calendar_system=stamp.calendar_system,
+        observer_latitude=stamp.observer_latitude,
+        observer_longitude=stamp.observer_longitude,
     )

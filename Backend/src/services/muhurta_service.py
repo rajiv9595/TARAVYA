@@ -42,6 +42,7 @@ from src.astro_engine.muhurta import (
     TITHI_GANDANTA_MINUTES,
     DoorFacingDirection,
     HouseEntryType,
+    MethodologyId,
     MuhurtaEventType,
     MuhurtaKundliSnapshot,
     MuhurtaPlanetSnapshot,
@@ -53,7 +54,9 @@ from src.astro_engine.muhurta import (
     NatalCompatibilityInput,
     assess_planetary_balatva_vriddhatva,
     build_eclipse_records,
+    build_methodology_stamp,
     classify_window_verdict_with_bhanga,
+    collect_applied_provenance_and_conflicts,
     evaluate_bala_traya,
     evaluate_lagna_shuddhi_layer,
     evaluate_macro_calendar_layer,
@@ -63,6 +66,7 @@ from src.astro_engine.muhurta import (
     evaluate_partner_compatibility,
     find_lagna_tyajya_band,
     find_sumuhurtam,
+    resolve_occasion_policy,
 )
 from src.astro_engine.muhurta.engine import (
     _detect_avama_tithi,
@@ -150,7 +154,12 @@ def compute_window_score(window: MuhurtaWindow) -> int:
     if window.verdict == MuhurtaVerdict.CAUTION:
         adhama_penalty = 4 if any("Adhama " in c for c in window.cautions) else 0
         lagna_lord_penalty = 3 if window.scorecard.layer_4_lagna.lagna_lord_weak else 0
-        return max(44, 68 - len(window.cautions) * 6 - adhama_penalty - lagna_lord_penalty)
+        mild_only = sum(1 for c in window.cautions if "3rd-Paryaya Tarabala mild advisory" in c)
+        regular_cautions = len(window.cautions) - mild_only
+        return max(
+            44,
+            68 - regular_cautions * 6 - mild_only * 3 - adhama_penalty - lagna_lord_penalty,
+        )
     return max(5, 38 - len(window.disqualifiers) * 7)
 
 
@@ -412,6 +421,7 @@ class MuhurtaService:
         include_rejected_windows: bool,
         primary_partner_role: Literal["bride", "groom"] = "bride",
         strictness_mode: MuhurtaStrictnessMode = "standard",
+        methodology_id: MethodologyId = "legacy_v1_7",
         house_entry_type: HouseEntryType = "nutan",
         door_facing: DoorFacingDirection | None = None,
         owner_user_id: UUID | None,
@@ -452,6 +462,7 @@ class MuhurtaService:
             "p2_id": str(secondary_profile_id) if secondary_profile_id else "none",
             "p_role": primary_partner_role,
             "strictness": strictness_mode,
+            "method": methodology_id,
             "entry": house_entry_type,
             "door": door_facing or "none",
         }
@@ -475,6 +486,7 @@ class MuhurtaService:
             include_rejected_windows=include_rejected_windows,
             primary_partner_role=primary_partner_role,
             strictness_mode=strictness_mode,
+            methodology_id=methodology_id,
             house_entry_type=house_entry_type,
             door_facing=door_facing,
         )
@@ -521,6 +533,21 @@ class MuhurtaService:
             "event_title": computed_bundle["rule_title"],
             "sanskrit_name": computed_bundle["sanskrit_name"],
             "strictness_mode": strictness_mode,
+            "methodology_id": methodology_id,
+            "methodology_version": stamp.methodology_version
+            if (
+                stamp := build_methodology_stamp(
+                    methodology_id=methodology_id,
+                    ayanamsa=ayanamsa,
+                    latitude=loc.latitude,
+                    longitude=loc.longitude,
+                    iana_timezone=eff_tz,
+                    engine_version=ENGINE_VERSION,
+                )
+            )
+            else "1.7.0-legacy",
+            "calendar_system": stamp.calendar_system,
+            "methodology_stamp": serialize_astro_payload(stamp),
             "house_entry_type": house_entry_type,
             "door_facing": door_facing,
             "date_range": {
@@ -556,6 +583,7 @@ class MuhurtaService:
         partners: tuple[NatalCompatibilityInput, ...],
         primary_partner_role: Literal["bride", "groom"] = "bride",
         strictness_mode: MuhurtaStrictnessMode = "standard",
+        methodology_id: MethodologyId = "legacy_v1_7",
         house_entry_type: HouseEntryType = "nutan",
         door_facing: DoorFacingDirection | None = None,
     ) -> tuple[MuhurtaWindow, int]:
@@ -568,6 +596,11 @@ class MuhurtaService:
         local_dt = start_utc.astimezone(tz).date()
 
         rule = MUHURTA_EVENT_RULES[event_type]
+        eff_policy = resolve_occasion_policy(
+            event_type,
+            methodology_id=methodology_id,
+            strictness_mode=strictness_mode,
+        )
         panchang = calculate_panchang(
             mid_jd,
             location,
@@ -588,7 +621,6 @@ class MuhurtaService:
         checks = [
             ("Rahu Kalam", almanac.rahu_kalam.start_jd_ut, almanac.rahu_kalam.end_jd_ut),
             ("Yamagandam", almanac.yamagandam.start_jd_ut, almanac.yamagandam.end_jd_ut),
-            ("Gulika Kalam", almanac.gulika_kalam.start_jd_ut, almanac.gulika_kalam.end_jd_ut),
             *[
                 (f"Durmuhurtam ({d.period.title()} #{d.muhurta_index})", d.start_jd_ut, d.end_jd_ut)
                 for d in almanac.durmuhurtam
@@ -598,6 +630,15 @@ class MuhurtaService:
                 for v in almanac.varjyam
             ],
         ]
+        gulika_overlap = (
+            min(end_jd, almanac.gulika_kalam.end_jd_ut)
+            - max(start_jd, almanac.gulika_kalam.start_jd_ut)
+            > eps
+        )
+        if eff_policy.hard_exclude_gulika_kalam and gulika_overlap:
+            checks.append(
+                ("Gulika Kalam", almanac.gulika_kalam.start_jd_ut, almanac.gulika_kalam.end_jd_ut)
+            )
         for lbl, b_start, b_end in checks:
             if min(end_jd, b_end) - max(start_jd, b_start) > eps:
                 timing_blockers.append(lbl)
@@ -737,6 +778,8 @@ class MuhurtaService:
             planet_speeds=planet_speeds,
             planet_combust_map=combust_map,
             lagna_rashi=lagna_rashi,
+            methodology_id=methodology_id,
+            policy=eff_policy,
         )
         panchanga_audit = evaluate_panchanga_shuddhi_layer(
             rule=rule,
@@ -761,6 +804,8 @@ class MuhurtaService:
             strictness_mode=strictness_mode,
             planet_longitudes=planet_lons,
             days_since_sankranti=days_since_sk,
+            methodology_id=methodology_id,
+            policy=eff_policy,
         )
         compat_audits = tuple(
             evaluate_partner_compatibility(
@@ -771,6 +816,8 @@ class MuhurtaService:
                 sun_longitude=sun_lon,
                 event_type=rule.event_type,
                 strictness_mode=strictness_mode,
+                methodology_id=methodology_id,
+                policy=eff_policy,
             )
             for partner in partners
         )
@@ -793,6 +840,8 @@ class MuhurtaService:
             planet_speeds=planet_speeds,
             door_facing=door_facing,
             strictness_mode=strictness_mode,
+            methodology_id=methodology_id,
+            policy=eff_policy,
         )
         mahadosha_audit = evaluate_mahadosha_layer(
             lagna_longitude=lagna_lon,
@@ -836,6 +885,9 @@ class MuhurtaService:
                 midpoint_jd=mid_jd,
                 solar_midday_jd=solar_midday_jd,
                 strictness_mode=strictness_mode,
+                methodology_id=methodology_id,
+                policy=eff_policy,
+                gulika_kalam_overlap=gulika_overlap,
             )
         )
 
@@ -861,7 +913,8 @@ class MuhurtaService:
                     or (
                         c.chandrabala_status == "rejected"
                         and (
-                            strictness_mode == "strict_purohita"
+                            not eff_policy.chandrashtama_allow_bhanga
+                            or eff_policy.strict_purohita_escalations
                             or not any(
                                 db.code == "DB_WAXING_BENEFIC_D9_CHANDRASHTAMA"
                                 for db in dosha_bhangas
@@ -880,10 +933,14 @@ class MuhurtaService:
             )
             if layer_123_ok:
                 is_abhijit_fallback = True
+                h8_ok_or_ben = (
+                    not lagna_audit.eighth_house_planets
+                ) or lagna_audit.h8_benefic_caution_applied
                 verdict = (
                     MuhurtaVerdict.FAVOURABLE
                     if (
                         not lagna_audit.eighth_house_planets
+                        and h8_ok_or_ben
                         and not cautions
                         and not lagna_audit.fatal_reasons
                     )
@@ -942,6 +999,15 @@ class MuhurtaService:
             )
 
         primary_paryaya = compat_audits[0].tarabala_paryaya if compat_audits else None
+        prov_ids, conflict_notes = collect_applied_provenance_and_conflicts(
+            policy=eff_policy,
+            has_partners=bool(compat_audits),
+            pitru_or_adhika_active=(macro_audit.is_pitru_paksha or macro_audit.is_adhika_masa),
+            gulika_kalam_overlap=gulika_overlap,
+            h8_benefic_caution_applied=lagna_audit.h8_benefic_caution_applied,
+            h8_malefic_aspect_unprotected=lagna_audit.h8_malefic_aspect_unprotected,
+            dosha_bhanga_codes=tuple(db.code for db in dosha_bhangas),
+        )
 
         window = MuhurtaWindow(
             start_utc=start_utc.astimezone(UTC),
@@ -987,6 +1053,9 @@ class MuhurtaService:
             mahadosha_flags=mahadosha_audit.mahadosha_flags,
             dosha_bhangas=dosha_bhangas,
             is_abhijit_fallback=is_abhijit_fallback,
+            gulika_kalam_overlap=gulika_overlap,
+            applied_rule_provenance_ids=prov_ids,
+            conflict_resolutions=conflict_notes,
         )
         return window, compute_window_score(window)
 
@@ -1007,6 +1076,7 @@ class MuhurtaService:
         chart_style: PatrikaChartStyle,
         primary_partner_role: Literal["bride", "groom"] = "bride",
         strictness_mode: MuhurtaStrictnessMode = "standard",
+        methodology_id: MethodologyId = "legacy_v1_7",
         house_entry_type: HouseEntryType = "nutan",
         door_facing: DoorFacingDirection | None = None,
         owner_user_id: UUID | None,
@@ -1044,6 +1114,7 @@ class MuhurtaService:
                 partners=partners,
                 primary_partner_role=primary_partner_role,
                 strictness_mode=strictness_mode,
+                methodology_id=methodology_id,
                 house_entry_type=house_entry_type,
                 door_facing=door_facing,
             )

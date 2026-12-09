@@ -22,6 +22,7 @@ from src.astro_engine.muhurta.events import (
     LagnaShuddhiAudit,
     MacroCalendarAudit,
     MahadoshaAudit,
+    MethodologyId,
     MicroTimingBoosters,
     MuhurtaEventRule,
     MuhurtaEventType,
@@ -34,6 +35,11 @@ from src.astro_engine.muhurta.events import (
     PushkaraBhagaInfo,
     PushkaraNavamshaInfo,
     TithiClass,
+)
+from src.astro_engine.muhurta.methodology import (
+    OccasionPolicy,
+    get_methodology_profile,
+    resolve_occasion_policy,
 )
 from src.astro_engine.transits.constants import TARA_METADATA
 from src.astro_engine.vedic.almanac import (
@@ -478,12 +484,13 @@ def compute_agnivasa(tithi_number: int, vara: Vara) -> Literal["prithvi", "akash
 def detect_abujha_muhurta(
     *,
     amanta_masa: str | None,
-    purnimanta_masa: str | None,
+    purnimanta_masa: str | None = None,
     tithi_number: int,
     is_adhika_masa: bool = False,
     is_morning_half: bool | None = None,
+    strict_amanta: bool = False,
 ) -> str | None:
-    """Detect Sade Teen Abujha Muhurtas + Dhanteras with verified Amanta/Purnimanta handling."""
+    """Detect Sade Teen Abujha Muhurtas + Dhanteras with Amanta consistency."""
     if is_adhika_masa:
         return None
     if amanta_masa == "Chaitra" and tithi_number == 1:
@@ -494,7 +501,10 @@ def detect_abujha_muhurta(
         return "Vijayadashami / Dussehra"
     if amanta_masa == "Kartika" and tithi_number == 1 and is_morning_half is not False:
         return "Bali Pratipada"
-    if purnimanta_masa == "Kartika" and tithi_number == 28:
+    if strict_amanta:
+        if amanta_masa == "Ashwin" and tithi_number == 28:
+            return "Dhanteras (Dhanatrayodashi)"
+    elif purnimanta_masa == "Kartika" and tithi_number == 28:
         return "Dhanteras (Dhanatrayodashi)"
     return None
 
@@ -626,8 +636,20 @@ def evaluate_macro_calendar_layer(
     planet_speeds: dict[PlanetBody, float] | None = None,
     planet_combust_map: dict[PlanetBody, bool] | None = None,
     lagna_rashi: Rashi = Rashi.TAURUS,
+    methodology_id: MethodologyId = "legacy_v1_7",
+    policy: OccasionPolicy | None = None,
 ) -> MacroCalendarAudit:
     """Evaluate Layer 1: Macro blackouts, Vivaha/Griha Masa, Simhastha Guru & Karaka health."""
+    eff_policy = policy or resolve_occasion_policy(
+        rule.event_type,
+        methodology_id=methodology_id,
+        strictness_mode=strictness_mode,
+    )
+    eff_strictness: MuhurtaStrictnessMode = (
+        "strict_purohita"
+        if (strictness_mode == "strict_purohita" or eff_policy.strict_purohita_escalations)
+        else "standard"
+    )
     kharmas = is_kharmas_sun(lunar_info.sun_rashi)
     chaturmas = is_chaturmas_period(lunar_info.amanta_masa, tithi_number)
     pitru = is_pitru_paksha_period(lunar_info.amanta_masa, tithi_number)
@@ -676,7 +698,7 @@ def evaluate_macro_calendar_layer(
 
     if lunar_info.is_adhika_masa:
         active_flags.append("Adhika Masa")
-        if rule.block_adhika_masa:
+        if eff_policy.block_adhika_masa:
             fatal.append("Adhika Masa (intercalary lunar month)")
     if kharmas:
         active_flags.append("Kharmas")
@@ -693,7 +715,7 @@ def evaluate_macro_calendar_layer(
             fatal.append("Chaturmas (Ashadha Shukla 11 to Kartika Shukla 11)")
     if pitru:
         active_flags.append("Pitru Paksha")
-        if rule.block_pitru_paksha:
+        if eff_policy.block_pitru_paksha:
             fatal.append("Pitru Paksha (Bhadrapada Krishna Paksha)")
 
     vivaha_masa_tier: Literal["uttama", "madhyama", "prohibited", "not_applicable"] = (
@@ -732,7 +754,7 @@ def evaluate_macro_calendar_layer(
                 griha_pravesh_masa_ok = True
                 active_flags.append("Madhyama Griha Masa")
                 msg_gp = f"Madhyama Griha Pravesh Masa ({masa} secondary option for Nutan)"
-                if strictness_mode == "strict_purohita":
+                if eff_strictness == "strict_purohita":
                     fatal.append(msg_gp)
                 else:
                     caution.append(msg_gp)
@@ -771,7 +793,7 @@ def evaluate_macro_calendar_layer(
         active_flags.append("Simhastha Guru")
         if rule.event_type == MuhurtaEventType.MARRIAGE:
             simh_msg = "Simhastha Guru (Jupiter in Magha / P.Phalguni Pada 1)"
-            if strictness_mode == "strict_purohita":
+            if eff_strictness == "strict_purohita":
                 fatal.append(simh_msg)
             else:
                 caution.append(simh_msg)
@@ -1006,8 +1028,21 @@ def evaluate_panchanga_shuddhi_layer(
     strictness_mode: MuhurtaStrictnessMode = "standard",
     planet_longitudes: dict[PlanetBody, float] | None = None,
     days_since_sankranti: int | None = None,
+    methodology_id: MethodologyId = "legacy_v1_7",
+    policy: OccasionPolicy | None = None,
 ) -> PanchangaShuddhiAudit:
     """Evaluate Layer 2: 5-limb Panchanga, 9 Yogas, Abujha, Agnivasa, Kalasha, Bhumi Shayana & Latta."""
+    eff_policy = policy or resolve_occasion_policy(
+        rule.event_type,
+        methodology_id=methodology_id,
+        strictness_mode=strictness_mode,
+    )
+    eff_strictness: MuhurtaStrictnessMode = (
+        "strict_purohita"
+        if (strictness_mode == "strict_purohita" or eff_policy.strict_purohita_escalations)
+        else "standard"
+    )
+    strict_amanta = get_methodology_profile(methodology_id).strict_amanta_festivals
     t_class = tithi_class_from_number(tithi_number)
     nak_nature = NAKSHATRA_NATURE_MAP[nakshatra.number]
     vara_num = VARA_TO_PANCHAKA_NUMBER[vara]
@@ -1020,6 +1055,7 @@ def evaluate_panchanga_shuddhi_layer(
         tithi_number=tithi_number,
         is_adhika_masa=is_adhika_masa,
         is_morning_half=is_morning_half,
+        strict_amanta=strict_amanta,
     )
     prathama_waived = tithi_number == 1 and abujha_muhurta in (
         "Ugadi / Gudi Padwa",
@@ -1029,18 +1065,21 @@ def evaluate_panchanga_shuddhi_layer(
     fatal: list[str] = []
     caution: list[str] = []
 
-    if vara in rule.blocked_varas:
+    if vara in eff_policy.blocked_varas:
         fatal.append(f"Inauspicious weekday ({vara_name}) blocked for {rule.sanskrit_name}")
 
     is_krishna_ashtami = tithi_number == 23
+    is_purnima_excluded = eff_policy.exclude_purnima_tithi and tithi_number == 15
     tithi_blocked = (t_class in rule.blocked_tithi_classes) or (
         tithi_number in rule.blocked_tithis and not prathama_waived
     )
-    if tithi_blocked:
+    if is_purnima_excluded:
+        fatal.append("Blocked Tithi: Shukla Purnima (Telugu Vivaha exclusion)")
+    elif tithi_blocked:
         fatal.append(f"Blocked Tithi: {paksha.value.title()} {tithi_name} ({t_class.value})")
     elif is_krishna_ashtami and rule.allow_krishna_ashtami_caution:
         msg_k8 = f"Krishna Ashtami (Tithi 23) caution for {rule.sanskrit_name}"
-        if strictness_mode == "strict_purohita":
+        if eff_strictness == "strict_purohita":
             fatal.append(msg_k8)
         else:
             caution.append(msg_k8)
@@ -1071,7 +1110,7 @@ def evaluate_panchanga_shuddhi_layer(
         bhadra_vasa = classify_bhadra_vasa(moon_rashi)
         if bhadra_vasa == "mrityuloka":
             fatal.append(f"Vishti (Bhadra) Karana in Mrityuloka ({moon_rashi.name.title()} Moon)")
-        elif rule.event_type == MuhurtaEventType.MARRIAGE or strictness_mode == "strict_purohita":
+        elif rule.event_type == MuhurtaEventType.MARRIAGE or eff_strictness == "strict_purohita":
             fatal.append(f"Vishti (Bhadra) Karana ({bhadra_vasa.title()} abode) rejected")
         else:
             caution.append(
@@ -1127,7 +1166,11 @@ def evaluate_panchanga_shuddhi_layer(
         sun_nak = nakshatra_and_pada_from_longitude(sun_longitude)[0].number
         kalasha_count = compute_kalasha_chakra_count(sun_nak, nakshatra.number)
         kalasha_ok = is_kalasha_chakra_clean(kalasha_count)
-        if rule.event_type == MuhurtaEventType.GRIHA_PRAVESH and not kalasha_ok:
+        if (
+            rule.event_type == MuhurtaEventType.GRIHA_PRAVESH
+            and not kalasha_ok
+            and eff_policy.kalasha_chakra_stage == "stage_3_reject"
+        ):
             fatal.append(
                 f"Kalasha Chakra Ashuddha (star #{kalasha_count} from Sun in malefic sector 1..5 / 14..21)"
             )
@@ -1184,6 +1227,12 @@ def evaluate_panchanga_shuddhi_layer(
         rule=rule,
         abujha_muhurta=abujha_muhurta,
     )
+    if (
+        rule.event_type == MuhurtaEventType.GRIHA_PRAVESH
+        and eff_policy.kalasha_chakra_stage == "stage_4_rank"
+        and kalasha_ok is True
+    ):
+        special_yogas = tuple(dict.fromkeys((*special_yogas, "Kalasha Chakra Shuddha (Uttama)")))
 
     return PanchangaShuddhiAudit(
         vara=vara,
@@ -1229,8 +1278,38 @@ def evaluate_partner_compatibility(
     sun_longitude: float | None = None,
     event_type: MuhurtaEventType | None = None,
     strictness_mode: MuhurtaStrictnessMode = "standard",
+    methodology_id: MethodologyId = "legacy_v1_7",
+    policy: OccasionPolicy | None = None,
 ) -> PartnerCompatibilityAudit:
     """Evaluate Layer 3: Tarabala (3-cycle Paryaya), Chandrabala, Guru/Surya Bala & Ashtama Lagna."""
+    eff_policy = policy or (
+        resolve_occasion_policy(
+            event_type,
+            methodology_id=methodology_id,
+            strictness_mode=strictness_mode,
+        )
+        if event_type is not None
+        else None
+    )
+    all_strict = (
+        eff_policy.tarabala_paryaya_mode == "all_strict"
+        if eff_policy is not None
+        else strictness_mode == "strict_purohita"
+    )
+    chandra_strict = (
+        eff_policy.strict_purohita_escalations
+        if eff_policy is not None
+        else strictness_mode == "strict_purohita"
+    )
+    janma_mode = (
+        eff_policy.allow_janma_tara_mode
+        if eff_policy is not None
+        else (
+            "rejected"
+            if event_type in (MuhurtaEventType.MARRIAGE, MuhurtaEventType.GRIHA_PRAVESH)
+            else ("good" if event_type == MuhurtaEventType.NEW_VEHICLE else "caution")
+        )
+    )
     natal_nak, _, _ = nakshatra_and_pada_from_longitude(natal.natal_moon_longitude)
     natal_moon_rashi = rashi_from_longitude(natal.natal_moon_longitude)
 
@@ -1247,7 +1326,7 @@ def evaluate_partner_compatibility(
 
     tara_status: Literal["good", "caution", "rejected"]
     if tara_num in _TARABALA_REJECTED:
-        if paryaya == 1 or strictness_mode == "strict_purohita":
+        if paryaya == 1 or all_strict:
             tara_status = "rejected"
             suffix = "st" if paryaya == 1 else ("nd" if paryaya == 2 else "rd")
             fatal.append(
@@ -1264,12 +1343,11 @@ def evaluate_partner_compatibility(
                 f"3rd-Paryaya Tarabala mild advisory for {natal.label}: {tara_name} ({tara_num}, cycle 3)"
             )
     elif tara_num == 1:
-        if event_type in (MuhurtaEventType.MARRIAGE, MuhurtaEventType.GRIHA_PRAVESH):
+        if janma_mode == "rejected":
             tara_status = "rejected"
-            fatal.append(
-                f"Janma Tara (1) rejected for {natal.label} in {event_type.value.replace('_', ' ').title()}"
-            )
-        elif event_type == MuhurtaEventType.NEW_VEHICLE:
+            ev_label = event_type.value.replace("_", " ").title() if event_type else "Event"
+            fatal.append(f"Janma Tara (1) rejected for {natal.label} in {ev_label}")
+        elif janma_mode == "good":
             tara_status = "good"
         else:
             tara_status = "caution"
@@ -1282,7 +1360,7 @@ def evaluate_partner_compatibility(
     if moon_house == 8:
         chandra_status = "rejected"
         fatal.append(f"Chandrashtama (Moon in 8th from natal Moon) for {natal.label}")
-    elif moon_house in _CHANDRABALA_CAUTION and strictness_mode == "strict_purohita":
+    elif moon_house in _CHANDRABALA_CAUTION and chandra_strict:
         chandra_status = "rejected"
         fatal.append(
             f"Chandrabala {moon_house}th house rejected in Strict Purohita mode for {natal.label}"
@@ -1421,15 +1499,18 @@ def compute_panchaka_rahita(
     nakshatra_number: int,
     lagna_rashi: Rashi,
     rule: MuhurtaEventRule,
+    methodology_id: MethodologyId = "legacy_v1_7",
+    policy: OccasionPolicy | None = None,
 ) -> PanchakaRahitaAudit:
     """Compute Panchaka Rahita: ``(tithi_1_30 + weekday_1_7 + nakshatra_1_27 + lagna_1_12) % 9``."""
+    eff_policy = policy or resolve_occasion_policy(rule.event_type, methodology_id=methodology_id)
     weekday_num = VARA_TO_PANCHAKA_NUMBER[vara]
     lagna_num = int(lagna_rashi)
     total = tithi_number + weekday_num + nakshatra_number + lagna_num
     rem = total % 9
     label = PANCHAKA_BANA_NAMES[rem]
     is_clean = rem in (0, 3, 5, 7)
-    is_banned = rem in rule.banned_panchakas
+    is_banned = rem in eff_policy.panchaka_stage_3_banned
     return PanchakaRahitaAudit(
         tithi_number=tithi_number,
         weekday_number=weekday_num,
@@ -1549,8 +1630,20 @@ def evaluate_lagna_shuddhi_layer(
     planet_speeds: dict[PlanetBody, float] | None = None,
     door_facing: DoorFacingDirection | None = None,
     strictness_mode: MuhurtaStrictnessMode = "standard",
+    methodology_id: MethodologyId = "legacy_v1_7",
+    policy: OccasionPolicy | None = None,
 ) -> LagnaShuddhiAudit:
     """Evaluate Layer 4: Lagna, Dusthana Lagna Lord, House Purities (2/4/7/8/10/12), Door Facing & Panchaka."""
+    eff_policy = policy or resolve_occasion_policy(
+        rule.event_type,
+        methodology_id=methodology_id,
+        strictness_mode=strictness_mode,
+    )
+    eff_strictness: MuhurtaStrictnessMode = (
+        "strict_purohita"
+        if (strictness_mode == "strict_purohita" or eff_policy.strict_purohita_escalations)
+        else "standard"
+    )
     lagna_rashi = rashi_from_longitude(lagna_longitude)
     lagna_modality = rashi_modality(lagna_rashi)
     d9_lagna_rashi, _, _, _ = calculate_varga_sign_and_degree(
@@ -1627,15 +1720,61 @@ def evaluate_lagna_shuddhi_layer(
         nakshatra_number=nakshatra_number,
         lagna_rashi=lagna_rashi,
         rule=rule,
+        methodology_id=methodology_id,
+        policy=eff_policy,
     )
 
     fatal: list[str] = []
     caution: list[str] = []
     strength_notes: list[str] = []
 
+    h8_benefic_caution_applied = False
     if eighth_planets:
         names = ", ".join(b.value.title() for b in eighth_planets)
-        fatal.append(f"Ashtama Shuddhi failed: 8th house occupied by {names}")
+        h8_non_malefic_benefics = frozenset(
+            {PlanetBody.JUPITER, PlanetBody.VENUS, PlanetBody.MERCURY}
+        )
+        all_eligible_benefics = (
+            eff_policy.allow_h8_benefic_caution
+            and not eff_policy.require_empty_8th_house
+            and all(b in h8_non_malefic_benefics for b in eighth_planets)
+            and all(
+                not p_states[b].is_combust and (not p_digs[b].is_debilitated or bool(nb_map.get(b)))
+                for b in eighth_planets
+            )
+        )
+        if all_eligible_benefics:
+            h8_benefic_caution_applied = True
+            caution.append(
+                f"Unafflicted natural benefic ({names}) in 8th house (non-ceremonial Stage-4 caution; Ashtama Shuddhi prefers empty H8)"
+            )
+        else:
+            fatal.append(f"Ashtama Shuddhi failed: 8th house occupied by {names}")
+
+    h8_mal_aspects: tuple[PlanetBody, ...] = ()
+    h8_mal_aspect_unprotected = False
+    if eff_policy.audit_h8_malefic_aspect and not eighth_planets:
+        h8_mal_aspects = tuple(
+            b
+            for b in (PlanetBody.MARS, PlanetBody.SATURN)
+            if _planet_aspects_house(b, d1_houses[b], 8)
+        )
+        if h8_mal_aspects:
+            h8_ben_protected = any(
+                _planet_aspects_house(b, d1_houses[b], 8)
+                for b in (PlanetBody.JUPITER, PlanetBody.VENUS)
+            )
+            mal_names = ", ".join(b.value.title() for b in h8_mal_aspects)
+            if h8_ben_protected:
+                strength_notes.append(
+                    f"Empty 8th house aspected by {mal_names}, protected by Jupiter/Venus drishti"
+                )
+            else:
+                h8_mal_aspect_unprotected = True
+                caution.append(
+                    f"Empty 8th house aspected by {mal_names} without Jupiter/Venus protection (Stage-4 deduction)"
+                )
+
     if rule.require_shuddha_saptama and seventh_planets:
         names = ", ".join(b.value.title() for b in seventh_planets)
         fatal.append(f"Shuddha Saptama failed (Marriage): 7th house occupied by {names}")
@@ -1662,7 +1801,7 @@ def evaluate_lagna_shuddhi_layer(
     if rule.caution_7th_house and houses[7]:
         names = ", ".join(b.value.title() for b in houses[7])
         msg_v7 = f"Occupied 7th house (Vahana travel/path) by {names}"
-        if strictness_mode == "strict_purohita":
+        if eff_strictness == "strict_purohita":
             fatal.append(msg_v7)
         else:
             caution.append(msg_v7)
@@ -1733,7 +1872,7 @@ def evaluate_lagna_shuddhi_layer(
         else:
             door_alignment = "mismatch"
             door_note = f"{door_facing.title()} facing mismatch (needs {req_tclass.value.title()} Tithi + Sun H{sorted(req_sun_houses)}; got {t_class.value.title()} + Sun H{sun_house})"
-            if strictness_mode == "strict_purohita":
+            if eff_strictness == "strict_purohita":
                 fatal.append(door_note)
             else:
                 caution.append(door_note)
@@ -1816,6 +1955,9 @@ def evaluate_lagna_shuddhi_layer(
         second_house_malefics=h2_malefics,
         door_facing_alignment=door_alignment,
         door_facing_note=door_note,
+        h8_malefic_aspect_planets=h8_mal_aspects,
+        h8_malefic_aspect_unprotected=h8_mal_aspect_unprotected,
+        h8_benefic_caution_applied=h8_benefic_caution_applied,
     )
 
 
@@ -2174,8 +2316,24 @@ def _has_hard_ceiling_blocker(
     mahadosha: MahadoshaAudit,
     timing_blockers: tuple[str, ...],
     strictness_mode: MuhurtaStrictnessMode = "standard",
+    methodology_id: MethodologyId = "legacy_v1_7",
+    policy: OccasionPolicy | None = None,
 ) -> bool:
     """Return True when any unmitigable classical hard-ceiling blackout is present."""
+    eff_policy = policy or (
+        resolve_occasion_policy(
+            rule.event_type,
+            methodology_id=methodology_id,
+            strictness_mode=strictness_mode,
+        )
+        if rule is not None
+        else None
+    )
+    eff_strict = (
+        eff_policy.strict_purohita_escalations
+        if eff_policy is not None
+        else strictness_mode == "strict_purohita"
+    )
     if timing_blockers:
         return True
     if macro.fatal_reasons:
@@ -2192,9 +2350,19 @@ def _has_hard_ceiling_blocker(
         return True
     if macro.is_kharmas and (rule is None or rule.block_kharmas):
         return True
-    if macro.is_pitru_paksha:
+    block_pitru = (
+        eff_policy.block_pitru_paksha
+        if eff_policy is not None
+        else (rule is None or rule.block_pitru_paksha)
+    )
+    if macro.is_pitru_paksha and block_pitru:
         return True
-    if macro.is_adhika_masa and (rule is None or rule.block_adhika_masa):
+    block_adhika = (
+        eff_policy.block_adhika_masa
+        if eff_policy is not None
+        else (rule is None or rule.block_adhika_masa)
+    )
+    if macro.is_adhika_masa and block_adhika:
         return True
     if (
         macro.eclipse_nakshatra_taint
@@ -2206,23 +2374,36 @@ def _has_hard_ceiling_blocker(
     if panchanga.fatal_reasons:
         return True
     if panchanga.bhadra_vasa == "mrityuloka" or (
-        panchanga.bhadra_vasa in ("swarga", "patala") and strictness_mode == "strict_purohita"
+        panchanga.bhadra_vasa in ("swarga", "patala") and eff_strict
     ):
         return True
 
+    chandra_allows_bhanga = (
+        eff_policy.chandrashtama_allow_bhanga and not eff_strict
+        if eff_policy is not None
+        else (not eff_strict and (rule is None or rule.event_type != MuhurtaEventType.MARRIAGE))
+    )
     for item in compatibilities:
         if item.tara_status == "rejected":
             return True
         if item.is_ashtama_lagna_from_natal_lagna or item.is_ashtama_lagna_from_natal_moon:
             return True
-        if item.chandrabala_status == "rejected" and (
-            strictness_mode == "strict_purohita"
-            or (rule is not None and rule.event_type == MuhurtaEventType.MARRIAGE)
-        ):
+        if item.chandrabala_status == "rejected" and not chandra_allows_bhanga:
             return True
 
     if lagna.eighth_house_planets:
-        return True
+        h8_ben_allowed = bool(
+            eff_policy is not None
+            and eff_policy.allow_h8_benefic_caution
+            and not eff_policy.require_empty_8th_house
+            and all(
+                b in (PlanetBody.JUPITER, PlanetBody.VENUS, PlanetBody.MERCURY)
+                for b in lagna.eighth_house_planets
+            )
+            and not any("Ashtama Shuddhi failed" in msg for msg in lagna.fatal_reasons)
+        )
+        if not h8_ben_allowed:
+            return True
     if lagna.seventh_house_planets and (rule is None or rule.require_shuddha_saptama):
         return True
     if lagna.seventh_house_moon_malefics and (rule is not None and rule.require_pure_7th_moon):
@@ -2266,8 +2447,24 @@ def evaluate_dosha_bhangas(
     midpoint_jd: float | None = None,
     solar_midday_jd: float | None = None,
     strictness_mode: MuhurtaStrictnessMode = "standard",
+    methodology_id: MethodologyId = "legacy_v1_7",
+    policy: OccasionPolicy | None = None,
 ) -> tuple[tuple[DoshaBhangaEntry, ...], list[str], list[str]]:
     """Apply strict bounded Dosha Bhanga neutralizations without bypassing hard blackouts."""
+    eff_policy = policy or (
+        resolve_occasion_policy(
+            rule.event_type,
+            methodology_id=methodology_id,
+            strictness_mode=strictness_mode,
+        )
+        if rule is not None
+        else None
+    )
+    eff_strict = (
+        eff_policy.strict_purohita_escalations
+        if eff_policy is not None
+        else strictness_mode == "strict_purohita"
+    )
     if _has_hard_ceiling_blocker(
         rule=rule,
         macro=macro,
@@ -2277,6 +2474,8 @@ def evaluate_dosha_bhangas(
         mahadosha=mahadosha,
         timing_blockers=(),
         strictness_mode=strictness_mode,
+        methodology_id=methodology_id,
+        policy=eff_policy,
     ):
         return (), cautions, disqualifiers
 
@@ -2284,6 +2483,7 @@ def evaluate_dosha_bhangas(
     has_other_blocking_disq = False
     is_marriage = rule is not None and rule.event_type == MuhurtaEventType.MARRIAGE
     moon_d9_rashi: Rashi | None = None
+    moon_d1_rashi: Rashi | None = None
     h1_benefic_planets: tuple[PlanetBody, ...] = ()
     h1_jup_or_ven = False
     has_luminary_in_11 = False
@@ -2304,6 +2504,7 @@ def evaluate_dosha_bhangas(
             in (3, 6, 10, 11)
             for b in NATURAL_MALEFICS
         )
+        moon_d1_rashi = rashi_from_longitude(planet_longitudes[PlanetBody.MOON])
         moon_d9_rashi, _, _, _ = calculate_varga_sign_and_degree(
             planet_longitudes[PlanetBody.MOON],
             VargaDivision.D9,
@@ -2313,11 +2514,18 @@ def evaluate_dosha_bhangas(
     all_clean_tara = bool(compatibilities) and all(
         item.tara_status == "good" for item in compatibilities
     )
+    chandra_allows_bhanga = (
+        eff_policy.chandrashtama_allow_bhanga and not eff_strict
+        if eff_policy is not None
+        else (not is_marriage and not eff_strict)
+    )
+    strong_moon_placement = (moon_d9_rashi in _BENEFIC_D9_RASHIS) or (
+        moon_d1_rashi in (Rashi.TAURUS, Rashi.CANCER)
+    )
     can_soften_chandrashtama = (
-        not is_marriage
-        and strictness_mode != "strict_purohita"
+        chandra_allows_bhanga
         and panchanga.paksha == Paksha.SHUKLA
-        and moon_d9_rashi in _BENEFIC_D9_RASHIS
+        and strong_moon_placement
         and all_clean_tara
         and any(item.chandrabala_status == "rejected" for item in compatibilities)
     )
@@ -2328,7 +2536,7 @@ def evaluate_dosha_bhangas(
         and bool(lagna.kendra_benefics)
         and has_upachaya_strength
     )
-    can_soften_lagna_lord = h1_jup_or_ven and strictness_mode != "strict_purohita"
+    can_soften_lagna_lord = h1_jup_or_ven and not eff_strict
 
     for reason in disqualifiers:
         is_chandra_disq = reason.startswith("Chandrashtama (")
@@ -2554,6 +2762,9 @@ def classify_window_verdict_with_bhanga(
     midpoint_jd: float | None = None,
     solar_midday_jd: float | None = None,
     strictness_mode: MuhurtaStrictnessMode = "standard",
+    methodology_id: MethodologyId = "legacy_v1_7",
+    policy: OccasionPolicy | None = None,
+    gulika_kalam_overlap: bool = False,
 ) -> tuple[
     MuhurtaVerdict,
     tuple[str, ...],
@@ -2562,6 +2773,16 @@ def classify_window_verdict_with_bhanga(
     tuple[DoshaBhangaEntry, ...],
 ]:
     """Classify candidate window verdict while returning explicit bounded Dosha Bhanga records."""
+    profile = get_methodology_profile(methodology_id)
+    eff_policy = policy or (
+        resolve_occasion_policy(
+            rule.event_type,
+            methodology_id=methodology_id,
+            strictness_mode=strictness_mode,
+        )
+        if rule is not None
+        else None
+    )
     disqualifiers: list[str] = [
         *timing_blockers,
         *macro.fatal_reasons,
@@ -2578,6 +2799,8 @@ def classify_window_verdict_with_bhanga(
         *bala_traya_caution,
         *lagna.caution_reasons,
     ]
+    if gulika_kalam_overlap and (eff_policy is None or not eff_policy.hard_exclude_gulika_kalam):
+        cautions.append("Gulika Kalam overlap (non-ceremonial Stage-4 advisory)")
 
     if (
         boosters.choghadiya_quality == "inauspicious"
@@ -2605,6 +2828,8 @@ def classify_window_verdict_with_bhanga(
         midpoint_jd=midpoint_jd,
         solar_midday_jd=solar_midday_jd,
         strictness_mode=strictness_mode,
+        methodology_id=methodology_id,
+        policy=eff_policy,
     )
 
     dedup_disqualifiers = tuple(dict.fromkeys(dedup_disq))
@@ -2620,7 +2845,7 @@ def classify_window_verdict_with_bhanga(
             dosha_bhangas,
         )
 
-    if len(final_cautions) >= 3:
+    if profile.escalate_3_cautions_to_rejected and len(final_cautions) >= 3:
         stacked_disq = (
             *dedup_disqualifiers,
             f"Compounding classical cautions ({len(final_cautions)})",
@@ -2642,7 +2867,17 @@ def classify_window_verdict_with_bhanga(
             dosha_bhangas,
         )
 
-    has_strong_l6_booster = (
+    kalasha_uttama_ok = True
+    if (
+        rule is not None
+        and rule.event_type == MuhurtaEventType.GRIHA_PRAVESH
+        and eff_policy is not None
+        and eff_policy.kalasha_chakra_stage == "stage_4_rank"
+        and panchanga.kalasha_chakra_ok is False
+    ):
+        kalasha_uttama_ok = False
+
+    has_strong_l6_booster = kalasha_uttama_ok and (
         boosters.pushkara_navamsha.is_active
         or boosters.pushkara_bhaga.is_active
         or boosters.abhijit_overlap
@@ -2657,6 +2892,7 @@ def classify_window_verdict_with_bhanga(
                 "Tripushkara Yoga (3x Prosperity)",
                 "Dwipushkara Yoga (2x Prosperity)",
                 "Siddha Yoga",
+                "Kalasha Chakra Shuddha (Uttama)",
             )
             for yoga in panchanga.special_yogas
         )

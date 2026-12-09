@@ -24,8 +24,10 @@ from src.astro_engine.muhurta.layers import (
     SIXTEEN_GHATI_DAYS,
     TITHI_GANDANTA_MINUTES,
 )
-from src.astro_engine.vedic.almanac import PanchangAlmanac
+from src.astro_engine.vedic.almanac import PanchangAlmanac, TimeWindow
 from src.astro_engine.vedic.constants import Rashi, sign_index_from_longitude
+
+_NON_MALEFIC_H8_BENEFICS = frozenset({PlanetBody.JUPITER, PlanetBody.VENUS, PlanetBody.MERCURY})
 
 _BOUNDARY_EPS_DAYS = 1e-6  # ~0.086 seconds
 _TITHI_GANDANTA_DAYS = TITHI_GANDANTA_MINUTES / 1440.0
@@ -85,6 +87,7 @@ class CandidateSlice:
     lagna_tyajya_band: str | None = None
     sankranti_min_dist_days: float | None = None
     solar_midday_jd: float | None = None
+    gulika_kalam_overlap: bool = False
 
 
 def find_lagna_sign_spans(
@@ -203,6 +206,7 @@ def _collect_lagna_sub_cuts(
     engine: EphemerisEngine,
     require_shuddha_saptama: bool,
     include_rejected_windows: bool,
+    allow_h8_benefic_caution: bool = False,
 ) -> tuple[list[float], list[PushkaraBhagaSpan], list[tuple[float, float, str]]]:
     def asc_deg(jd: float) -> float:
         return calculate_houses(
@@ -251,7 +255,11 @@ def _collect_lagna_sub_cuts(
                     ).longitude
                 )
                 if s_lo == s_hi and (
-                    s_lo == eighth_idx or (require_shuddha_saptama and s_lo == seventh_idx)
+                    (
+                        s_lo == eighth_idx
+                        and not (allow_h8_benefic_caution and body in _NON_MALEFIC_H8_BENEFICS)
+                    )
+                    or (require_shuddha_saptama and s_lo == seventh_idx)
                 ):
                     always_blocked = True
                     break
@@ -379,7 +387,11 @@ def _dedup_sorted_cuts(raw_cuts: list[float], *, min_jd: float, max_jd: float) -
     return merged
 
 
-def _build_blocked_intervals(almanac: PanchangAlmanac) -> list[BlockedTimeInterval]:
+def _build_blocked_intervals(
+    almanac: PanchangAlmanac,
+    *,
+    hard_exclude_gulika_kalam: bool = True,
+) -> tuple[list[BlockedTimeInterval], TimeWindow | None]:
     blocked: list[BlockedTimeInterval] = [
         BlockedTimeInterval(
             "Rahu Kalam", almanac.rahu_kalam.start_jd_ut, almanac.rahu_kalam.end_jd_ut
@@ -387,10 +399,16 @@ def _build_blocked_intervals(almanac: PanchangAlmanac) -> list[BlockedTimeInterv
         BlockedTimeInterval(
             "Yamagandam", almanac.yamagandam.start_jd_ut, almanac.yamagandam.end_jd_ut
         ),
-        BlockedTimeInterval(
-            "Gulika Kalam", almanac.gulika_kalam.start_jd_ut, almanac.gulika_kalam.end_jd_ut
-        ),
     ]
+    advisory_gulika: TimeWindow | None = None
+    if hard_exclude_gulika_kalam:
+        blocked.append(
+            BlockedTimeInterval(
+                "Gulika Kalam", almanac.gulika_kalam.start_jd_ut, almanac.gulika_kalam.end_jd_ut
+            )
+        )
+    else:
+        advisory_gulika = almanac.gulika_kalam
     for d in almanac.durmuhurtam:
         blocked.append(
             BlockedTimeInterval(
@@ -407,7 +425,7 @@ def _build_blocked_intervals(almanac: PanchangAlmanac) -> list[BlockedTimeInterv
                 v.end_jd_ut,
             )
         )
-    return blocked
+    return blocked, advisory_gulika
 
 
 def _additional_karana_cuts(
@@ -523,6 +541,8 @@ def slice_day_candidate_windows(
     daytime_only: bool,
     include_rejected_windows: bool,
     require_shuddha_saptama: bool = False,
+    allow_h8_benefic_caution: bool = False,
+    hard_exclude_gulika_kalam: bool = True,
 ) -> tuple[CandidateSlice, ...]:
     """Slice a single Vedic day ``[sunrise_jd, next_sunrise_jd)`` into clean non-overlapping cuts."""
     lagna_spans = find_lagna_sign_spans(
@@ -540,8 +560,11 @@ def slice_day_candidate_windows(
         engine=engine,
         require_shuddha_saptama=require_shuddha_saptama,
         include_rejected_windows=include_rejected_windows,
+        allow_h8_benefic_caution=allow_h8_benefic_caution,
     )
-    blocked = _build_blocked_intervals(almanac)
+    blocked, advisory_gulika = _build_blocked_intervals(
+        almanac, hard_exclude_gulika_kalam=hard_exclude_gulika_kalam
+    )
 
     cuts: list[float] = [sunrise_jd, sunset_jd, next_sunrise_jd, *lagna_cuts]
     tithi_gandanta_intervals: list[tuple[float, float]] = []
@@ -626,6 +649,8 @@ def slice_day_candidate_windows(
 
     for blk in blocked:
         cuts.extend((blk.start_jd, blk.end_jd))
+    if advisory_gulika is not None:
+        cuts.extend((advisory_gulika.start_jd_ut, advisory_gulika.end_jd_ut))
 
     sorted_cuts = _dedup_sorted_cuts(cuts, min_jd=sunrise_jd, max_jd=next_sunrise_jd)
     min_days = min_window_minutes / 1440.0
@@ -679,6 +704,12 @@ def slice_day_candidate_windows(
                 matching_bhaga = bh
                 break
 
+        gulika_overlap = bool(
+            advisory_gulika is not None
+            and min(b, advisory_gulika.end_jd_ut) - max(a, advisory_gulika.start_jd_ut)
+            > _BOUNDARY_EPS_DAYS
+        )
+
         candidates.append(
             CandidateSlice(
                 start_jd=a,
@@ -691,6 +722,7 @@ def slice_day_candidate_windows(
                 lagna_tyajya_band=visha_band,
                 sankranti_min_dist_days=sankranti_min_dist,
                 solar_midday_jd=solar_midday_jd,
+                gulika_kalam_overlap=gulika_overlap,
             )
         )
 
@@ -707,6 +739,7 @@ def carve_abhijit_fallback_slices(
     node_type: NodeType,
     engine: EphemerisEngine,
     min_window_minutes: int,
+    hard_exclude_gulika_kalam: bool = True,
 ) -> tuple[CandidateSlice, ...]:
     """Carve standalone Abhijit Muhurtam (~48m solar noon) subtracting Kalams/Durmuhurtam/Varjyam."""
     if almanac.abhijit_muhurta.is_avoided_on_wednesday:
@@ -717,7 +750,9 @@ def carve_abhijit_fallback_slices(
     if ab_end <= ab_start:
         return ()
 
-    blocked = _build_blocked_intervals(almanac)
+    blocked, advisory_gulika = _build_blocked_intervals(
+        almanac, hard_exclude_gulika_kalam=hard_exclude_gulika_kalam
+    )
     lagna_spans = find_lagna_sign_spans(
         start_jd=ab_start,
         end_jd=ab_end,
@@ -730,6 +765,8 @@ def carve_abhijit_fallback_slices(
         cuts.extend((span.start_jd, span.end_jd))
     for blk in blocked:
         cuts.extend((blk.start_jd, blk.end_jd))
+    if advisory_gulika is not None:
+        cuts.extend((advisory_gulika.start_jd_ut, advisory_gulika.end_jd_ut))
     tithi_gandanta_intervals: list[tuple[float, float]] = []
     for t_span in (almanac.tithi_window, almanac.next_tithi_window):
         if t_span is not None:
@@ -776,6 +813,11 @@ def carve_abhijit_fallback_slices(
         sankranti_dist = (
             min(abs(mid - sk) for sk in sankranti_instants) if sankranti_instants else None
         )
+        gulika_overlap = bool(
+            advisory_gulika is not None
+            and min(b, advisory_gulika.end_jd_ut) - max(a, advisory_gulika.start_jd_ut)
+            > _BOUNDARY_EPS_DAYS
+        )
         out.append(
             CandidateSlice(
                 start_jd=a,
@@ -788,6 +830,7 @@ def carve_abhijit_fallback_slices(
                 lagna_tyajya_band=None,
                 sankranti_min_dist_days=sankranti_dist,
                 solar_midday_jd=solar_midday_jd,
+                gulika_kalam_overlap=gulika_overlap,
             )
         )
     return tuple(out)

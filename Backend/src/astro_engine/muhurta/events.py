@@ -57,6 +57,11 @@ class TithiClass(StrEnum):
 
 
 MuhurtaStrictnessMode = Literal["standard", "strict_purohita"]
+MethodologyId = Literal[
+    "legacy_v1_7",
+    "telugu_amanta_purohita_v1",
+    "telugu_amanta_conservative_v1",
+]
 HouseEntryType = Literal["nutan", "jeerna"]
 DoorFacingDirection = Literal["east", "south", "west", "north"]
 
@@ -248,11 +253,6 @@ MUHURTA_EVENT_RULES: Final[dict[MuhurtaEventType, MuhurtaEventRule]] = {
         block_kharmas=True,
         block_moudhya=True,
         rejected_lagna_rashis=frozenset({Rashi.ARIES, Rashi.CANCER, Rashi.LIBRA, Rashi.CAPRICORN}),
-        require_pure_4th_house=True,
-        reject_janma_tara=True,
-        rejected_lagna_rashis=frozenset(
-            {Rashi.ARIES, Rashi.CANCER, Rashi.LIBRA, Rashi.CAPRICORN}
-        ),
         require_pure_4th_house=True,
         reject_janma_tara=True,
     ),
@@ -456,12 +456,6 @@ class MacroCalendarAudit:
     uttara_dakshinayana_ok: bool | None = None
     karaka_health_ok: bool = True
     karaka_health_notes: tuple[str, ...] = ()
-    simhastha_guru: bool = False
-    vivaha_masa_tier: Literal["uttama", "madhyama", "prohibited", "not_applicable"] = "not_applicable"
-    griha_pravesh_masa_ok: bool | None = None
-    uttara_dakshinayana_ok: bool | None = None
-    karaka_health_ok: bool = True
-    karaka_health_notes: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -572,6 +566,9 @@ class LagnaShuddhiAudit:
     second_house_malefics: tuple[PlanetBody, ...] = ()
     door_facing_alignment: Literal["aligned", "mismatch", "not_applicable"] = "not_applicable"
     door_facing_note: str | None = None
+    h8_malefic_aspect_planets: tuple[PlanetBody, ...] = ()
+    h8_malefic_aspect_unprotected: bool = False
+    h8_benefic_caution_applied: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -712,6 +709,9 @@ class MuhurtaWindow:
     mahadosha_flags: tuple[str, ...] = ()
     dosha_bhangas: tuple[DoshaBhangaEntry, ...] = ()
     is_abhijit_fallback: bool = False
+    gulika_kalam_overlap: bool = False
+    applied_rule_provenance_ids: tuple[str, ...] = ()
+    conflict_resolutions: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -766,6 +766,7 @@ class MuhurtaSearchConfig:
     include_rejected_windows: bool = False
     primary_partner_role: Literal["bride", "groom"] = "bride"
     strictness_mode: MuhurtaStrictnessMode = "standard"
+    methodology_id: MethodologyId = "legacy_v1_7"
     house_entry_type: HouseEntryType = "nutan"
     door_facing: DoorFacingDirection | None = None
 
@@ -784,3 +785,8 @@ class MuhurtaSearchResult:
     summary: MuhurtaSearchSummary
     daily_overview: tuple[MuhurtaDailyOverview, ...]
     windows: tuple[MuhurtaWindow, ...]
+    methodology_id: MethodologyId = "legacy_v1_7"
+    methodology_version: str = "1.7.0-legacy"
+    calendar_system: str = "mixed_legacy_purnimanta_bridge"
+    observer_latitude: float | None = None
+    observer_longitude: float | None = None

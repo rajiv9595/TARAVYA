@@ -13,6 +13,7 @@ from src.astro_engine.muhurta.engine import MAX_SEARCH_DAYS
 from src.astro_engine.muhurta.events import (
     DoorFacingDirection,
     HouseEntryType,
+    MethodologyId,
     MuhurtaEventType,
     MuhurtaStrictnessMode,
 )
@@ -42,6 +43,7 @@ class MuhurtaSearchRequest(BaseModel):
     include_rejected_windows: bool = False
     primary_partner_role: Literal["bride", "groom"] = "bride"
     strictness_mode: MuhurtaStrictnessMode = "standard"
+    methodology_id: MethodologyId = "legacy_v1_7"
     house_entry_type: HouseEntryType = "nutan"
     door_facing: DoorFacingDirection | None = None
 
@@ -88,6 +90,7 @@ class PatrikaPdfRequest(BaseModel):
     chart_style: PatrikaChartStyle = "south"
     primary_partner_role: Literal["bride", "groom"] = "bride"
     strictness_mode: MuhurtaStrictnessMode = "standard"
+    methodology_id: MethodologyId = "legacy_v1_7"
     house_entry_type: HouseEntryType = "nutan"
     door_facing: DoorFacingDirection | None = None
 
@@ -161,6 +164,10 @@ class MuhurtaSearchResponse(BaseModel):
     event_title: str
     sanskrit_name: str
     strictness_mode: MuhurtaStrictnessMode = "standard"
+    methodology_id: MethodologyId = "legacy_v1_7"
+    methodology_version: str = "1.7.0-legacy"
+    calendar_system: str = "mixed_legacy_purnimanta_bridge"
+    methodology_stamp: dict[str, Any] | None = None
     house_entry_type: HouseEntryType = "nutan"
     door_facing: DoorFacingDirection | None = None
     date_range: MuhurtaDateRangeSchema
