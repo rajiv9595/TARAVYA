@@ -26,7 +26,10 @@ class Settings(BaseSettings):
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
     log_json: bool = True
 
-    database_url: str = Field(min_length=1)
+    database_url: str = Field(
+        min_length=1,
+        validation_alias=AliasChoices("TARAVYA_DATABASE_URL", "DATABASE_URL"),
+    )
     db_pool_size: int = Field(default=10, ge=1, le=100)
     db_max_overflow: int = Field(default=20, ge=0, le=200)
     db_pool_timeout_seconds: float = Field(default=10.0, gt=0.0, le=60.0)
@@ -34,7 +37,10 @@ class Settings(BaseSettings):
     db_statement_timeout_ms: int = Field(default=5000, ge=50, le=120000)
     db_echo: bool = False
 
-    redis_url: str = Field(min_length=1)
+    redis_url: str = Field(
+        min_length=1,
+        validation_alias=AliasChoices("TARAVYA_REDIS_URL", "REDIS_URL"),
+    )
     redis_socket_timeout_seconds: float = Field(default=3.0, gt=0.0, le=30.0)
     redis_connect_timeout_seconds: float = Field(default=3.0, gt=0.0, le=30.0)
 
@@ -70,7 +76,10 @@ class Settings(BaseSettings):
     geoapify_timeout_seconds: float = Field(default=4.0, gt=0.2, le=30.0)
     geoapify_cache_ttl_seconds: int = Field(default=604800, ge=60, le=2592000)
 
-    gemini_api_key: str | None = Field(default=None)
+    gemini_api_key: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("TARAVYA_GEMINI_API_KEY", "GEMINI_API_KEY"),
+    )
     gemini_embedding_model: str = Field(default="gemini-embedding-001", min_length=1)
     gemini_extraction_model: str = Field(default="gemini-3.5-flash-lite", min_length=1)
     gemini_router_model: str = Field(default="gemini-3.5-flash-lite", min_length=1)
@@ -127,9 +136,12 @@ class Settings(BaseSettings):
     @field_validator("database_url")
     @classmethod
     def _validate_database_url(cls, value: str) -> str:
+        if value.startswith(("postgres://", "postgresql://")):
+            value = f"postgresql+asyncpg://{value.partition('://')[2]}"
         if not value.startswith("postgresql+asyncpg://"):
             raise ValueError(
-                "TARAVYA_DATABASE_URL must use the asyncpg driver ('postgresql+asyncpg://...')"
+                "DATABASE_URL must use a PostgreSQL URL ('postgresql://...') or the asyncpg "
+                "driver ('postgresql+asyncpg://...')"
             )
         return value
 

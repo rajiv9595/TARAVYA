@@ -20,7 +20,7 @@ def test_settings_rejects_sync_database_driver_and_bad_redis_scheme() -> None:
     """Settings must enforce asyncpg, redis/rediss schemes, and non-dev JWT secrets."""
     with pytest.raises(ValidationError, match="asyncpg"):
         Settings(
-            database_url="postgresql://user:pass@localhost:5434/taravya",
+            database_url="mysql://user:pass@localhost:5434/taravya",
             redis_url="redis://localhost:6379/0",
         )
 
@@ -45,6 +45,27 @@ def test_settings_rejects_sync_database_driver_and_bad_redis_scheme() -> None:
             redis_url="redis://localhost:6379/0",
             jwt_secret_key="too-short",
         )
+
+
+@pytest.mark.unit
+def test_settings_loads_standard_render_environment_variable_names(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Render's standard database, Redis, and Gemini variables map to TARAVYA settings."""
+    monkeypatch.setenv("DATABASE_URL", "postgresql://user:pass@db.example:5432/taravya")
+    monkeypatch.setenv("REDIS_URL", "rediss://default:pass@redis.example:6379")
+    monkeypatch.setenv("GEMINI_API_KEY", "test-gemini-key")
+    monkeypatch.setenv("TARAVYA_FALLBACK_LLM_BASE_URL", "https://llm.example/v1")
+    monkeypatch.setenv("TARAVYA_FALLBACK_LLM_API_KEY", "test-fallback-key")
+
+    settings = Settings(_env_file=None)
+
+    assert settings.database_url == "postgresql+asyncpg://user:pass@db.example:5432/taravya"
+    assert settings.redis_url == "rediss://default:pass@redis.example:6379"
+    assert settings.gemini_api_key == "test-gemini-key"
+    assert settings.fallback_llm_base_url == "https://llm.example/v1"
+    assert settings.fallback_llm_api_key is not None
+    assert settings.fallback_llm_api_key.get_secret_value() == "test-fallback-key"
 
 
 @pytest.mark.unit

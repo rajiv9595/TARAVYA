@@ -22,8 +22,7 @@ Backend/.env
 Backend/.env.*
 !Backend/.env.example
 
-# Swiss Ephemeris binary data files (fetched & SHA-256 verified via scripts/fetch_ephemeris.py)
-Backend/ephe/*.se1
+# Temporary Swiss Ephemeris downloads; verified .se1 files are bundled for offline startup.
 Backend/ephe/*.se1.tmp
 
 # Local generated report artifacts
