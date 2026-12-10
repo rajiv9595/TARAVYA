@@ -109,15 +109,15 @@ _ADVICE_OR_STONE_CONTEXT_RE: Final[re.Pattern[str]] = re.compile(
 )
 
 _LAGNA_CLAIM_RE: Final[re.Pattern[str]] = re.compile(
-    rf"\b(?P<qual>arudha|upapada|d-?9|navamsa|navamsha|d-?10|dasamsa|dashamsa|natal|varshaphal|muntha|prashna)?\s*"
+    rf"\b(?P<qual>arudha|upapada|d-?9|navamsa|navamsha|d-?10|dasamsa|dashamsa|natal|varshaphal|muntha|prashna|muhurta|sumuhurtam|electional)?\s*"
     rf"(?:(?:career|profession|marriage|relationship|partnership|chart)\s+)?"
     rf"(?:lagna|ascendant)(?:\s+sign)?\s+(?:is|lies\s+in|falls\s+in|in)\s+{_RASHI_CAPTURE}\b",
     re.IGNORECASE,
 )
 
 _RASHI_BEFORE_LAGNA_RE: Final[re.Pattern[str]] = re.compile(
-    rf"\b(?:(?P<qual>arudha|upapada|d-?9|navamsa|navamsha|d-?10|dasamsa|dashamsa|natal|varshaphal|muntha|prashna)\s+)?"
-    rf"{_RASHI_CAPTURE}\s+(?:lagna|ascendant)\b",
+    rf"\b(?:(?P<qual>arudha|upapada|d-?9|navamsa|navamsha|d-?10|dasamsa|dashamsa|natal|varshaphal|muntha|prashna|muhurta|sumuhurtam|electional)\s+)?"
+    rf"{_RASHI_CAPTURE}\s+(?:(?P<post_qual>muhurta|sumuhurtam|electional)\s+)?(?:lagna|ascendant)\b",
     re.IGNORECASE,
 )
 
@@ -208,6 +208,8 @@ _NUMBERED_CLASSICAL_CITE_RE: Final[re.Pattern[str]] = re.compile(
 
 _NON_D1_CONTEXT_RE: Final[re.Pattern[str]] = re.compile(
     r"\b(?:gochar|transit|transits|transiting|varshaphal|muntha|prashna|horary|"
+    r"muhurta\w*|sumuhurtam|patrika|electional|abhijit|panchaka|tarabala|chandrabala|"
+    r"rahu\s+kalam|bhadra|griha\s+pravesh|"
     r"kp\b|signifies|significator|sub-?lord|star\s+lord|from\s+(?:natal\s+)?moon|"
     r"arudha|upapada|karakamsha)\b",
     re.IGNORECASE,
@@ -584,6 +586,8 @@ def _audit_lagna_and_moon(
                 if not claimed_norm:
                     continue
                 qual = (match.group("qual") or "").strip().lower()
+                if not qual and "post_qual" in match.groupdict():
+                    qual = (match.group("post_qual") or "").strip().lower()
                 if not qual:
                     ctx = _match_chart_context(clause, match.start(), match.end())
                     if ctx == "d9":
@@ -592,7 +596,14 @@ def _audit_lagna_and_moon(
                         qual = "d10"
                     elif ctx == "non_d1":
                         continue
-                if qual in ("varshaphal", "muntha", "prashna"):
+                if qual in (
+                    "varshaphal",
+                    "muntha",
+                    "prashna",
+                    "muhurta",
+                    "sumuhurtam",
+                    "electional",
+                ):
                     continue
                 if qual in ("d9", "d-9", "navamsa", "navamsha"):
                     expected = expected_d9_lagna

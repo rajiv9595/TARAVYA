@@ -122,7 +122,10 @@ def _extract_message_content(payload: Any) -> str:
     if not isinstance(message, dict):
         raise ValueError("First choice contained no message object.")
     content = message.get("content")
+    reasoning_only = bool(message.get("reasoning_content"))
     if isinstance(content, str):
+        if not content.strip() and reasoning_only:
+            raise ValueError("Message content was empty (reasoning-only output).")
         return content
     if isinstance(content, list):
         parts: list[str] = []
@@ -131,7 +134,14 @@ def _extract_message_content(payload: Any) -> str:
                 parts.append(item["text"])
             elif isinstance(item, str):
                 parts.append(item)
-        return "\n".join(parts)
+        joined = "\n".join(parts)
+        if not joined.strip() and reasoning_only:
+            raise ValueError("Message content parts were empty (reasoning-only output).")
+        return joined
+    if content is None:
+        if reasoning_only:
+            raise ValueError("Message content was null (reasoning-only output).")
+        raise ValueError("Message content was null.")
     raise ValueError("Message content was neither text nor content parts.")
 
 
@@ -232,8 +242,8 @@ class OpenAICompatibleLLMProvider:
         thinking_level: Literal["LOW", "MEDIUM", "HIGH"] | None = None,
         min_output_chars: int | None = None,
     ) -> str:
-        """Generate natural-language prose with reasoning `<think>` blocks stripped."""
-        del thinking_level, min_output_chars
+        """Generate natural-language prose with reasoning `<think>` stripped & short-output retry."""
+        del thinking_level
 
         def _parse_text(raw: str) -> str:
             cleaned = strip_reasoning_tags(raw)
@@ -248,6 +258,7 @@ class OpenAICompatibleLLMProvider:
             max_output_tokens=max_output_tokens,
             use_json_response_format=False,
             parser=_parse_text,
+            min_output_chars=min_output_chars,
         )
 
     async def _execute_across_models(
@@ -259,6 +270,7 @@ class OpenAICompatibleLLMProvider:
         max_output_tokens: int | None,
         use_json_response_format: bool,
         parser: Callable[[str], _T],
+        min_output_chars: int | None = None,
     ) -> _T:
         if self._http_client is not None:
             return await self._run_model_loop(
@@ -269,6 +281,7 @@ class OpenAICompatibleLLMProvider:
                 max_output_tokens=max_output_tokens,
                 use_json_response_format=use_json_response_format,
                 parser=parser,
+                min_output_chars=min_output_chars,
             )
 
         async with httpx.AsyncClient(
@@ -283,6 +296,7 @@ class OpenAICompatibleLLMProvider:
                 max_output_tokens=max_output_tokens,
                 use_json_response_format=use_json_response_format,
                 parser=parser,
+                min_output_chars=min_output_chars,
             )
 
     async def _run_model_loop(
@@ -295,6 +309,7 @@ class OpenAICompatibleLLMProvider:
         max_output_tokens: int | None,
         use_json_response_format: bool,
         parser: Callable[[str], _T],
+        min_output_chars: int | None = None,
     ) -> _T:
         last_error: ExternalServiceError | None = None
         for model_index, model in enumerate(self._models):
@@ -309,6 +324,31 @@ class OpenAICompatibleLLMProvider:
                     use_json_response_format=use_json_response_format,
                 )
                 result = parser(raw_text)
+                if (
+                    min_output_chars is not None
+                    and isinstance(result, str)
+                    and len(result) < min_output_chars
+                ):
+                    logger.warning(
+                        "fallback_llm_short_output_retry model=%s output_chars=%d min_output_chars=%d",
+                        model,
+                        len(result),
+                        min_output_chars,
+                    )
+                    retry_raw = await self._request_completion_text(
+                        client=client,
+                        model=model,
+                        system_prompt=system_prompt,
+                        user_prompt=(
+                            f"{user_prompt}\nProvide a complete, well-developed response."
+                        ),
+                        temperature=temperature,
+                        max_output_tokens=max(max_output_tokens or 0, 8192),
+                        use_json_response_format=use_json_response_format,
+                    )
+                    retry_parsed = parser(retry_raw)
+                    if isinstance(retry_parsed, str) and len(retry_parsed) > len(result):
+                        result = retry_parsed
                 self._last_used_model = model
                 if model_index > 0:
                     logger.info(

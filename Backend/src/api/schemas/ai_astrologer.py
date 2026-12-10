@@ -39,13 +39,31 @@ class AiSessionListResponse(BaseModel):
     total: int
 
 
+class MuhurtaContextSchema(BaseModel):
+    """Bounded optional Sumuhurtam v1.8.1 window context for calm AI explanation."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    event_type: str = Field(min_length=2, max_length=64)
+    window_start_local: str | None = Field(default=None, max_length=64)
+    window_end_local: str | None = Field(default=None, max_length=64)
+    priest_tier: Literal["uttama", "shubha"] | None = None
+    date_verdict: Literal["good_date", "avoid_date"] | None = None
+    muhurta_lagna: str | None = Field(default=None, max_length=64)
+    location_name: str | None = Field(default=None, max_length=120)
+    auspicious_highlights: list[str] = Field(default_factory=list, max_length=8)
+    avoid_reasons_plain: list[str] = Field(default_factory=list, max_length=6)
+    methodology_stamp: str | None = Field(default=None, max_length=160)
+
+
 class ConsultRequest(BaseModel):
-    """Consultation turn request with optional KP 1..249 horary seed number."""
+    """Consultation turn request with optional KP 1..249 horary & Sumuhurtam context."""
 
     model_config = ConfigDict(extra="forbid")
 
     message: str = Field(min_length=1, max_length=4000)
     kp_horary_number: int | None = Field(default=None, ge=1, le=249)
+    muhurta_context: MuhurtaContextSchema | None = None
 
 
 class SpecialistSummarySchema(BaseModel):
@@ -59,6 +77,8 @@ class SpecialistSummarySchema(BaseModel):
     timing_window: str
     cited_facts: list[str]
     cited_rule_ids: list[str]
+    cancellations_applied: list[str] = Field(default_factory=list)
+    tensions_and_caveats: list[str] = Field(default_factory=list)
     confidence: float
 
 

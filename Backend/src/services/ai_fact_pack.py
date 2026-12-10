@@ -603,6 +603,41 @@ def _build_fact_pack_sync(
     return pack
 
 
+def attach_muhurta_context(
+    fact_pack: dict[str, Any],
+    muhurta_context: dict[str, Any] | None,
+) -> dict[str, Any]:
+    """Attach a bounded, sanitized Sumuhurtam payload post-cache without mutating natal cache."""
+    if not muhurta_context or not isinstance(muhurta_context, dict):
+        return fact_pack
+    sanitized: dict[str, Any] = {
+        "event_type": str(muhurta_context.get("event_type") or "general_auspicious").strip()[:64],
+        "auspicious_highlights": [
+            str(item).strip()[:160]
+            for item in (muhurta_context.get("auspicious_highlights") or [])[:8]
+            if str(item).strip()
+        ],
+        "avoid_reasons_plain": [
+            str(item).strip()[:240]
+            for item in (muhurta_context.get("avoid_reasons_plain") or [])[:6]
+            if str(item).strip()
+        ],
+    }
+    for str_key, limit in (
+        ("window_start_local", 64),
+        ("window_end_local", 64),
+        ("priest_tier", 16),
+        ("date_verdict", 16),
+        ("muhurta_lagna", 64),
+        ("location_name", 120),
+        ("methodology_stamp", 160),
+    ):
+        raw_val = muhurta_context.get(str_key)
+        if raw_val is not None and str(raw_val).strip():
+            sanitized[str_key] = str(raw_val).strip()[:limit]
+    return {**fact_pack, "muhurta": sanitized}
+
+
 class AiFactPackBuilder:
     """Builds and caches owner-scoped Verified Chart Fact-Packs for AI Council execution."""
 
@@ -661,6 +696,7 @@ class AiFactPackBuilder:
         kp_horary_number: int | None = None,
         ayanamsa: Ayanamsa = Ayanamsa.LAHIRI,
         node_type: NodeType = NodeType.MEAN,
+        muhurta_context: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """Verify profile ownership (404 IDOR check) and assemble deterministic Fact-Pack."""
         profile = await self._profile_repo.get_by_id(
@@ -692,7 +728,7 @@ class AiFactPackBuilder:
         cache_key = f"taravya:ai:factpack:v2:{ENGINE_VERSION}:{digest}"
         cached = await self._safe_redis_get(cache_key)
         if cached is not None:
-            return cached
+            return attach_muhurta_context(cached, muhurta_context)
 
         async with self._semaphore:
             pack = await asyncio.to_thread(
@@ -713,4 +749,4 @@ class AiFactPackBuilder:
             )
 
         await self._safe_redis_set(cache_key, pack)
-        return pack
+        return attach_muhurta_context(pack, muhurta_context)

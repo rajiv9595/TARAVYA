@@ -1617,6 +1617,25 @@ class DeterministicStubLLMProvider:
                 yogas[0]["name"] if isinstance(yogas, list) and yogas else "natal dignity balance"
             )
             sav_total = parashari.get("ashtakavarga", {}).get("sav_total", 337)
+            cancellations: list[str] = []
+            planets_map = parashari.get("planets", {})
+            if isinstance(planets_map, dict):
+                for p_key, p_val in planets_map.items():
+                    if isinstance(p_val, dict):
+                        nb = p_val.get("neecha_bhanga", {})
+                        if isinstance(nb, dict) and nb.get("is_cancelled") is True:
+                            cancellations.append(f"{p_key.title()} Neecha Bhanga active")
+                        if p_val.get("is_vargottama") is True:
+                            cancellations.append(f"{p_key.title()} Vargottama D-9 stability")
+            doshas_raw = fact_pack.get("doshas", [])
+            if isinstance(doshas_raw, list):
+                for d_item in doshas_raw:
+                    if (
+                        isinstance(d_item, dict)
+                        and d_item.get("is_present")
+                        and not d_item.get("is_effective")
+                    ):
+                        cancellations.append(f"{d_item.get('name', d_item.get('code'))} cancelled")
             return {
                 "system": "parashari",
                 "stance": "favorable" if isinstance(yogas, list) and yogas else "mixed",
@@ -1631,6 +1650,12 @@ class DeterministicStubLLMProvider:
                     f"Active Dasha: {md}-{ad}",
                 ],
                 "cited_rule_ids": cited_rule_ids,
+                "cancellations_applied": cancellations[:4],
+                "tensions_and_caveats": [
+                    f"Monitor {ad} Antardasha transition toward {dasha.get('next_antardasha', {}).get('lord', 'next period')}"
+                    if isinstance(dasha.get("next_antardasha"), dict)
+                    else "Verify D-9 and D-10 pacing alongside D-1 promise"
+                ],
                 "confidence": 0.86,
             }
 
@@ -1653,6 +1678,12 @@ class DeterministicStubLLMProvider:
                     f"7th Sub-Lord: {c7.get('sub_lord', 'n/a')}",
                 ],
                 "cited_rule_ids": cited_rule_ids,
+                "cancellations_applied": [
+                    "Level A/B significators take priority over weaker D-1 appearances"
+                ],
+                "tensions_and_caveats": [
+                    "Sub-lord linkage to 6/8/12 moderates pace until supportive Bhukti/Antara"
+                ],
                 "confidence": 0.84,
             }
 
@@ -1675,12 +1706,38 @@ class DeterministicStubLLMProvider:
                     f"Arudha Lagna: {jaimini.get('arudha_lagna_rashi', 'n/a')}",
                 ],
                 "cited_rule_ids": cited_rule_ids,
+                "cancellations_applied": [
+                    "Rashi Drishti onto Karakamsha and Arudha Lagna provides structural support"
+                ],
+                "tensions_and_caveats": [
+                    "Balance internal Atmakaraka lessons with external Arudha Lagna standing"
+                ],
                 "confidence": 0.80,
             }
 
         if "SPECIALIST_GOCHAR_VARSHAPHAL" in sys_upper:
             ss = gochar.get("sade_sati", {})
             active_mudda = varshaphal.get("active_mudda_dasha", {})
+            muhurta = (
+                fact_pack.get("muhurta") if isinstance(fact_pack.get("muhurta"), dict) else None
+            )
+            muhurta_note = ""
+            if muhurta:
+                muhurta_note = (
+                    f" Sumuhurtam ({muhurta.get('event_type', 'general')}): "
+                    f"{str(muhurta.get('priest_tier') or muhurta.get('date_verdict') or 'evaluated').title()}"
+                    f"{', Muhurta Lagna ' + str(muhurta.get('muhurta_lagna')) if muhurta.get('muhurta_lagna') else ''}."
+                )
+            muhurta = (
+                fact_pack.get("muhurta") if isinstance(fact_pack.get("muhurta"), dict) else None
+            )
+            muhurta_note = ""
+            if muhurta:
+                muhurta_note = (
+                    f" Sumuhurtam ({muhurta.get('event_type', 'general')}): "
+                    f"{str(muhurta.get('priest_tier') or muhurta.get('date_verdict') or 'evaluated').title()}"
+                    f"{', Muhurta Lagna ' + str(muhurta.get('muhurta_lagna')) if muhurta.get('muhurta_lagna') else ''}."
+                )
             return {
                 "system": "gochar_varshaphal",
                 "stance": "mixed" if ss.get("is_active") else "favorable",
@@ -1688,7 +1745,7 @@ class DeterministicStubLLMProvider:
                     f"Sade Sati is {'active (' + str(ss.get('phase')) + ')' if ss.get('is_active') else 'inactive'}; "
                     f"Annual Varsheshwar is {varshaphal.get('varsheshwar', 'n/a')} with Muntha in "
                     f"house {varshaphal.get('muntha_house', 'n/a')} and Mudda Dasha "
-                    f"{active_mudda.get('lord', 'n/a')}."
+                    f"{active_mudda.get('lord', 'n/a')}.{muhurta_note}"
                 ),
                 "timing_window": f"Mudda {active_mudda.get('lord', 'current')} period / live Gochar",
                 "cited_facts": [
@@ -1696,6 +1753,12 @@ class DeterministicStubLLMProvider:
                     f"Varsheshwar: {varshaphal.get('varsheshwar', 'n/a')}",
                 ],
                 "cited_rule_ids": cited_rule_ids,
+                "cancellations_applied": [
+                    "Ashtakavarga BAV/SAV bindus cushion Saturn transit pressure"
+                ],
+                "tensions_and_caveats": [
+                    "Verify Vedha obstructions across fast-moving inner transits"
+                ],
                 "confidence": 0.85,
             }
 
@@ -1777,6 +1840,42 @@ class DeterministicStubLLMProvider:
             f"**{md} Mahadasha** and **{ad} Antardasha**. In current transits, {ss_text}, "
             f"while your annual Varshaphal chart is led by **{varshaphal.get('varsheshwar', 'n/a')}**."
         )
+
+        muhurta_ctx = (
+            fact_pack.get("muhurta") if isinstance(fact_pack.get("muhurta"), dict) else None
+        )
+        if muhurta_ctx:
+            tier_label = str(
+                muhurta_ctx.get("priest_tier") or muhurta_ctx.get("date_verdict") or "shubha"
+            ).title()
+            highlights = (
+                ", ".join(muhurta_ctx.get("auspicious_highlights") or [])
+                or "verified Panchanga purity"
+            )
+            m_lagna = muhurta_ctx.get("muhurta_lagna")
+            lagna_phrase = f" with {m_lagna} Muhurta Lagna" if m_lagna else ""
+            lines.append(
+                f"### Sumuhurtam Guidance ({muhurta_ctx.get('event_type', 'auspicious')})\n\n"
+                f"This window holds **{tier_label}** standing{lagna_phrase}: {highlights}."
+            )
+
+        muhurta_ctx = (
+            fact_pack.get("muhurta") if isinstance(fact_pack.get("muhurta"), dict) else None
+        )
+        if muhurta_ctx:
+            tier_label = str(
+                muhurta_ctx.get("priest_tier") or muhurta_ctx.get("date_verdict") or "shubha"
+            ).title()
+            highlights = (
+                ", ".join(muhurta_ctx.get("auspicious_highlights") or [])
+                or "verified Panchanga purity"
+            )
+            m_lagna = muhurta_ctx.get("muhurta_lagna")
+            lagna_phrase = f" with {m_lagna} Muhurta Lagna" if m_lagna else ""
+            lines.append(
+                f"### Sumuhurtam Guidance ({muhurta_ctx.get('event_type', 'auspicious')})\n\n"
+                f"This window holds **{tier_label}** standing{lagna_phrase}: {highlights}."
+            )
 
         if isinstance(opinions, list) and opinions:
             bullet_lines = ["### Classical Perspectives"]

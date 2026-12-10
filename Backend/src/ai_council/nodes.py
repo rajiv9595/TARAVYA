@@ -46,6 +46,8 @@ _ASTRO_SUBSTANTIVE_TERM_RE: Final[re.Pattern[str]] = re.compile(
     r"saturn|rahu|ketu|planet\w*|house\w*|rashi|nakshatra|chart|kundli|horoscope|"
     r"transit\w*|gochar|varshaphal|prashna|horary|dosha|manglik|kaal\s*sarp|pitru|"
     r"shrapit|kemadruma|sade\s*sati|remed\w*|gemstone\w*|ratna|mantra|daan|"
+    r"muhurta\w*|sumuhurtam|patrika|panchaka|tarabala|chandrabala|bhadra|rahu\s+kalam|"
+    r"griha\s+pravesh|uttama|shubha|"
     r"check|predict\w*|explain|analyze|tell\s+me|should\s+i|will\s+i|when\s+will|what\s+about)\b",
     re.IGNORECASE,
 )
@@ -120,6 +122,203 @@ _SPECIALIST_SYSTEM_MAP: Final[dict[str, tuple[str, ...]]] = {
     "jaimini": ("vedic",),
     "gochar_varshaphal": ("varshaphal", "vedic"),
 }
+
+_SPECIALIST_SUB_SYSTEMS: Final[dict[str, frozenset[str]]] = {
+    "parashari": frozenset({"parashari", "dosha", "remedies", "lal_kitab"}),
+    "kp": frozenset({"kp", "prashna"}),
+    "jaimini": frozenset({"jaimini"}),
+    "gochar_varshaphal": frozenset({"gochar", "varshaphal", "muhurta", "western"}),
+}
+
+_SPECIALIST_RUBRICS: Final[dict[str, str]] = {
+    "parashari": (
+        "PARASHARI RUBRIC: Ground strictly in D-1 house lords (parashari_baseline.houses), "
+        "D-1/D-9/D-10 placements & Vargottama status, Shadbala Rupas, Parashari planetary aspects, "
+        "active Neecha Bhanga & Dosha/Manglik cancellations, Ashtakavarga SAV/BAV, and Vimshottari "
+        "Mahadasha/Antardasha/Pratyantardasha/next_antardasha. Weigh Bhanga & Varga uplifts explicitly."
+    ),
+    "kp": (
+        "KP STELLAR RUBRIC: Ground strictly in Krishnamurti Paddhati (fact_pack.kp) and optional "
+        "prashna. Apply the KP rule that Star-lord shows the matter while Sub-lord decides outcome. "
+        "Prioritize Level A and Level B significators inside house_significator_tiers "
+        "(2,6,10,11 career; 2,7,11 marriage; 2,6,11 wealth; 1,5,11 health recovery) and note negating houses."
+    ),
+    "jaimini": (
+        "JAIMINI SUTRAS RUBRIC: Ground strictly in Chara Karakas (Atmakaraka, Amatyakaraka, Darakaraka), "
+        "Karakamsha, Arudha Lagna (AL), Upapada Lagna (UL and 2nd from UL), Jaimini Rashi Drishti "
+        "(fact_pack.jaimini.rashi_aspects), and sign-based Chara Dasha timing. Compare internal promise vs AL standing."
+    ),
+    "gochar_varshaphal": (
+        "GOCHAR, VARSHAPHAL & MUHURTA RUBRIC: Ground strictly in live Gochar transits (Sade Sati, Dhaiya, "
+        "Vedha & Vipareeta Vedha, natal_bav_bindus cushions, Jupiter-Saturn Double Transit), annual Tajika "
+        "Varshaphal (Varsheshwar, Muntha house, active Mudda Dasha), and optional fact_pack.muhurta "
+        "(Uttama vs Shubha priest tier, auspicious_highlights, or calm avoid_reasons_plain with zero /100 scores)."
+    ),
+}
+
+
+def _coerce_str_list(raw: Any, *, max_items: int = 6, max_len: int = 240) -> list[str]:
+    """Normalize list-or-string JSON outputs cleanly across Gemini & OpenAI-compat models."""
+    if isinstance(raw, list):
+        items = [str(item).strip() for item in raw if str(item or "").strip()]
+    elif isinstance(raw, str):
+        cleaned = raw.strip()
+        if not cleaned:
+            return []
+        items = [
+            re.sub(r"^[-*•\d.)\s]+", "", part).strip()
+            for part in re.split(r"[\n;]+", cleaned)
+            if part.strip()
+        ]
+    else:
+        return []
+    out: list[str] = []
+    seen: set[str] = set()
+    for item in items:
+        clipped = item[:max_len].strip()
+        if not clipped or clipped.lower() in seen:
+            continue
+        seen.add(clipped.lower())
+        out.append(clipped)
+        if len(out) >= max_items:
+            break
+    return out
+
+
+def _filter_rules_for_specialist(
+    system_key: str,
+    cited_rules: list[dict[str, Any]],
+    *,
+    max_rules: int = 4,
+) -> list[dict[str, Any]]:
+    """Scope cited_rules by specialist sub_system without padding non-empty buckets."""
+    if not cited_rules:
+        return []
+    allowed_subs = _SPECIALIST_SUB_SYSTEMS.get(system_key, frozenset())
+    scoped: list[dict[str, Any]] = []
+    for rule in cited_rules:
+        if not isinstance(rule, dict):
+            continue
+        sub_sys = str(rule.get("sub_system") or "").strip().lower()
+        raw_sys = str(rule.get("system") or "").strip().lower()
+        effective_sub = sub_sys or ("parashari" if raw_sys == "vedic" else raw_sys)
+        if effective_sub in allowed_subs or (
+            system_key == "gochar_varshaphal" and raw_sys == "general" and sub_sys == "muhurta"
+        ):
+            scoped.append(rule)
+    if scoped:
+        return scoped[:max_rules]
+
+    general_fallback = [
+        rule
+        for rule in cited_rules
+        if isinstance(rule, dict)
+        and (
+            str(rule.get("system") or "").strip().lower() == "general"
+            or str(rule.get("sub_system") or "").strip().lower() in {"parashari", "general"}
+        )
+    ]
+    return (general_fallback or [r for r in cited_rules if isinstance(r, dict)])[
+        : min(2, max_rules)
+    ]
+
+
+def _as_dict(val: Any) -> dict[str, Any]:
+    return val if isinstance(val, dict) else {}
+
+
+def _build_conflict_synthesis_brief(
+    *,
+    opinions: list[dict[str, Any]],
+    fact_pack: dict[str, Any],
+    cited_rules: list[dict[str, Any]],
+) -> dict[str, Any]:
+    """Build deterministic cross-system stance spread, Bhanga contrasts & rule guidance brief."""
+    stance_spread = {
+        str(op.get("system") or "unknown"): str(op.get("stance") or "neutral")
+        for op in opinions
+        if isinstance(op, dict)
+    }
+    distinct_stances = set(stance_spread.values())
+    has_divergence = len(distinct_stances) > 1 or "mixed" in distinct_stances
+
+    contrasts: list[str] = []
+    parashari = _as_dict(fact_pack.get("parashari"))
+    planets = _as_dict(parashari.get("planets"))
+    for p_name, p_raw in planets.items():
+        p_data = _as_dict(p_raw)
+        if not p_data:
+            continue
+        nb = _as_dict(p_data.get("neecha_bhanga"))
+        if nb.get("is_cancelled") is True:
+            reasons = nb.get("reasons") or []
+            hint = str(reasons[0]) if reasons else "active cancellation"
+            contrasts.append(f"{p_name.title()} has Neecha Bhanga ({hint})")
+        if p_data.get("is_vargottama") is True:
+            contrasts.append(f"{p_name.title()} is Vargottama in D-9 ({p_data.get('d9_sign')})")
+
+    dosha_root = _as_dict(fact_pack.get("doshas_and_remedies"))
+    doshas = dosha_root.get("doshas")
+    if isinstance(doshas, list):
+        for dosha in doshas:
+            if not isinstance(dosha, dict):
+                continue
+            if dosha.get("is_present") and not dosha.get("is_effective"):
+                reasons = dosha.get("cancellation_reasons") or []
+                hint = str(reasons[0]) if reasons else "cancelled in chart"
+                contrasts.append(f"{dosha.get('name', dosha.get('code'))} is cancelled ({hint})")
+
+    dasha = _as_dict(parashari.get("active_dasha"))
+    nxt_ad = _as_dict(dasha.get("next_antardasha"))
+    if nxt_ad.get("lord"):
+        contrasts.append(
+            f"Upcoming Antardasha transitions from {dasha.get('antardasha', 'current')} "
+            f"to {nxt_ad.get('lord')} ({nxt_ad.get('start_utc', 'next cycle')})"
+        )
+
+    gochar = _as_dict(fact_pack.get("gochar"))
+    sade_sati = _as_dict(gochar.get("sade_sati"))
+    if sade_sati.get("is_active"):
+        contrasts.append(f"Sade Sati active ({sade_sati.get('phase', 'transit')})")
+
+    muhurta = _as_dict(fact_pack.get("muhurta"))
+    if muhurta:
+        contrasts.append(
+            f"Sumuhurtam context ({muhurta.get('event_type')}, "
+            f"tier={muhurta.get('priest_tier') or muhurta.get('date_verdict') or 'evaluated'})"
+        )
+
+    rule_highlights: list[dict[str, Any]] = []
+    for rule in cited_rules[:6]:
+        if not isinstance(rule, dict):
+            continue
+        cancels = rule.get("cancellations") or []
+        c_note = str(rule.get("conflict_notes") or "").strip()
+        rem = _as_dict(rule.get("remedy_or_guidance"))
+        prov = _as_dict(rule.get("provenance"))
+        if cancels or c_note or rem:
+            entry: dict[str, Any] = {
+                "rule_code": str(rule.get("rule_code") or ""),
+                "provenance_status": str(prov.get("status") or "classical_principle"),
+            }
+            if cancels:
+                entry["cancellations"] = list(cancels)[:3]
+            if c_note:
+                entry["conflict_notes"] = c_note[:240]
+            if rem.get("guidance"):
+                entry["guidance"] = str(rem["guidance"])[:220]
+            if rem.get("gemstone_guardrail"):
+                entry["gemstone_guardrail"] = str(rem["gemstone_guardrail"])[:180]
+            rule_highlights.append(entry)
+
+    has_synthesis = bool(has_divergence or contrasts or rule_highlights)
+    return {
+        "stance_spread": stance_spread,
+        "has_divergence": has_divergence,
+        "fact_pack_contrasts": contrasts[:8],
+        "rule_guidance_highlights": rule_highlights[:5],
+        "has_conflict_synthesis": has_synthesis,
+    }
 
 
 def _detect_greeting_kind(user_message: str, kp_horary_number: int | None) -> str | None:
@@ -259,6 +458,7 @@ def _slice_fact_pack_for_specialist(system_key: str, fact_pack: dict[str, Any]) 
         "gochar": fact_pack.get("gochar", {}),
         "varshaphal": fact_pack.get("varshaphal", {}),
         "doshas": fact_pack.get("doshas_and_remedies", {}).get("doshas", []),
+        **({"muhurta": fact_pack["muhurta"]} if "muhurta" in fact_pack else {}),
     }
 
 
@@ -591,9 +791,25 @@ def make_council_nodes(
         state: CouncilState,
     ) -> dict[str, Any]:
         fact_slice = _slice_fact_pack_for_specialist(system_key, state["fact_pack"])
-        cited_rules = state.get("cited_rules", [])
+        all_cited_rules = state.get("cited_rules", [])
+        scoped_rules = _filter_rules_for_specialist(system_key, all_cited_rules, max_rules=4)
         cited_cases = state.get("cited_case_studies", [])[:2]
         role_tag = f"SPECIALIST_{system_key.upper()}"
+        rubric = _SPECIALIST_RUBRICS.get(
+            system_key,
+            "Evaluate strictly from your FactPack slice and scoped rules.",
+        )
+
+        logger.info(
+            "ai_council_specialist_scoped specialist_system=%s scoped_rules_count=%s",
+            system_key,
+            len(scoped_rules),
+            extra={
+                "specialist_system": system_key,
+                "scoped_rules_count": len(scoped_rules),
+            },
+        )
+
         prompt_data = {
             "system": system_key,
             "user_message": state["user_message"],
@@ -601,22 +817,23 @@ def make_council_nodes(
             "deep_rethink_mode": bool(state.get("deep_rethink_mode", False)),
             "compassionate_remedy_mode": bool(state.get("compassionate_remedy_mode", False)),
             "fact_pack": fact_slice,
-            "cited_rules": cited_rules[:8],
+            "cited_rules": scoped_rules,
             "cited_case_studies": cited_cases,
         }
         sys_prompt = (
             f"{role_tag}: You are TARAVYA's classical {system_key.replace('_', ' ')} Jyotish scholar. "
+            f"{rubric} "
             f"{_CALC_LOCK_GUARD} {_ANALOG_PRECEDENT_GUARD} {_CONFLICT_SYNTHESIS_RULE} {_SCHOLAR_STYLE_RULES} "
-            "Explain the astrological reasoning thoroughly—connect house lordships (parashari_baseline.houses), "
-            "D-1/D-9/D-10 placements, Shadbala, Neecha Bhanga, Parashari/Jaimini aspects, KP sub-lords/significator tiers, "
-            "active Dasha/Antardasha/Pratyantardasha/next_antardasha/Mudda windows, "
-            "and relevant cited_rules (checking condition_json + effect_text) into a clear insight rather than "
-            "a dry field listing. Return a strict JSON object with keys: "
+            "Check each scoped rule's `cancellations`, `conflict_notes`, and `remedy_or_guidance` before forming your verdict. "
+            "Return strictly ONE JSON object with exact keys: "
             "'system' (string), 'stance' ('favorable'|'mixed'|'challenging'|'neutral'), "
-            "'key_findings' (articulate explanation citing exact verified chart factors and why they matter), "
-            "'timing_window' (exact Dasha/Pratyantardasha/Mudda/Gochar window from the chart), "
+            "'key_findings' (clear explanation citing verified chart factors), "
+            "'timing_window' (exact active window from your slice), "
             "'cited_facts' (list of short verified strings), "
-            "'cited_rule_ids' (list of rule_code strings used), 'confidence' (float 0.35..0.98)."
+            "'cited_rule_ids' (list of rule_code strings used), "
+            "'cancellations_applied' (list of active Bhanga, Varga, or Ashtakavarga cushions weighed; empty list if none), "
+            "'tensions_and_caveats' (list of risks, delays, or cross-signal caveats; empty list if none), "
+            "'confidence' (float 0.35..0.98)."
         )
         usr_prompt = f"<COUNCIL_INPUT>{json.dumps(prompt_data)}</COUNCIL_INPUT>"
         raw = await _call_provider_with_optional_kwargs(
@@ -633,8 +850,6 @@ def make_council_nodes(
             conf = 0.8
         conf = round(max(0.35, min(0.99, conf)), 4)
 
-        facts_raw = raw.get("cited_facts")
-        rule_ids_raw = raw.get("cited_rule_ids")
         return {
             "system": system_key,
             "stance": _coerce_stance(raw.get("stance")),
@@ -642,11 +857,13 @@ def make_council_nodes(
                 :2500
             ],
             "timing_window": str(raw.get("timing_window") or "Current active period").strip()[:400],
-            "cited_facts": (
-                [str(x)[:240] for x in facts_raw[:10]] if isinstance(facts_raw, list) else []
+            "cited_facts": _coerce_str_list(raw.get("cited_facts"), max_items=10, max_len=240),
+            "cited_rule_ids": _coerce_str_list(raw.get("cited_rule_ids"), max_items=8, max_len=96),
+            "cancellations_applied": _coerce_str_list(
+                raw.get("cancellations_applied"), max_items=6, max_len=240
             ),
-            "cited_rule_ids": (
-                [str(x)[:96] for x in rule_ids_raw[:8]] if isinstance(rule_ids_raw, list) else []
+            "tensions_and_caveats": _coerce_str_list(
+                raw.get("tensions_and_caveats"), max_items=6, max_len=240
             ),
             "confidence": conf,
         }
@@ -664,6 +881,12 @@ def make_council_nodes(
         opinions = state.get("specialist_opinions", [])
         score, label = compute_convergence_score(opinions)
         fact_pack = state["fact_pack"]
+        cited_rules = state.get("cited_rules", [])
+        conflict_synthesis = _build_conflict_synthesis_brief(
+            opinions=opinions,
+            fact_pack=fact_pack,
+            cited_rules=cited_rules,
+        )
         deep_rethink = bool(state.get("deep_rethink_mode", False))
         compassionate = bool(state.get("compassionate_remedy_mode", False))
         prior_verif = state.get("verification_report", {})
@@ -671,18 +894,32 @@ def make_council_nodes(
         prior_hints = prior_verif.get("repair_hints", [])
         is_retry = int(state.get("retry_count", 0)) > 0
 
+        logger.info(
+            "ai_council_judge_prepare convergence_label=%s has_conflict_synthesis=%s",
+            label,
+            conflict_synthesis["has_conflict_synthesis"],
+            extra={
+                "convergence_label": label,
+                "has_conflict_synthesis": conflict_synthesis["has_conflict_synthesis"],
+            },
+        )
+
         deep_rethink_notes: str | None = state.get("deep_rethink_notes")
         if deep_rethink and deep_rethink_notes is None:
             critique_payload = {
                 "user_message": state["user_message"],
                 "specialist_opinions": opinions,
                 "convergence_score": score,
+                "convergence_label": label,
+                "conflict_synthesis": conflict_synthesis,
+                "cited_rules": cited_rules[:6],
                 "fact_pack": fact_pack,
             }
             critique_sys = (
-                "DEEP_RETHINK_CRITIQUE: Audit the specialist opinions against fact_pack strictly. "
-                f"{_CALC_LOCK_GUARD} "
-                "Eliminate ambiguity, confirm degree/Dasha/Sade Sati accuracy, and return JSON "
+                "DEEP_RETHINK_CRITIQUE: Audit the specialist opinions against fact_pack, "
+                "conflict_synthesis, and cited_rules strictly. "
+                f"{_CALC_LOCK_GUARD} {_CONFLICT_SYNTHESIS_RULE} "
+                "Eliminate ambiguity, confirm degree/Dasha/Bhanga/Sade Sati accuracy, and return JSON "
                 "{'critique_notes': string}."
             )
             critique_res = await _call_provider_with_optional_kwargs(
@@ -706,8 +943,9 @@ def make_council_nodes(
             "compassionate_remedy_mode": compassionate,
             "convergence_score": score,
             "convergence_label": label,
+            "conflict_synthesis": conflict_synthesis,
             "specialist_opinions": opinions,
-            "cited_rules": state.get("cited_rules", []),
+            "cited_rules": cited_rules,
             "cited_case_studies": state.get("cited_case_studies", [])[:2],
             "fact_pack": fact_pack,
         }
@@ -729,6 +967,13 @@ def make_council_nodes(
                 "the planetary mechanisms ('why') across systems into clear takeaways, timing windows, and calm practical guidance."
             )
         )
+        muhurta_instruction = (
+            " When fact_pack.muhurta is present, explain the electional window calmly using only "
+            "Uttama (Best) / Shubha (Good) / Avoid Date language, auspicious_highlights, or avoid_reasons_plain "
+            "with ZERO numeric /100 scores, and distinguish Muhurta Lagna clearly from natal Lagna."
+            if "muhurta" in fact_pack
+            else ""
+        )
         retry_instruction = (
             f" PREVIOUS DRAFT FAILED VERIFICATION ({prior_hints or prior_violations}); FIX EVERY VIOLATION STRICTLY."
             if is_retry and prior_violations
@@ -740,18 +985,21 @@ def make_council_nodes(
             "using this Executive Consultation Format:\n"
             "1. **Direct Verdict First**: Open immediately (do NOT output a one-word greeting) with 2-3 clear sentences "
             "directly answering the user's exact question and time horizon.\n"
-            "2. **Multi-System Proof** (`###` subheadings / concise bullets): Synthesize converged proof across Parashari "
-            "(house lords in fact_pack.parashari.houses, D-1/D-9/D-10 placements, Shadbala, Neecha Bhanga, aspects, yogas, Ashtakavarga, Dashas), KP "
-            "(cusp sub-lords and house_significator_tiers levels A-D), Jaimini (Atmakaraka, Karakamsha, rashi_aspects, Chara Dasha), "
-            "and Gochar/Varshaphal (transit placements, Vedha, Sade Sati, Varsheshwar, Mudda Dasha), weaving in "
-            "cited_rules (`condition_json` + `effect_text`) and cited_case_studies where applicable.\n"
+            "2. **Multi-System Proof & Conflict Resolution** (`###` subheadings / concise bullets): Synthesize converged proof "
+            "across Parashari (house lords, D-1/D-9/D-10, Shadbala, Neecha Bhanga, aspects, yogas, Ashtakavarga, Dashas), KP "
+            "(cusp sub-lords and house_significator_tiers levels A-D), Jaimini (AK/AmK/DK, Karakamsha, Upapada, rashi_aspects, Chara Dasha), "
+            "and Gochar/Varshaphal (transits, Vedha, Sade Sati, Varsheshwar, Mudda Dasha, and optional Sumuhurtam). "
+            "Reconcile any divergent stances, `cancellations_applied`, and `tensions_and_caveats` using `conflict_synthesis`, "
+            "weaving in cited_rules (`condition_json`, `effect_text`, `cancellations`, `conflict_notes`, `remedy_or_guidance`, `provenance`) "
+            "and cited_case_studies.\n"
             "3. **Actionable Timing Windows**: Give concrete date/window guidance citing active Mahadasha, Antardasha, "
             "Pratyantardasha, next_antardasha, Mudda Dasha end dates, or Gochar periods from fact_pack.\n"
             "4. **Safe Guidance & Remedies** (when helpful or requested): Offer practical steps plus safe Mantra (in a `>` "
             "blockquote) and Daan, calmly noting any excluded gemstones without recommending unsafe gemstones.\n"
             "Keep headings cleanly structured, bold key astrological factors, never repeat identical phrasing, and "
             "ensure a complete multi-paragraph answer.\n"
-            f"{_CALC_LOCK_GUARD} {_ANALOG_PRECEDENT_GUARD} {_CONFLICT_SYNTHESIS_RULE} {_SCHOLAR_STYLE_RULES} {tone_instruction}{retry_instruction}"
+            f"{_CALC_LOCK_GUARD} {_ANALOG_PRECEDENT_GUARD} {_CONFLICT_SYNTHESIS_RULE} {_SCHOLAR_STYLE_RULES} "
+            f"{tone_instruction}{muhurta_instruction}{retry_instruction}"
         )
         draft_text = await _call_provider_with_optional_kwargs(
             llm_provider.generate_text,

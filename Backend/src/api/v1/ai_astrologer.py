@@ -67,6 +67,12 @@ def _parse_specialists(raw_list: list[dict[str, Any]]) -> list[SpecialistSummary
                 cited_rule_ids=[
                     str(r) for r in item.get("cited_rule_ids", []) if isinstance(r, str)
                 ],
+                cancellations_applied=[
+                    str(c) for c in item.get("cancellations_applied", []) if isinstance(c, str)
+                ],
+                tensions_and_caveats=[
+                    str(t) for t in item.get("tensions_and_caveats", []) if isinstance(t, str)
+                ],
                 confidence=float(item.get("confidence", 0.75)),
             )
         )
@@ -286,11 +292,20 @@ async def consult_ai_astrologer(
     import json
     import logging
 
+    muhurta_ctx_dict = (
+        payload.muhurta_context.model_dump(exclude_none=True)
+        if payload.muhurta_context is not None
+        else None
+    )
     fact_pack = await fact_pack_builder.build(
         profile_id=chat_session.profile_id,
         owner_user_id=current_user.id,
         kp_horary_number=payload.kp_horary_number,
     )
+    if muhurta_ctx_dict is not None:
+        from src.services.ai_fact_pack import attach_muhurta_context
+
+        fact_pack = attach_muhurta_context(fact_pack, muhurta_ctx_dict)
     fact_pack_bytes = len(json.dumps(fact_pack, separators=(",", ":")).encode("utf-8"))
 
     user_msg = await repo.append_message(
