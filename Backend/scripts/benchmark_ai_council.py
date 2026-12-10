@@ -1,19 +1,20 @@
-"""Offline & Optional-Live Reproducible Journal Benchmark Harness for TARAVYA AI Phase 4.
+"""Offline & Optional-Live Reproducible Benchmark Harness for TARAVYA AI Council.
 
-Evaluates cleanly without live Gemini API keys (and supports ``--live-embeddings``):
-1. Symbolic Verifier adversarial detection (16+ adversarial cases including Check #6
-   ACTIVE_ANTARDASHA_MISMATCH + multi-stone prompts), auto-repair & clean controls (6)
-2. Hard Retrieval Ablation (24 queries across Bucket A Exact Terminology, Bucket B
-   Colloquial Semantic Paraphrase, & Bucket C Hybrid Multi-Constraint) reporting
-   Recall@5, MRR@5, and NDCG@5 for Dense-Only, Lexical-Only BM25, & Hybrid RRF (k=60)
-3. Node 0 Emotion/Intent Router, greeting short-circuit & severe-distress bypass accuracy
-4. Rodden-Style Synthetic/Historical Multi-Chart Convergence & Verifier Testbed
-   grounded in read-only Swiss Ephemeris ``astro_engine`` calculations (``ENGINE_VERSION``)
+Evaluates cleanly without live API keys (and supports ``--live-embeddings`` plus
+``--live-provider gemini|fallback|both``):
+1. Symbolic Verifier adversarial detection (25 adversarial cases including Check #6
+   ACTIVE_ANTARDASHA_MISMATCH + multi-stone prompts), auto-repair & clean controls (7)
+2. Hard Retrieval Ablation (42 queries across Bucket A Exact Terminology, Bucket B
+   Colloquial Semantic Paraphrase, & Bucket C Hybrid Multi-Constraint) over 100 Rule Cards
+3. Node 0 Emotion/Intent Router, greeting short-circuit & severe-distress bypass accuracy (10)
+4. Rodden-Style Synthetic/Historical Multi-Chart Convergence & Verifier Testbed (4)
+5. AI-4 End-to-End 28-Case Golden Chart & Case-Study Suite across all 7 archetypes
+   grounded in read-only Swiss Ephemeris ``astro_engine`` calculations and the 100-card KB
 
 Usage:
     uv run python scripts/benchmark_ai_council.py
     uv run python scripts/benchmark_ai_council.py --output benchmark_report.json
-    uv run python scripts/benchmark_ai_council.py --live-embeddings
+    uv run python scripts/benchmark_ai_council.py --live-provider both --live-limit 7 --delay-ms 1000
 """
 
 from __future__ import annotations
@@ -29,13 +30,18 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 from uuid import NAMESPACE_URL, UUID, uuid5
 
 BACKEND_ROOT = Path(__file__).resolve().parents[1]
 if str(BACKEND_ROOT) not in sys.path:
     sys.path.insert(0, str(BACKEND_ROOT))
 
+from src.ai_council.golden_eval import (  # noqa: E402
+    InMemoryCorpusHybridRAGService,
+    run_golden_case_suite,
+    run_live_provider_parity,
+)
 from src.ai_council.graph import NeuroSymbolicCouncilService  # noqa: E402
 from src.ai_council.state import normalize_domain_for_rag  # noqa: E402
 from src.ai_council.verifier import (  # noqa: E402
@@ -1580,20 +1586,42 @@ def evaluate_convergence_testbed() -> dict[str, Any]:
     }
 
 
-async def run_full_benchmark(*, live_embeddings: bool = False) -> dict[str, Any]:
-    """Run all four journal benchmark suites cleanly and return structured metrics."""
+async def run_full_benchmark(
+    *,
+    live_embeddings: bool = False,
+    live_provider: Literal["gemini", "fallback", "both"] | None = None,
+    live_limit: int = 7,
+    delay_ms: int = 1000,
+) -> dict[str, Any]:
+    """Run all offline suites + 28-case Golden Council suite + optional live parity comparison."""
     verifier = evaluate_symbolic_verifier_suite()
     retrieval = await evaluate_retrieval_benchmark(live_embeddings=live_embeddings)
     routing = await evaluate_node0_routing_suite()
     convergence_testbed = evaluate_convergence_testbed()
-    return {
+    shared_rag = InMemoryCorpusHybridRAGService()
+    await shared_rag.ensure_indexed()
+    golden_offline = await run_golden_case_suite(
+        provider_kind="stub",
+        rag_service=shared_rag,
+    )
+
+    report: dict[str, Any] = {
         "generated_utc": datetime.now(UTC).isoformat(),
         "engine_version": ENGINE_VERSION,
         "symbolic_verifier": verifier,
         "retrieval_comparison": retrieval,
         "node0_routing_and_safety": routing,
         "convergence_testbed": convergence_testbed,
+        "golden_case_benchmark": golden_offline,
     }
+    if live_provider in ("gemini", "fallback", "both"):
+        report["live_provider_parity"] = await run_live_provider_parity(
+            live_provider=live_provider,
+            live_limit=live_limit,
+            delay_ms=delay_ms,
+            rag_service=shared_rag,
+        )
+    return report
 
 
 def format_markdown_summary(report: dict[str, Any]) -> str:
@@ -1670,12 +1698,59 @@ def format_markdown_summary(report: dict[str, Any]) -> str:
             f"{'PASS' if row['ok'] else 'FAIL'} |"
         )
 
+    golden = report.get("golden_case_benchmark")
+    if isinstance(golden, dict):
+        lines.extend(
+            [
+                "",
+                "## 5. AI-4 End-to-End 28-Case Golden Chart & Case-Study Benchmark (Offline)",
+                (
+                    f"Corpus: **{golden.get('corpus_size', 100)}** Rule Cards | "
+                    f"Cases Passed: **{golden['passed_cases']}/{golden['total_cases']}** "
+                    f"(**{golden['pass_rate_pct']:.2f}%**)"
+                ),
+                "",
+                "| Archetype | Passed | Verifier Pass | Cancellation & Conflict Recall | Scoped RAG Precision | Guardrails |",
+                "| --- | --- | --- | --- | --- | --- |",
+            ]
+        )
+        for arch, stats in (golden.get("by_archetype") or {}).items():
+            lines.append(
+                f"| `{arch}` | {stats['passed']}/{stats['total']} | "
+                f"{stats['verifier_pass_pct']:.2f}% | {stats['conflict_recall_pct']:.2f}% | "
+                f"{stats['scoped_rag_precision_pct']:.2f}% | {stats['guardrail_compliance_pct']:.2f}% |"
+            )
+        lines.append(
+            f"| **Overall ({golden['provider']})** | **{golden['passed_cases']}/{golden['total_cases']}** | "
+            f"**{golden['verifier_pass_pct']:.2f}%** | **{golden['conflict_recall_pct']:.2f}%** | "
+            f"**{golden['scoped_rag_precision_pct']:.2f}%** | **{golden['guardrail_compliance_pct']:.2f}%** |"
+        )
+
+    parity = report.get("live_provider_parity")
+    if isinstance(parity, dict) and isinstance(parity.get("providers"), dict):
+        lines.extend(
+            [
+                "",
+                f"## 6. Live Provider Parity Comparison (limit={parity.get('live_limit')}, delay_ms={parity.get('delay_ms')})",
+                "| Provider | Model | Passed | Verifier | Conflict Recall | Scoped RAG | Guardrails | Mean Latency | Median Chars | Errors |",
+                "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+            ]
+        )
+        for prov_key, p_stats in parity["providers"].items():
+            lines.append(
+                f"| `{prov_key}` | `{p_stats['model']}` | {p_stats['passed_cases']}/{p_stats['total_cases']} "
+                f"({p_stats['pass_rate_pct']:.1f}%) | {p_stats['verifier_pass_pct']:.1f}% | "
+                f"{p_stats['conflict_recall_pct']:.1f}% | {p_stats['scoped_rag_precision_pct']:.1f}% | "
+                f"{p_stats['guardrail_compliance_pct']:.1f}% | {p_stats['mean_latency_ms']:.1f}ms | "
+                f"{p_stats['median_chars']} | {p_stats['error_count']} |"
+            )
+
     return "\n".join(lines)
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="Run reproducible TARAVYA Neuro-Symbolic AI Council Phase 4 benchmarks."
+        description="Run reproducible TARAVYA Neuro-Symbolic AI Council benchmarks."
     )
     parser.add_argument(
         "--output",
@@ -1688,9 +1763,34 @@ def main() -> int:
         action="store_true",
         help="Use configured GeminiEmbeddingProvider when TARAVYA_GEMINI_API_KEY is available.",
     )
+    parser.add_argument(
+        "--live-provider",
+        choices=("gemini", "fallback", "both"),
+        default=None,
+        help="Optional isolated live-provider parity benchmark across Golden cases.",
+    )
+    parser.add_argument(
+        "--live-limit",
+        type=int,
+        default=7,
+        help="Max Golden cases per live provider (7 selects 1 per archetype). Default: 7.",
+    )
+    parser.add_argument(
+        "--delay-ms",
+        type=int,
+        default=1000,
+        help="Throttle delay in milliseconds between live provider cases. Default: 1000.",
+    )
     args = parser.parse_args()
 
-    report = asyncio.run(run_full_benchmark(live_embeddings=bool(args.live_embeddings)))
+    report = asyncio.run(
+        run_full_benchmark(
+            live_embeddings=bool(args.live_embeddings),
+            live_provider=args.live_provider,
+            live_limit=int(args.live_limit),
+            delay_ms=int(args.delay_ms),
+        )
+    )
     print(format_markdown_summary(report))
     if args.output is not None:
         args.output.parent.mkdir(parents=True, exist_ok=True)

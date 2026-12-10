@@ -632,23 +632,34 @@ def make_council_nodes(
 
         # Map active specialist channels to AI Phase 1 system filters sequentially on session.
         rag_systems_ordered: list[str] = []
+        msg_low = state["user_message"].lower()
+        is_muhurta_ctx = isinstance(fact_pack.get("muhurta"), dict) or any(
+            kw in msg_low
+            for kw in (
+                "muhurta",
+                "sumuhurtam",
+                "patrika",
+                "uttama",
+                "shubha",
+                "panchaka",
+                "tarabala",
+                "chandrabala",
+            )
+        )
+        if is_muhurta_ctx:
+            for extra in ("general", "vedic"):
+                if extra not in rag_systems_ordered:
+                    rag_systems_ordered.append(extra)
+        if domain == "remedies":
+            for extra in ("remedies", "lal_kitab"):
+                if extra not in rag_systems_ordered:
+                    rag_systems_ordered.append(extra)
         for spec_key in active_systems:
             for item_sys in _SPECIALIST_SYSTEM_MAP.get(spec_key, ("vedic",)):
                 if item_sys not in rag_systems_ordered:
                     rag_systems_ordered.append(item_sys)
-        msg_low = state["user_message"].lower()
-        if (
-            any(
-                kw in msg_low
-                for kw in ("muhurta", "sumuhurtam", "patrika", "uttama", "shubha", "panchaka")
-            )
-            and "general" not in rag_systems_ordered
-        ):
-            rag_systems_ordered.append("general")
-        if state.get("compassionate_remedy_mode") or domain == "remedies":
-            for extra in ("remedies", "lal_kitab"):
-                if extra not in rag_systems_ordered:
-                    rag_systems_ordered.append(extra)
+        if state.get("compassionate_remedy_mode") and "remedies" not in rag_systems_ordered:
+            rag_systems_ordered.append("remedies")
         if not rag_systems_ordered:
             rag_systems_ordered = ["vedic"]
 
@@ -729,7 +740,7 @@ def make_council_nodes(
                 collected.append(rule_entry)
 
         # Tier 1: Strict (system, domain) across active specialist systems
-        for sys_filter in rag_systems_ordered[:4]:
+        for sys_filter in rag_systems_ordered[:5]:
             await _collect_pass(sys_filter=sys_filter, domain_filter=rag_domain, limit=5)
 
         # Tier 2: Broaden filters if strict conjunction returned < 3 rules

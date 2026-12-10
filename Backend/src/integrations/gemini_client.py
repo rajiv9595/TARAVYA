@@ -1580,18 +1580,78 @@ class DeterministicStubLLMProvider:
                 emotion = "calm_curious"
 
             domain = "general"
-            for cand, kws in (
-                ("career", ("career", "job", "promotion", "work", "profession", "business")),
-                ("marriage", ("marriage", "spouse", "partner", "relationship", "love", "wedding")),
-                ("finance", ("money", "wealth", "finance", "income", "debt", "investment")),
-                ("health", ("health", "illness", "medical", "recovery", "disease", "vitality")),
-                ("remedies", ("remedy", "remedies", "gemstone", "ratna", "mantra", "puja", "daan")),
-                ("dosha", ("dosha", "kaal sarp", "pitru", "shrapit", "kemadruma", "manglik")),
-                ("timing", ("when", "dasha", "transit", "gochar", "timing", "year", "varshaphal")),
+            if any(
+                kw in msg
+                for kw in (
+                    "muhurta",
+                    "sumuhurtam",
+                    "patrika",
+                    "uttama",
+                    "shubha",
+                    "griha pravesh",
+                    "auspicious date",
+                )
             ):
-                if any(kw in msg for kw in kws):
-                    domain = cand
-                    break
+                domain = "timing"
+            else:
+                for cand, kws in (
+                    (
+                        "remedies",
+                        (
+                            "remedy",
+                            "remedies",
+                            "gemstone",
+                            "ratna",
+                            "mantra",
+                            "puja",
+                            "daan",
+                            "pukhraj",
+                            "neelam",
+                            "moonga",
+                            "panna",
+                            "manikya",
+                            "gomed",
+                            "sapphire",
+                            "emerald",
+                            "coral",
+                        ),
+                    ),
+                    (
+                        "career",
+                        (
+                            "career",
+                            "job",
+                            "promotion",
+                            "work",
+                            "profession",
+                            "business",
+                            "education",
+                            "exam",
+                            "exams",
+                            "study",
+                            "studies",
+                            "degree",
+                            "college",
+                            "university",
+                            "academic",
+                            "scholarship",
+                        ),
+                    ),
+                    (
+                        "marriage",
+                        ("marriage", "spouse", "partner", "relationship", "love", "wedding"),
+                    ),
+                    ("finance", ("money", "wealth", "finance", "income", "debt", "investment")),
+                    ("health", ("health", "illness", "medical", "recovery", "disease", "vitality")),
+                    ("dosha", ("dosha", "kaal sarp", "pitru", "shrapit", "kemadruma", "manglik")),
+                    (
+                        "timing",
+                        ("when", "dasha", "transit", "gochar", "timing", "year", "varshaphal"),
+                    ),
+                ):
+                    if any(kw in msg for kw in kws):
+                        domain = cand
+                        break
             return {"emotion_state": emotion, "domain": domain}
 
         parashari = fact_pack.get("parashari", {})
@@ -1723,21 +1783,30 @@ class DeterministicStubLLMProvider:
             )
             muhurta_note = ""
             if muhurta:
-                muhurta_note = (
-                    f" Sumuhurtam ({muhurta.get('event_type', 'general')}): "
-                    f"{str(muhurta.get('priest_tier') or muhurta.get('date_verdict') or 'evaluated').title()}"
-                    f"{', Muhurta Lagna ' + str(muhurta.get('muhurta_lagna')) if muhurta.get('muhurta_lagna') else ''}."
-                )
-            muhurta = (
-                fact_pack.get("muhurta") if isinstance(fact_pack.get("muhurta"), dict) else None
-            )
-            muhurta_note = ""
-            if muhurta:
-                muhurta_note = (
-                    f" Sumuhurtam ({muhurta.get('event_type', 'general')}): "
-                    f"{str(muhurta.get('priest_tier') or muhurta.get('date_verdict') or 'evaluated').title()}"
-                    f"{', Muhurta Lagna ' + str(muhurta.get('muhurta_lagna')) if muhurta.get('muhurta_lagna') else ''}."
-                )
+                verdict = str(muhurta.get("date_verdict") or "").strip().lower()
+                avoid_reasons = [
+                    str(item).strip()
+                    for item in (muhurta.get("avoid_reasons_plain") or [])
+                    if str(item).strip()
+                ]
+                m_lagna = str(muhurta.get("muhurta_lagna") or "").strip()
+                if verdict == "avoid":
+                    reasons_text = (
+                        "; ".join(avoid_reasons[:3])
+                        if avoid_reasons
+                        else "classical Panchanga restrictions"
+                    )
+                    muhurta_note = (
+                        f" Sumuhurtam ({muhurta.get('event_type', 'general')}): "
+                        f"Date advised to reschedule calmly due to {reasons_text}."
+                    )
+                else:
+                    tier_str = str(muhurta.get("priest_tier") or verdict or "shubha").title()
+                    lagna_str = f", Muhurta Lagna {m_lagna}" if m_lagna else ""
+                    muhurta_note = (
+                        f" Sumuhurtam ({muhurta.get('event_type', 'general')}): "
+                        f"{tier_str}{lagna_str}."
+                    )
             return {
                 "system": "gochar_varshaphal",
                 "stance": "mixed" if ss.get("is_active") else "favorable",
@@ -1845,45 +1914,59 @@ class DeterministicStubLLMProvider:
             fact_pack.get("muhurta") if isinstance(fact_pack.get("muhurta"), dict) else None
         )
         if muhurta_ctx:
-            tier_label = str(
-                muhurta_ctx.get("priest_tier") or muhurta_ctx.get("date_verdict") or "shubha"
-            ).title()
-            highlights = (
-                ", ".join(muhurta_ctx.get("auspicious_highlights") or [])
-                or "verified Panchanga purity"
-            )
-            m_lagna = muhurta_ctx.get("muhurta_lagna")
+            event_lbl = str(muhurta_ctx.get("event_type") or "auspicious").replace("_", " ")
+            verdict_low = str(muhurta_ctx.get("date_verdict") or "").strip().lower()
+            avoid_reasons = [
+                str(item).strip()
+                for item in (muhurta_ctx.get("avoid_reasons_plain") or [])
+                if str(item).strip()
+            ]
+            m_lagna = str(muhurta_ctx.get("muhurta_lagna") or "").strip()
             lagna_phrase = f" with {m_lagna} Muhurta Lagna" if m_lagna else ""
-            lines.append(
-                f"### Sumuhurtam Guidance ({muhurta_ctx.get('event_type', 'auspicious')})\n\n"
-                f"This window holds **{tier_label}** standing{lagna_phrase}: {highlights}."
-            )
-
-        muhurta_ctx = (
-            fact_pack.get("muhurta") if isinstance(fact_pack.get("muhurta"), dict) else None
-        )
-        if muhurta_ctx:
-            tier_label = str(
-                muhurta_ctx.get("priest_tier") or muhurta_ctx.get("date_verdict") or "shubha"
-            ).title()
-            highlights = (
-                ", ".join(muhurta_ctx.get("auspicious_highlights") or [])
-                or "verified Panchanga purity"
-            )
-            m_lagna = muhurta_ctx.get("muhurta_lagna")
-            lagna_phrase = f" with {m_lagna} Muhurta Lagna" if m_lagna else ""
-            lines.append(
-                f"### Sumuhurtam Guidance ({muhurta_ctx.get('event_type', 'auspicious')})\n\n"
-                f"This window holds **{tier_label}** standing{lagna_phrase}: {highlights}."
-            )
+            if verdict_low == "avoid":
+                reasons_joined = (
+                    "; ".join(avoid_reasons[:4])
+                    if avoid_reasons
+                    else "unfavorable Panchanga combinations on this calendar date"
+                )
+                lines.append(
+                    f"### Sumuhurtam Guidance ({event_lbl})\n\n"
+                    f"It is calmer and wiser to **avoid this date** for {event_lbl} because of: "
+                    f"{reasons_joined}. Consider stepping to the nearest favourable *Uttama* or *Shubha* window instead."
+                )
+            else:
+                tier_label = str(muhurta_ctx.get("priest_tier") or verdict_low or "shubha").title()
+                highlights = (
+                    ", ".join(muhurta_ctx.get("auspicious_highlights") or [])
+                    or "verified Panchanga purity"
+                )
+                lines.append(
+                    f"### Sumuhurtam Guidance ({event_lbl})\n\n"
+                    f"This window holds **{tier_label}** standing{lagna_phrase}: {highlights}."
+                )
 
         if isinstance(opinions, list) and opinions:
             bullet_lines = ["### Classical Perspectives"]
             for op in opinions:
                 if isinstance(op, dict):
+                    cancels = [
+                        str(c).strip()
+                        for c in (op.get("cancellations_applied") or [])
+                        if str(c).strip()
+                    ]
+                    caveats = [
+                        str(t).strip()
+                        for t in (op.get("tensions_and_caveats") or [])
+                        if str(t).strip()
+                    ]
+                    extra = ""
+                    if cancels:
+                        extra += f" *Cancellations:* {'; '.join(cancels[:2])}."
+                    if caveats:
+                        extra += f" *Caveat:* {caveats[0]}."
                     bullet_lines.append(
                         f"- **{str(op.get('system', 'system')).upper()} ({op.get('stance', 'neutral')}):** "
-                        f"{op.get('key_findings', '')} *Window:* {op.get('timing_window', 'n/a')}."
+                        f"{op.get('key_findings', '')} *Window:* {op.get('timing_window', 'n/a')}.{extra}"
                     )
             lines.append("\n".join(bullet_lines))
 
