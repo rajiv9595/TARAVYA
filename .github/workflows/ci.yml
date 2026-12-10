@@ -7,6 +7,32 @@ on:
     branches: [main]
 
 jobs:
+  client-quality:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+          cache: npm
+      - name: Install locked workspace dependencies
+        run: npm ci
+      - name: Shared contracts
+        run: |
+          npm run test:shared
+          npm run typecheck:shared
+      - name: Web quality and production build
+        run: |
+          npm run test:web
+          npm run typecheck:web
+          npm run lint:web
+          npm run build:web
+      - name: Mobile contracts and quality
+        run: |
+          npm run test:mobile
+          npm run typecheck:mobile
+          npm run lint:mobile
+
   quality-and-tests:
     runs-on: ubuntu-latest
     defaults:

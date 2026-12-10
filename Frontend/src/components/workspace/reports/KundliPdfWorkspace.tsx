@@ -195,6 +195,7 @@ export function KundliPdfWorkspace({
     idemKey: string,
     targetProfileName: string,
   ) => {
+    payload = { ...payload, vimshottari_max_level: 3 };
     setSubmitting(true);
     setErrorBanner(null);
     setDownloadNotice(null);
@@ -381,6 +382,11 @@ export function KundliPdfWorkspace({
               {activeProfile.iana_timezone}
               {activeProfile.place_name ? ` · ${activeProfile.place_name}` : ""}
             </p>
+            <p className="mt-2 text-[12px] text-[#5C5449]">
+              Detailed edition: 50+ pages with 16 divisional charts, full Mahadasha,
+              Antardasha and Pratyantardasha tables, strengths and Ashtakavarga.
+              Calculated data with disclosed methods; no generic predictions.
+            </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -469,24 +475,14 @@ export function KundliPdfWorkspace({
             </select>
           </label>
 
-          <label className="flex flex-col gap-1">
+          <div className="flex flex-col gap-1">
             <span className="font-mono text-[10px] uppercase tracking-[0.08em] text-[#5C5449]">
-              Vimshottari Depth
+              Included Vimshottari Tables
             </span>
-            <select
-              value={reportConfig.vimshottari_max_level}
-              onChange={(e) =>
-                applyConfigPatch({
-                  vimshottari_max_level: Number.parseInt(e.target.value, 10) as 2 | 3 | 4,
-                })
-              }
-              className="border border-[#D8CFC0] bg-[#F5F0E6] px-2.5 py-1.5 text-[12px] font-mono rounded-[2px]"
-            >
-              <option value={2}>Level 2 (Antardasha)</option>
-              <option value={3}>Level 3 (Pratyantardasha)</option>
-              <option value={4}>Level 4 (Sookshma)</option>
-            </select>
-          </label>
+            <p className="px-2.5 py-1.5 text-[12px]">
+              Mahadasha / Antardasha / Pratyantardasha
+            </p>
+          </div>
         </div>
 
         {/* Collapsible Advanced Parashari Rules */}
