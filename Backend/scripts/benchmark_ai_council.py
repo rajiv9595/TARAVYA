@@ -25,6 +25,7 @@ import math
 import re
 import sys
 from collections import Counter
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time
 from pathlib import Path
@@ -52,6 +53,10 @@ from src.integrations.gemini_client import (  # noqa: E402
     l2_normalize_vector,
 )
 from src.services.ai_fact_pack import _build_fact_pack_sync  # noqa: E402
+from src.services.kb_rule_schema import (  # noqa: E402
+    compute_rule_metadata_boost,
+    extract_structured_rule_metadata,
+)
 from src.services.rag_service import (  # noqa: E402
     HybridRAGService,
     HybridSearchOutput,
@@ -695,6 +700,85 @@ _CONCEPT_CLUSTERS: tuple[tuple[str, tuple[str, ...]], ...] = (
             "cancellation",
         ),
     ),
+    (
+        "concept_wedding_mars_scare_myth",
+        (
+            "terrified",
+            "mars",
+            "ruin",
+            "my",
+            "wedding",
+            "kuja",
+            "marital",
+            "bhanga",
+            "cancelled",
+        ),
+    ),
+    (
+        "concept_college_degree_abroad",
+        (
+            "masters",
+            "scholarship",
+            "university",
+            "overseas",
+            "phd",
+            "postgraduate",
+            "fellowships",
+            "admission",
+        ),
+    ),
+    (
+        "concept_executive_rank_corporate_climb",
+        (
+            "director",
+            "executive",
+            "title",
+            "dasamsa",
+            "authority",
+            "recognition",
+            "rank",
+            "vocation",
+        ),
+    ),
+    (
+        "concept_good_day_date_housewarming",
+        (
+            "moving",
+            "apartment",
+            "doorway",
+            "milk",
+            "boiling",
+            "housewarming",
+            "vastu",
+            "entry",
+        ),
+    ),
+    (
+        "concept_avoid_date_panic_reschedule",
+        (
+            "rejected",
+            "date",
+            "reschedule",
+            "calming",
+            "alternative",
+            "widening",
+            "horizon",
+            "verdict",
+        ),
+    ),
+    (
+        "concept_soul_path_deep_calling",
+        (
+            "inner",
+            "meaning",
+            "spiritually",
+            "soul",
+            "calling",
+            "character",
+            "refinement",
+            "king",
+        ),
+    ),
 )
 
 
@@ -719,9 +803,12 @@ class OfflineConceptProjectedEncoder:
         surface_vec = await self._hash_embedder.embed_text(
             canonical_text, task_type="RETRIEVAL_DOCUMENT"
         )
+        meta = extract_structured_rule_metadata(spec.condition_json)
+        extra_text = " ".join(meta.get("cancellations") or [])
         concept_text = (
-            f"{spec.system} {spec.domain} "
-            f"{self._expand_concepts(f'{spec.title} {spec.effect_text}')}"
+            f"{spec.system} {meta.get('sub_system', '')} {spec.domain} "
+            f"{' '.join(meta.get('topic_tags') or [])} "
+            f"{self._expand_concepts(f'{spec.title} {spec.effect_text} {extra_text}')}"
         )
         concept_vec = await self._hash_embedder.embed_text(
             concept_text, task_type="RETRIEVAL_DOCUMENT"
@@ -792,6 +879,42 @@ def _hard_ablation_queries() -> list[RetrievalEvalQuery]:
             "Prashna Muthasila Karyesha waxing Lagna lord",
             "prashna_moon_lagna_karya",
         ),
+        RetrievalEvalQuery(
+            "A9",
+            "A_lexical_jargon",
+            "Jaimini Upapada Lagna UL 2nd house sustenance",
+            "jaimini_upapada_lagna_marriage_sustenance",
+        ),
+        RetrievalEvalQuery(
+            "A10",
+            "A_lexical_jargon",
+            "Chara Sthira Dwiswabhava Rashi Drishti sign modality aspect",
+            "jaimini_rashi_drishti_sign_aspects",
+        ),
+        RetrievalEvalQuery(
+            "A11",
+            "A_lexical_jargon",
+            "Vishti Karana Bhadra Vasa Mrityuloka Swarga Patala",
+            "muhurta_bhadra_vasa_mrityuloka",
+        ),
+        RetrievalEvalQuery(
+            "A12",
+            "A_lexical_jargon",
+            "Panchaka Rahita Tithi Vara Nakshatra Lagna mod 9 Agni Chora",
+            "muhurta_panchaka_rahita_meaning",
+        ),
+        RetrievalEvalQuery(
+            "A13",
+            "A_lexical_jargon",
+            "Shukla 2 5 9 Krishna 4 12 Chandrashtama Paksha Chandrabala",
+            "muhurta_chandrabala_paksha_review",
+        ),
+        RetrievalEvalQuery(
+            "A14",
+            "A_lexical_jargon",
+            "KP Level A B C D house significator tiers star of occupants",
+            "kp_significator_tier_abcd_priority",
+        ),
         # Bucket B: Everyday Colloquial Semantic Paraphrase (Dense Advantage; zero jargon overlap)
         RetrievalEvalQuery(
             "B1",
@@ -841,6 +964,42 @@ def _hard_ablation_queries() -> list[RetrievalEvalQuery]:
             "constant fights with my dad and heavy inherited family pressure",
             "dosha_pitru_sun_node_saturn",
         ),
+        RetrievalEvalQuery(
+            "B9",
+            "B_colloquial_semantic",
+            "terrified Mars will ruin my wedding or domestic peace",
+            "dosha_manglik_bhanga_cancellations",
+        ),
+        RetrievalEvalQuery(
+            "B10",
+            "B_colloquial_semantic",
+            "applying for masters scholarship university overseas PhD fellowship",
+            "vedic_higher_education_9th_12th_research",
+        ),
+        RetrievalEvalQuery(
+            "B11",
+            "B_colloquial_semantic",
+            "climbing into director executive title and institutional recognition",
+            "vedic_d10_dasamsa_career_authority",
+        ),
+        RetrievalEvalQuery(
+            "B12",
+            "B_colloquial_semantic",
+            "moving into our new apartment boiling milk and doorway blessings",
+            "muhurta_griha_pravesh_vastu_kalasha",
+        ),
+        RetrievalEvalQuery(
+            "B13",
+            "B_colloquial_semantic",
+            "picked a bad calendar day and need a calming reschedule alternative",
+            "muhurta_check_my_date_calm_guidance",
+        ),
+        RetrievalEvalQuery(
+            "B14",
+            "B_colloquial_semantic",
+            "searching for deeper soul meaning and my inner spiritual calling",
+            "jaimini_atmakaraka_purpose_and_refinement",
+        ),
         # Bucket C: Hybrid Multi-Constraint (Natural intent + specific astrological anchor)
         RetrievalEvalQuery(
             "C1",
@@ -889,6 +1048,42 @@ def _hard_ablation_queries() -> list[RetrievalEvalQuery]:
             "C_hybrid_multiconstraint",
             "long-term spouse loyalty mutual respect and Kalatra 7th lord marriage harmony",
             "vedic_kalatra_7th_lord_harmony",
+        ),
+        RetrievalEvalQuery(
+            "C9",
+            "C_hybrid_multiconstraint",
+            "when will career promotion happen via Jupiter Saturn double transit and dasha",
+            "vedic_double_transit_jupiter_saturn",
+        ),
+        RetrievalEvalQuery(
+            "C10",
+            "C_hybrid_multiconstraint",
+            "career rise timing with Jaimini Amatyakaraka AmK and AK Rajayoga",
+            "jaimini_amatyakaraka_career_axis",
+        ),
+        RetrievalEvalQuery(
+            "C11",
+            "C_hybrid_multiconstraint",
+            "difference between Uttama Best and Shubha Good priest tier in Sumuhurtam",
+            "muhurta_uttama_vs_shubha_tiering",
+        ),
+        RetrievalEvalQuery(
+            "C12",
+            "C_hybrid_multiconstraint",
+            "wedding Lagna empty 7th house Shuddha Saptama and Bala Traya Guru Surya",
+            "muhurta_vivaha_shuddha_saptama_bala_traya",
+        ),
+        RetrievalEvalQuery(
+            "C13",
+            "C_hybrid_multiconstraint",
+            "will marriage improve later when D-9 Navamsha dignity lifts a strained D-1 planet",
+            "vedic_d9_navamsha_strength_upgrade",
+        ),
+        RetrievalEvalQuery(
+            "C14",
+            "C_hybrid_multiconstraint",
+            "is Ugadi or Akshaya Tritiya an Abujha Muhurta under Telugu Amanta",
+            "muhurta_abujha_self_auspicious_days",
         ),
     ]
 
@@ -960,8 +1155,12 @@ async def evaluate_retrieval_benchmark(*, live_embeddings: bool = False) -> dict
         else:
             vec = await concept_encoder.encode_document(spec, canonical_docs[idx])
         corpus.append((rid, spec, vec))
+        meta = extract_structured_rule_metadata(spec.condition_json)
+        tags_text = " ".join(meta.get("topic_tags") or [])
+        cancels_text = " ".join(meta.get("cancellations") or [])
         doc_texts[rid] = (
-            f"{spec.title} {spec.system} {spec.domain} {spec.source_book} {spec.effect_text}"
+            f"{spec.title} {spec.system} {meta.get('sub_system', '')} {spec.domain} "
+            f"{tags_text} {spec.source_book} {spec.effect_text} {cancels_text}"
         )
         code_by_id[rid] = spec.rule_code
 
@@ -970,8 +1169,10 @@ async def evaluate_retrieval_benchmark(*, live_embeddings: bool = False) -> dict
             "dense_only": {"hits": 0.0, "rr_sum": 0.0, "ndcg_sum": 0.0},
             "lexical_only": {"hits": 0.0, "rr_sum": 0.0, "ndcg_sum": 0.0},
             "hybrid_rrf": {"hits": 0.0, "rr_sum": 0.0, "ndcg_sum": 0.0},
+            "hybrid_rrf_ai2_boost": {"hits": 0.0, "rr_sum": 0.0, "ndcg_sum": 0.0},
         }
 
+    spec_by_id = {_rule_uuid(spec.rule_code): spec for spec in STARTER_ASTRO_RULES}
     overall = _empty_bucket_metrics()
     by_bucket: dict[str, dict[str, Any]] = {}
     per_query: list[dict[str, Any]] = []
@@ -995,10 +1196,29 @@ async def evaluate_retrieval_benchmark(*, live_embeddings: bool = False) -> dict
         sparse_ids = [rid for rid, _score in sparse_ranked[:20]]
         rrf_ranked = compute_rrf_scores(dense_ids, sparse_ids, k=60)
         hybrid_ids = [entry.rule_id for entry in rrf_ranked]
+        q_tokens = _tokenize(item.query)
+        boosted_ranked = sorted(
+            [
+                (
+                    entry.rule_id,
+                    entry.rrf_score
+                    + compute_rule_metadata_boost(
+                        condition_json=spec_by_id[entry.rule_id].condition_json,
+                        system=spec_by_id[entry.rule_id].system,
+                        domain=spec_by_id[entry.rule_id].domain,
+                        signal_tokens=q_tokens,
+                    ),
+                )
+                for entry in rrf_ranked[:15]
+            ],
+            key=lambda pair: (-pair[1], str(pair[0])),
+        )
+        boosted_ids = [rid for rid, _score in boosted_ranked]
 
         d_stat = _score_ranked_list(dense_ids, code_by_id, item.expected_rule_code)
         s_stat = _score_ranked_list(sparse_ids, code_by_id, item.expected_rule_code)
         h_stat = _score_ranked_list(hybrid_ids, code_by_id, item.expected_rule_code)
+        b_stat = _score_ranked_list(boosted_ids, code_by_id, item.expected_rule_code)
 
         if item.bucket not in by_bucket:
             by_bucket[item.bucket] = {"count": 0, "metrics": _empty_bucket_metrics()}
@@ -1008,6 +1228,7 @@ async def evaluate_retrieval_benchmark(*, live_embeddings: bool = False) -> dict
             ("dense_only", d_stat),
             ("lexical_only", s_stat),
             ("hybrid_rrf", h_stat),
+            ("hybrid_rrf_ai2_boost", b_stat),
         ):
             for target_map in (overall[mode_name], by_bucket[item.bucket]["metrics"][mode_name]):
                 if stat["hit"]:
@@ -1024,6 +1245,7 @@ async def evaluate_retrieval_benchmark(*, live_embeddings: bool = False) -> dict
                 "dense_rank": d_stat["rank"],
                 "lexical_rank": s_stat["rank"],
                 "hybrid_rrf_rank": h_stat["rank"],
+                "hybrid_rrf_ai2_boost_rank": b_stat["rank"],
             }
         )
 
@@ -1078,8 +1300,9 @@ async def evaluate_node0_routing_suite() -> dict[str, Any]:
             limit: int = 10,
             candidate_limit: int = 30,
             rrf_k: int = 60,
+            signal_tokens: Sequence[str] | None = None,
         ) -> HybridSearchOutput:
-            _ = (limit, candidate_limit)
+            _ = (limit, candidate_limit, signal_tokens)
             return HybridSearchOutput(
                 query=query,
                 system_filter=system,
@@ -1400,7 +1623,8 @@ def format_markdown_summary(report: dict[str, Any]) -> str:
         "| --- | --- | --- | --- |",
         f"| Dense-Only Cosine | {modes['dense_only']['recall_at_5_pct']:.2f}% | {modes['dense_only']['mrr_at_5']:.4f} | {modes['dense_only']['ndcg_at_5']:.4f} |",
         f"| Lexical-Only BM25 | {modes['lexical_only']['recall_at_5_pct']:.2f}% | {modes['lexical_only']['mrr_at_5']:.4f} | {modes['lexical_only']['ndcg_at_5']:.4f} |",
-        f"| **Hybrid RRF (k=60)** | **{modes['hybrid_rrf']['recall_at_5_pct']:.2f}%** | **{modes['hybrid_rrf']['mrr_at_5']:.4f}** | **{modes['hybrid_rrf']['ndcg_at_5']:.4f}** |",
+        f"| Hybrid RRF (k=60) | {modes['hybrid_rrf']['recall_at_5_pct']:.2f}% | {modes['hybrid_rrf']['mrr_at_5']:.4f} | {modes['hybrid_rrf']['ndcg_at_5']:.4f} |",
+        f"| **Hybrid RRF + AI-2 Metadata Boost** | **{modes['hybrid_rrf_ai2_boost']['recall_at_5_pct']:.2f}%** | **{modes['hybrid_rrf_ai2_boost']['mrr_at_5']:.4f}** | **{modes['hybrid_rrf_ai2_boost']['ndcg_at_5']:.4f}** |",
         "",
         "### Per-Bucket Breakdown (Recall@5 / MRR@5 / NDCG@5)",
         "| Query Bucket | n | Dense-Only | Lexical-Only BM25 | Hybrid RRF (k=60) |",

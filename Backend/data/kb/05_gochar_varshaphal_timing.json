@@ -1,0 +1,434 @@
+{
+  "pack": "05_gochar_varshaphal_timing",
+  "rules": [
+    {
+      "id": "vedic_sade_sati_ashtakavarga_modulation",
+      "system": "vedic",
+      "sub_system": "gochar",
+      "domain": "timing",
+      "topic_tags": ["sade_sati", "saturn", "ashtakavarga", "bav", "sav"],
+      "title": "Sade Sati & Dhaiya Modulation by Ashtakavarga Bindus",
+      "triggers": {
+        "transit": "Saturn",
+        "phases_from_moon": [12, 1, 2, 4, 8],
+        "bav_threshold": 4,
+        "sav_threshold": 30
+      },
+      "classical_synthesis": "Saturn transiting 12th, 1st, or 2nd from natal Moon (Sade Sati) or 4th/8th (Dhaiya) brings structural restructuring and patience tests; however, signs holding >= 4 Saturn BAV bindus and >= 30 SAV bindus convert pressure into durable promotion and maturity.",
+      "cancellations": [
+        "When FactPack shows `sade_sati.is_active=false`, confirm the native is free from Sade Sati rather than projecting transit fear.",
+        "Even during active Sade Sati, high natal Saturn BAV bindus (>= 4) and supportive Mahadasha turn discipline into tangible achievement."
+      ],
+      "conflict_notes": "Reconcile traditional Sade Sati caution with exact `natal_bav_bindus` and `sav_by_sign` from FactPack.",
+      "remedy_or_guidance": {
+        "tone": "non_alarmist",
+        "guidance": "Treat Saturn transits as steady skill-consolidation and ethical housekeeping phases rather than crises.",
+        "safe_practices": ["Consistent sleep and steady routines", "Saturday charity to laborers or elderly"],
+        "gemstone_guardrail": "Never recommend Blue Sapphire simply because Sade Sati or Dhaiya is active."
+      },
+      "provenance": {
+        "status": "classical_principle",
+        "tradition": "Parashari & Phaladeepika Gochar Tradition",
+        "source_book": "Classical Gochar & Ashtakavarga Tradition",
+        "source_reference": "Sade Sati & Bindu Strength Modulation Principle"
+      },
+      "confidence": 0.93
+    },
+    {
+      "id": "vedic_gochar_vedha_obstruction",
+      "system": "vedic",
+      "sub_system": "gochar",
+      "domain": "timing",
+      "topic_tags": ["gochar", "vedha", "vipareeta_vedha", "transits"],
+      "title": "Classical Gochar Vedha Obstruction & Exception Pairs",
+      "triggers": {
+        "transit_evaluation": "from_moon",
+        "vedha_active": true,
+        "exceptions": ["Sun-Saturn", "Moon-Mercury"]
+      },
+      "classical_synthesis": "Even when a transiting planet occupies a classically auspicious house from Janma Rashi, its full gift is temporarily obstructed if another graha transits the paired Vedha sign—except Sun-Saturn and Moon-Mercury pairs, which do not inflict mutual Vedha.",
+      "cancellations": [
+        "Vipareeta Vedha (`is_vipareeta_vedha=true`) cancels an unfavorable transit's friction when another planet sits in its counter-Vedha sign.",
+        "Use `is_vedha_obstructed` and `net_favorable` directly from FactPack `gochar.transiting_planets`."
+      ],
+      "conflict_notes": "Never speculate on Vedha mentally; check FactPack's exact deterministic boolean flags.",
+      "remedy_or_guidance": {
+        "tone": "non_alarmist",
+        "guidance": "When a benefic transit faces temporary Vedha obstruction, expect delayed rather than denied results until the fast planet moves on.",
+        "safe_practices": ["Patience across short inner-planet Vedha windows"],
+        "gemstone_guardrail": "Transits and Vedha never justify bypassing natal gemstone exclusions."
+      },
+      "provenance": {
+        "status": "classical_principle",
+        "tradition": "Phaladeepika Gochar Tradition",
+        "source_book": "Classical Gochar Vedha Tradition",
+        "source_reference": "Gochar Vedha & Sun-Saturn / Moon-Mercury Exceptions"
+      },
+      "confidence": 0.96
+    },
+    {
+      "id": "vedic_vimshottari_md_ad_relationship",
+      "system": "vedic",
+      "sub_system": "parashari",
+      "domain": "timing",
+      "topic_tags": ["vimshottari", "mahadasha", "antardasha", "shadashtaka", "2_12"],
+      "title": "Vimshottari Mahadasha-Antardasha Mutual Disposition",
+      "triggers": {
+        "dasha": "vimshottari",
+        "md_ad_houses": [1, 4, 5, 7, 9, 10, 11]
+      },
+      "classical_synthesis": "When Mahadasha and Antardasha lords occupy Kendra (1/4/7/10), Trikona (5/9), or 3/11 relative to each other, their shared sub-period flows constructively; 6/8 (Shadashtaka) or 2/12 positions signal transitional adjustments.",
+      "cancellations": [
+        "Even 6/8 or 2/12 MD-AD pairs moderate sharply when both lords are natural benefics, share friendly planetary relationship, or enjoy strong D-9/Shadbala.",
+        "Compare `active_dasha.antardasha` with `next_antardasha` to pinpoint relief windows."
+      ],
+      "conflict_notes": "Frame Mahadasha as the multi-year backdrop and Antardasha/Pratyantardasha as the tactical chapter.",
+      "remedy_or_guidance": {
+        "tone": "non_alarmist",
+        "guidance": "Use challenging Antardasha intervals for inner preparation and align bold launches with harmonious upcoming sub-periods.",
+        "safe_practices": ["Mindful pacing during 6/8 sub-periods", "Worship/Mantra of the Antardasha lord"],
+        "gemstone_guardrail": "Never prescribe a gemstone for an Antardasha lord if it violates D-1 Lagna safety rules."
+      },
+      "provenance": {
+        "status": "classical_principle",
+        "tradition": "Parashari Dashaphala Tradition",
+        "source_book": "Classical Vimshottari Dashaphala Doctrine",
+        "source_reference": "Mahadasha-Antardasha Mutual House Principle"
+      },
+      "confidence": 0.91
+    },
+    {
+      "id": "vedic_double_transit_jupiter_saturn",
+      "system": "vedic",
+      "sub_system": "gochar",
+      "domain": "timing",
+      "topic_tags": ["double_transit", "jupiter", "saturn", "gochar", "timing"],
+      "title": "Dasha-Gochar Double Transit Activation (Jupiter + Saturn)",
+      "triggers": {
+        "transits": ["Jupiter", "Saturn"],
+        "double_transit": true,
+        "houses_activated": [1, 4, 7, 9, 10, 11]
+      },
+      "classical_synthesis": "Major milestones (career elevation, marriage, property) crystallize when the natal Dasha promises the event AND transiting Jupiter and Saturn simultaneously aspect or occupy the relevant house or its lord (e.g., 10th/11th for career, 7th/1st for marriage).",
+      "cancellations": [
+        "Double Transit without supportive Vimshottari/Chara Dasha produces only minor ripple effects.",
+        "Conversely, strong Dasha waiting on Double Transit often fructifies cleanly once Jupiter enters a key trine or Kendra to the target house."
+      ],
+      "conflict_notes": "Explain timing probabilistically as Dasha + Double Transit convergence windows rather than fixed exact-date guarantees.",
+      "remedy_or_guidance": {
+        "tone": "non_alarmist",
+        "guidance": "Use Jupiter-Saturn convergence periods for decisive applications, formal commitments, and visible milestones.",
+        "safe_practices": ["Consistent readiness before peak transit windows"],
+        "gemstone_guardrail": "Keep D-1 gemstone gating independent of transit cycles."
+      },
+      "provenance": {
+        "status": "classical_principle",
+        "tradition": "Applied Parashari Gochar Tradition (K.N. Rao)",
+        "source_book": "Classical Dasha-Gochar Double Transit Method",
+        "source_reference": "Guru-Shani Joint Transit Activation Principle"
+      },
+      "confidence": 0.94
+    },
+    {
+      "id": "vedic_gochar_jupiter_benefic_houses",
+      "system": "vedic",
+      "sub_system": "gochar",
+      "domain": "timing",
+      "topic_tags": ["jupiter", "gochar", "moon_houses", "2_5_7_9_11"],
+      "title": "Jupiter Gochar Transit (2, 5, 7, 9, 11 from Moon & Kakshya Strength)",
+      "triggers": {
+        "transit": "Jupiter",
+        "favorable_from_moon": [2, 5, 7, 9, 11]
+      },
+      "classical_synthesis": "Transiting Jupiter through houses 2, 5, 7, 9, or 11 from Janma Rashi expands wisdom, alliances, income, and family harmony; even 1st/3rd/6th/8th/12th transits remain constructive when Jupiter holds strong natal BAV bindus (>= 4) or active Kakshya bindu.",
+      "cancellations": [
+        "Check `is_vedha_obstructed` and `natal_bav_bindus` in FactPack `gochar.transiting_planets.jupiter` before dismissing a neutral house transit."
+      ],
+      "conflict_notes": "Present both `house_from_moon` and `house_from_lagna` plus Kakshya bindu support.",
+      "remedy_or_guidance": {
+        "tone": "non_alarmist",
+        "guidance": "During quiet 6th/8th/12th Jupiter transits, focus on skill consolidation, health care, and ethical mentoring until the next supportive sign entry.",
+        "safe_practices": ["Thursday gratitude and teaching", "Study and steady stewardship"],
+        "gemstone_guardrail": "Maintain standard D-1 Lagna safety rules."
+      },
+      "provenance": {
+        "status": "classical_principle",
+        "tradition": "Parashari & Ashtakavarga Gochar Tradition",
+        "source_book": "Classical Guru Gochar & Kakshya Principle",
+        "source_reference": "Jupiter 2-5-7-9-11 & Kakshya Bindu Principle"
+      },
+      "confidence": 0.91
+    },
+    {
+      "id": "vedic_gochar_dhaiya_4_8_adaptation",
+      "system": "vedic",
+      "sub_system": "gochar",
+      "domain": "timing",
+      "topic_tags": ["dhaiya", "ardhashtama", "ashtama_shani", "saturn", "gochar"],
+      "title": "Ardhashtama (4th) & Ashtama Shani (8th) Dhaiya Adaptation",
+      "triggers": {
+        "transit": "Saturn",
+        "dhaiya_houses_from_moon": [4, 8]
+      },
+      "classical_synthesis": "Saturn transiting the 4th (Ardhashtama) or 8th (Ashtama Shani) from natal Moon restructures domestic foundations, career workload, or long-standing obligations—rewarding patience, realistic pacing, and deep diligence.",
+      "cancellations": [
+        "High Saturn BAV bindus (>= 4), SAV >= 28 in the transited sign, or a benign Mahadasha cushion Dhaiya sharply.",
+        "When Saturn is Yogakaraka (Taurus/Libra Lagna), 4th/8th transit challenges translate into durable institutional or property restructuring."
+      ],
+      "conflict_notes": "Check FactPack `gochar.dhaiya.is_active` directly; keep explanations calm and empowering.",
+      "remedy_or_guidance": {
+        "tone": "non_alarmist",
+        "guidance": "Avoid impulsive resignations or rushed borrowing during Dhaiya; organize responsibilities methodically.",
+        "safe_practices": ["Consistent rest", "Saturday humble service or black sesame donation"],
+        "gemstone_guardrail": "Do not prescribe Blue Sapphire merely to counter Dhaiya."
+      },
+      "provenance": {
+        "status": "classical_principle",
+        "tradition": "Parashari Gochar Tradition",
+        "source_book": "Classical Saturn Dhaiya Tradition",
+        "source_reference": "4th & 8th Gochar Shani & BAV Cushion Principle"
+      },
+      "confidence": 0.91
+    },
+    {
+      "id": "vedic_gochar_rahu_ketu_nodal_shift",
+      "system": "vedic",
+      "sub_system": "gochar",
+      "domain": "timing",
+      "topic_tags": ["rahu", "ketu", "nodal_transit", "gochar"],
+      "title": "Rahu-Ketu 18-Month Nodal Axis Transit Shifts",
+      "triggers": {
+        "transits": ["Rahu", "Ketu"],
+        "cycle_months": 18
+      },
+      "classical_synthesis": "Rahu and Ketu transits across a sign axis for ~18 months redirect curiosity, foreign/technological ambition (Rahu), and spiritual detachment or refinement (Ketu), especially when crossing Lagna, Moon, or 1/7 or 4/10 axes.",
+      "cancellations": [
+        "Jupiter's aspect on the nodal transit axis stabilizes impulsive shifts into insightful innovation."
+      ],
+      "conflict_notes": "Treat nodal transits as thematic direction shifts rather than inevitable upheaval.",
+      "remedy_or_guidance": {
+        "tone": "non_alarmist",
+        "guidance": "Pair Rahu's ambition for new skills with Ketu's invitation for clarity and uncluttered priorities.",
+        "safe_practices": ["Mindful discernment before major pivots", "Quiet grounding breathwork"],
+        "gemstone_guardrail": "Rarely recommend Hessonite or Cat's Eye; default to Mantra and Daan."
+      },
+      "provenance": {
+        "status": "classical_principle",
+        "tradition": "Classical Gochar Tradition",
+        "source_book": "Classical Rahu-Ketu Transit Synthesis",
+        "source_reference": "18-Month Nodal Axis Reorientation Principle"
+      },
+      "confidence": 0.88
+    },
+    {
+      "id": "vedic_pratyantardasha_and_next_ad_bridge",
+      "system": "vedic",
+      "sub_system": "parashari",
+      "domain": "timing",
+      "topic_tags": ["pratyantardasha", "next_antardasha", "vimshottari", "timing"],
+      "title": "Pratyantardasha Granularity & Next-Antardasha Transition Planning",
+      "triggers": {
+        "fields": ["pratyantardasha", "antardasha_end_utc", "next_antardasha"]
+      },
+      "classical_synthesis": "Within an Antardasha, the shorter Pratyantardasha (`PD`) acts as the fine-grained trigger of weeks-to-months execution, while `next_antardasha` marks when broader momentum turns—letting natives plan ahead cleanly.",
+      "cancellations": [
+        "Wait for the upcoming Antardasha when the current Antardasha sits in dusthana/enemy relation while `next_antardasha` enters a Kendra/Trikona lord."
+      ],
+      "conflict_notes": "Always quote exact `antardasha_end_utc` and `next_antardasha` values from FactPack `parashari.active_dasha`.",
+      "remedy_or_guidance": {
+        "tone": "non_alarmist",
+        "guidance": "Use short Pratyantardasha phases for targeted preparations and time major milestones with the incoming Antardasha shift.",
+        "safe_practices": ["Quarterly milestone planning"],
+        "gemstone_guardrail": "Keep D-1 gemstone gating invariant across sub-periods."
+      },
+      "provenance": {
+        "status": "classical_principle",
+        "tradition": "Parashari Dashaphala Tradition",
+        "source_book": "Classical Sub-Period Timing Method",
+        "source_reference": "Pratyantardasha & Transition Horizon Principle"
+      },
+      "confidence": 0.92
+    },
+    {
+      "id": "vedic_ashtakavarga_sav_30_25_benchmark",
+      "system": "vedic",
+      "sub_system": "gochar",
+      "domain": "general",
+      "topic_tags": ["ashtakavarga", "sav_by_sign", "bindus"],
+      "title": "Sarvashtakavarga (SAV) Sign Strength Benchmarks (28-30+ Bindus)",
+      "triggers": {
+        "ashtakavarga": true,
+        "sav_thresholds": {"strong": 30, "average": 28, "soft": 25}
+      },
+      "classical_synthesis": "Signs in Sarvashtakavarga holding >= 30 bindus absorb heavy transits smoothly and yield visible productivity when activated by Dasha or Gochar, whereas signs below 25 bindus call for measured pacing and careful preparation.",
+      "cancellations": [
+        "Even a sign with < 25 SAV bindus responds well if a benefic occupies it in D-1/D-9 or holds high individual BAV bindus."
+      ],
+      "conflict_notes": "Use FactPack `ashtakavarga.sav_by_sign` alongside Dasha lords to calibrate practical optimism.",
+      "remedy_or_guidance": {
+        "tone": "non_alarmist",
+        "guidance": "Schedule ambitious initiatives in signs/houses backed by >= 28-30 SAV bindus and build extra buffers for lower-bindu transits.",
+        "safe_practices": ["Organized planning during low-bindu transits"],
+        "gemstone_guardrail": "Bindu counts do not alter D-1 gemstone exclusions."
+      },
+      "provenance": {
+        "status": "classical_principle",
+        "tradition": "Parashari Ashtakavarga Tradition",
+        "source_book": "Classical Sarvashtakavarga Transit Method",
+        "source_reference": "SAV 25-28-30 Bindu Cushion Benchmarks"
+      },
+      "confidence": 0.93
+    },
+    {
+      "id": "varshaphal_muntha_house",
+      "system": "varshaphal",
+      "sub_system": "varshaphal",
+      "domain": "timing",
+      "topic_tags": ["varshaphal", "muntha", "solar_return", "annual"],
+      "title": "Tajika Muntha House Placement in Annual Solar Return",
+      "triggers": {
+        "chart": "varshaphal",
+        "favorable_muntha": [1, 2, 5, 9, 10, 11],
+        "sensitive": [6, 8, 12]
+      },
+      "classical_synthesis": "In Tajika Varshaphal, the annual Muntha placed in houses 1, 2, 5, 9, 10, or 11 favors honor and expansion in that life arena, whereas 6, 8, or 12 calls for measured defense unless Muntha lord and Varshesh excel.",
+      "cancellations": [
+        "If Muntha occupies 6/8/12 while Muntha lord and Varshesh hold strong Panchavargiya Bala and aspect Muntha, challenges turn into productive problem-solving."
+      ],
+      "conflict_notes": "Cross-check `varshaphal.muntha_house` with active `mudda_dasha` and natal Vimshottari before summarizing the solar year.",
+      "remedy_or_guidance": {
+        "tone": "non_alarmist",
+        "guidance": "During 6th/8th/12th Muntha years, focus on health hygiene, consolidation, and foreign/research preparation rather than overextension.",
+        "safe_practices": ["Annual birthday charitable sankalpa", "Patience through transitional Mudda periods"],
+        "gemstone_guardrail": "Never prescribe a gemstone purely from annual Varshaphal Muntha or Varshesh."
+      },
+      "provenance": {
+        "status": "classical_principle",
+        "tradition": "Tajika Nilakanthi Tradition",
+        "source_book": "Classical Tajika Varshatantra Tradition",
+        "source_reference": "Annual Muntha House Phala Principle"
+      },
+      "confidence": 0.93
+    },
+    {
+      "id": "varshaphal_ithasala_yoga",
+      "system": "varshaphal",
+      "sub_system": "varshaphal",
+      "domain": "timing",
+      "topic_tags": ["varshaphal", "ithasala", "ishrafa", "tajika"],
+      "title": "Tajika Ithasala vs. Ishrafa Applying Aspect",
+      "triggers": {
+        "tajika_yoga": "Ithasala",
+        "requirement": "faster_planet_applying_within_orb"
+      },
+      "classical_synthesis": "An applying Ithasala aspect (faster planet behind slower planet moving within combined Deeptamsha orb) between Varsha Lagnesh and Karyesha delivers concrete annual accomplishment, whereas separating Ishrafa shows missed or fading momentum.",
+      "cancellations": [
+        "When Ishrafa appears alongside supportive natal Vimshottari Dasha, progress still happens through steady personal follow-up rather than effortless coincidence."
+      ],
+      "conflict_notes": "Use Tajika yogas purely as annual tactical overlays on top of the natal chart promise.",
+      "remedy_or_guidance": {
+        "tone": "non_alarmist",
+        "guidance": "Follow up deliberately on opportunities during active Mudda windows rather than assuming passive momentum.",
+        "safe_practices": ["Structured annual goal tracking"],
+        "gemstone_guardrail": "Gemstone eligibility always follows natal D-1 rules."
+      },
+      "provenance": {
+        "status": "classical_principle",
+        "tradition": "Tajika Nilakanthi Tradition",
+        "source_book": "Classical Tajika Shodasha Yogas",
+        "source_reference": "Ithasala Applying & Ishrafa Separating Aspects"
+      },
+      "confidence": 0.94
+    },
+    {
+      "id": "varshaphal_varshesh_panchavargiya",
+      "system": "varshaphal",
+      "sub_system": "varshaphal",
+      "domain": "career",
+      "topic_tags": ["varshaphal", "varsheshwar", "panchavargiya_bala"],
+      "title": "Varshesh (Year Lord) Strength via Panchavargiya Bala",
+      "triggers": {
+        "metrics": "panchavargiya_bala",
+        "candidates": ["muntha_lord", "birth_lagna_lord", "varsha_lagna_lord", "tri_rashi_pati", "din_ratri_pati"]
+      },
+      "classical_synthesis": "The Year Lord (Varshesh) selected from the five classical Tajika contenders holding highest Panchavargiya Bala (especially > 10 points) governs overall vitality, recognition, and institutional support across the solar year.",
+      "cancellations": [
+        "Even a moderate-Bala Varshesh delivers solid progress during favorable Mudda Dasha sub-periods of supportive Tajika benefics."
+      ],
+      "conflict_notes": "Cite `varshaphal.varsheshwar` and `active_mudda_dasha` directly from FactPack.",
+      "remedy_or_guidance": {
+        "tone": "non_alarmist",
+        "guidance": "Align major annual initiatives with the Mudda Dasha sub-periods of Varshesh and Varsha 10th/11th lords.",
+        "safe_practices": ["Monthly review aligned with Mudda transitions"],
+        "gemstone_guardrail": "Do not prescribe gemstones solely for the annual Year Lord."
+      },
+      "provenance": {
+        "status": "classical_principle",
+        "tradition": "Tajika Nilakanthi Tradition",
+        "source_book": "Classical Tajika Varsheshwara Doctrine",
+        "source_reference": "Five-Contender Panchavargiya Bala Selection"
+      },
+      "confidence": 0.92
+    },
+    {
+      "id": "varshaphal_mudda_dasha_subperiods",
+      "system": "varshaphal",
+      "sub_system": "varshaphal",
+      "domain": "timing",
+      "topic_tags": ["varshaphal", "mudda_dasha", "annual_timing"],
+      "title": "Mudda Dasha Sub-Periods Inside the Solar Year",
+      "triggers": {
+        "chart": "varshaphal",
+        "field": "active_mudda_dasha"
+      },
+      "classical_synthesis": "Mudda Dasha compresses Vimshottari proportions into a 365-day solar return, pinpointing which weeks of the year carry Varsheshwar's support, Muntha's focus, or temporary review.",
+      "cancellations": [
+        "Temporary tension during a dusthana-linked Mudda lord lasts only days to a few weeks before rotating to the next Mudda lord."
+      ],
+      "conflict_notes": "Quote exact `active_mudda_dasha` lord and end date from FactPack when addressing same-year questions.",
+      "remedy_or_guidance": {
+        "tone": "non_alarmist",
+        "guidance": "Remember that short Mudda cycles rotate swiftly—schedule demanding launches in constructive Mudda periods.",
+        "safe_practices": ["Calm pacing during brief challenging Mudda windows"],
+        "gemstone_guardrail": "Standard D-1 Parashari gemstone exclusions remain invariant."
+      },
+      "provenance": {
+        "status": "classical_principle",
+        "tradition": "Tajika Varshaphal Tradition",
+        "source_book": "Classical Annual Mudda Timing Tradition",
+        "source_reference": "365-Day Compressed Mudda Dasha Principle"
+      },
+      "confidence": 0.90
+    },
+    {
+      "id": "prashna_moon_lagna_karya",
+      "system": "prashna",
+      "sub_system": "prashna",
+      "domain": "timing",
+      "topic_tags": ["prashna", "horary", "karyesha", "moon"],
+      "title": "Prashna Moon & Lagna Lord Applying Karyesha Contact",
+      "triggers": {
+        "chart": "prashna",
+        "condition": "moon_and_lagna_lord_applying_to_house_lord"
+      },
+      "classical_synthesis": "In Vedic Prashna, an unafflicted waxing Moon or Prashna Lagna lord applying via Ithasala or Muthasila to the questioned house lord (Karyesha) indicates timely accomplishment of the querent's objective.",
+      "cancellations": [
+        "If Prashna shows delay indicators while the natal chart promises long-term success, counsel revised timing or strategy rather than permanent failure."
+      ],
+      "conflict_notes": "Anchor Prashna answers strictly in immediate operational horizon (weeks to months) alongside natal Dasha context.",
+      "remedy_or_guidance": {
+        "tone": "non_alarmist",
+        "guidance": "Approach Prashna as a clarity compass showing readiness, timing, and practical adjustments needed now.",
+        "safe_practices": ["Sincere focused questioning", "Ethical action on adjustments"],
+        "gemstone_guardrail": "Never recommend physical gemstones solely from a Prashna chart."
+      },
+      "provenance": {
+        "status": "classical_principle",
+        "tradition": "Prashna Marga Tradition",
+        "source_book": "Classical Vedic Prashna Tradition",
+        "source_reference": "Lagnesha-Karyesha Ithasala Fruition Principle"
+      },
+      "confidence": 0.91
+    }
+  ]
+}

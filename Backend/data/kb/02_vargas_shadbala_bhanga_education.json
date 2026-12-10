@@ -1,0 +1,510 @@
+{
+  "pack": "02_vargas_shadbala_bhanga_education",
+  "rules": [
+    {
+      "id": "vedic_navamsha_vargottama",
+      "system": "vedic",
+      "sub_system": "parashari",
+      "domain": "general",
+      "topic_tags": ["d9_navamsha", "vargottama", "dignity"],
+      "title": "Vargottama Dignity (Matching D1 & D9 Rashi)",
+      "triggers": {
+        "varga": ["D1", "D9"],
+        "same_rashi": true,
+        "is_vargottama": true
+      },
+      "classical_synthesis": "A graha occupying the identical sign in Rashi (D-1) and Navamsha (D-9) acquires deep internal stability analogous to own-sign strength, consistently delivering its promised significations across life stages.",
+      "cancellations": [
+        "A Vargottama planet in its debilitation sign still needs dispositor/Kendra strength or D-10 support to avoid stubborn rigidity.",
+        "Combustion reduces outward visibility even when Vargottama stabilizes inner intent."
+      ],
+      "conflict_notes": "When a planet looks mildly weak by D-1 house placement yet is Vargottama, give it full credit for durability and late-life reliability.",
+      "remedy_or_guidance": {
+        "tone": "non_alarmist",
+        "guidance": "Rely on Vargottama planets as steady anchors of character and long-term consistency.",
+        "safe_practices": ["Consistent daily discipline aligned with the Vargottama planet"],
+        "gemstone_guardrail": "Vargottama stability alone does not override 6th/8th/12th or Badhaka gemstone exclusions."
+      },
+      "provenance": {
+        "status": "classical_principle",
+        "tradition": "Parashari Shodashvarga Tradition",
+        "source_book": "Classical Varga & Dignity Tradition",
+        "source_reference": "Vargottama D1-D9 Concordance Principle"
+      },
+      "confidence": 0.95
+    },
+    {
+      "id": "vedic_shadbala_digbala_strength",
+      "system": "vedic",
+      "sub_system": "parashari",
+      "domain": "career",
+      "topic_tags": ["shadbala", "digbala", "rupas", "strength"],
+      "title": "Shadbala & Digbala (Directional Strength) in Key Kendras",
+      "triggers": {
+        "shadbala": true,
+        "digbala_houses": {
+          "Sun": 10,
+          "Mars": 10,
+          "Jupiter": 1,
+          "Mercury": 1,
+          "Moon": 4,
+          "Venus": 4,
+          "Saturn": 7
+        }
+      },
+      "classical_synthesis": "Planets exceeding minimum Shadbala Rupas and sitting near their house of directional strength (Sun/Mars in 10th, Jupiter/Mercury in 1st, Moon/Venus in 4th, Saturn in 7th) display heightened agency, clarity, and tangible delivery.",
+      "cancellations": [
+        "High Shadbala in a functional malefic demands ethical steering so strength builds rather than dominates.",
+        "Low Shadbala (< minimum Rupas) does not block positive events when D-9/D-10 and Ashtakavarga support the active Dasha."
+      ],
+      "conflict_notes": "Use FactPack `shadbala.total_rupas` and `is_strong` to decide whether a Dasha lord can easily deliver results on its own or relies on support.",
+      "remedy_or_guidance": {
+        "tone": "non_alarmist",
+        "guidance": "Pair strong-Shadbala Dashas with bold initiative, and low-Shadbala Dashas with teamwork and structured mentors.",
+        "safe_practices": ["Collaborative planning during lower-Rupa periods", "Planet-appropriate Mantra"],
+        "gemstone_guardrail": "Low Shadbala in a 6th/8th/12th lord is never a reason to wear a gemstone."
+      },
+      "provenance": {
+        "status": "classical_principle",
+        "tradition": "Parashari Shadbala Tradition",
+        "source_book": "Classical Six-Fold Planetary Strength Doctrine",
+        "source_reference": "Shadbala Minimum Rupas & Digbala Principle"
+      },
+      "confidence": 0.94
+    },
+    {
+      "id": "vedic_d9_navamsha_strength_upgrade",
+      "system": "vedic",
+      "sub_system": "parashari",
+      "domain": "relationships",
+      "topic_tags": ["d9_navamsha", "dignity", "maturity"],
+      "title": "D-9 Navamsha Dignity Uplift vs. D-1 Affliction",
+      "triggers": {
+        "varga": "D9",
+        "d9_dignity": ["own", "exalted", "friend"],
+        "d1_condition": "challenged"
+      },
+      "classical_synthesis": "A planet appearing strained, debilitated, or enemy-placed in D-1 Rashi yet occupying own or exalted sign in D-9 Navamsha matures constructively over time, delivering steady marital and dharmic fulfillment in its mid-to-late Dasha.",
+      "cancellations": [
+        "Conversely, an exalted D-1 planet falling into debilitation in D-9 calls for vigilance against complacency or subtle burnout.",
+        "Always check D-9 Lagna lord and 7th house in Navamsha for partnership sustainability."
+      ],
+      "conflict_notes": "Reconcile D-1 first impression with FactPack `d9_sign` and `d9_house` before delivering a verdict.",
+      "remedy_or_guidance": {
+        "tone": "non_alarmist",
+        "guidance": "Recognize Navamsha as the maturing fruit of the tree; early friction softens as wisdom and commitment deepen.",
+        "safe_practices": ["Patient long-horizon commitments", "Cultivating dharma in relationships"],
+        "gemstone_guardrail": "Follow D-1 Lagna safety rules strictly before evaluating any stone."
+      },
+      "provenance": {
+        "status": "classical_principle",
+        "tradition": "Parashari Shodashvarga Tradition",
+        "source_book": "Classical Navamsha Interpretation Principle",
+        "source_reference": "D1-to-D9 Fruit Maturation Principle"
+      },
+      "confidence": 0.93
+    },
+    {
+      "id": "vedic_d9_marriage_lord_and_7th",
+      "system": "vedic",
+      "sub_system": "parashari",
+      "domain": "relationships",
+      "topic_tags": ["d9_navamsha", "marriage", "7th_house"],
+      "title": "D-9 Navamsha Lagna, 7th House & Venus Assessment for Marriage",
+      "triggers": {
+        "varga": "D9",
+        "houses": [1, 7],
+        "karakas": ["Venus", "Jupiter"]
+      },
+      "classical_synthesis": "In marriage evaluation, Navamsha (`D-9`) acts as the dedicated relationship blueprint: benefic influence on D-9 Lagna, D-9 7th house, and Navamsha Venus sustains emotional adaptability, shared duties, and marriage resilience.",
+      "cancellations": [
+        "Malefic occupation in D-9 7th is moderated when Jupiter aspects D-9 7th or when the D-9 7th lord is well-placed in a Kendra/Trikona.",
+        "Strong D-9 harmony softens D-1 Manglik or 7th-lord dusthana concerns."
+      ],
+      "conflict_notes": "Inspect `d9_lagna_rashi` alongside planet `d9_sign` and `d9_house` fields in FactPack.",
+      "remedy_or_guidance": {
+        "tone": "non_alarmist",
+        "guidance": "Prioritize emotional maturity, mutual respect, and shared household harmony over perfectionism.",
+        "safe_practices": ["Respectful dialogue", "Shared spiritual or charitable observances"],
+        "gemstone_guardrail": "Avoid prescribing stones solely from D-9 without confirming D-1 benefic Lagna lordship."
+      },
+      "provenance": {
+        "status": "classical_principle",
+        "tradition": "Parashari & Vivaha Tradition",
+        "source_book": "Classical Navamsha Marriage Doctrine",
+        "source_reference": "D-9 Kalatra & Partnership Resilience"
+      },
+      "confidence": 0.92
+    },
+    {
+      "id": "vedic_d9_pushkara_navamsha_grace",
+      "system": "vedic",
+      "sub_system": "parashari",
+      "domain": "spirituality",
+      "topic_tags": ["d9_navamsha", "pushkara_navamsha", "healing"],
+      "title": "Pushkara Navamsha Nourishing & Restorative Grace",
+      "triggers": {
+        "varga": "D9",
+        "pushkara_navamsha": true
+      },
+      "classical_synthesis": "A planet or Lagna situated in Pushkara Navamsha degree bands receives gentle restorative protection, turning difficult transits or dusthana pressures into learning and recovery.",
+      "cancellations": [
+        "Pushkara Navamsha softens harshness but still requires ethical effort and practical planning."
+      ],
+      "conflict_notes": "Use Pushkara Navamsha as a constructive buffer when a chart shows mixed signals across D-1 and Gochar.",
+      "remedy_or_guidance": {
+        "tone": "non_alarmist",
+        "guidance": "Trust steady recovery and seek constructive mentors or healing routines during stressful periods.",
+        "safe_practices": ["Quiet prayer or meditation", "Acts of nourishment and charity"],
+        "gemstone_guardrail": "Maintain standard gemstone safety exclusions."
+      },
+      "provenance": {
+        "status": "classical_principle",
+        "tradition": "South Indian & Classical Jyotisha",
+        "source_book": "Classical Pushkara Navamsha Tradition",
+        "source_reference": "Pushkara Navamsha Restorative Principle"
+      },
+      "confidence": 0.89
+    },
+    {
+      "id": "vedic_d10_dasamsa_career_authority",
+      "system": "vedic",
+      "sub_system": "parashari",
+      "domain": "career",
+      "topic_tags": ["d10_dasamsa", "career", "promotion", "authority"],
+      "title": "D-10 Dasamsa 10th House & Lagna for Career Authority",
+      "triggers": {
+        "varga": "D10",
+        "houses": [1, 10],
+        "fields": ["d10_lagna_rashi", "d10_sign", "d10_house"]
+      },
+      "classical_synthesis": "The Dasamsa (`D-10`) governs professional execution, institutional rank, and public recognition: planets placed in Kendras (1, 4, 7, 10) or Trikonas (5, 9) in D-10—or the D-1 10th lord well-dignified in D-10—catalyze promotions and career durability.",
+      "cancellations": [
+        "If an active Dasha lord sits in D-10 houses 6, 8, or 12, career growth shifts toward specialized troubleshooting, foreign work, or quiet restructuring rather than public titles.",
+        "Check whether Sun, Saturn, or Mercury occupy D-10 10th/1st to identify leadership style."
+      ],
+      "conflict_notes": "Use FactPack `d10_lagna_rashi`, `d10_sign`, and `d10_house` for the active Mahadasha/Antardasha lords when D-1 career signals look ambiguous.",
+      "remedy_or_guidance": {
+        "tone": "non_alarmist",
+        "guidance": "Align career goals with the planet holding the strongest D-10 Kendra/Trikona placement during its sub-period.",
+        "safe_practices": ["Mentoring juniors", "Disciplined documentation of achievements"],
+        "gemstone_guardrail": "D-10 strength does not bypass D-1 Maraka/Badhaka/dusthana gemstone exclusions."
+      },
+      "provenance": {
+        "status": "classical_principle",
+        "tradition": "Parashari Shodashvarga Tradition",
+        "source_book": "Classical Dasamsa Career Doctrine",
+        "source_reference": "D-10 Karma & Rank Evaluation Principle"
+      },
+      "confidence": 0.93
+    },
+    {
+      "id": "vedic_d10_dasha_lord_career_pivot",
+      "system": "vedic",
+      "sub_system": "parashari",
+      "domain": "career",
+      "topic_tags": ["d10_dasamsa", "dasha_shift", "job_change"],
+      "title": "Career Pivots via Active Dasha Lord Placement in D-10",
+      "triggers": {
+        "varga": "D10",
+        "active_dasha": true,
+        "d10_houses": [1, 5, 6, 7, 9, 10, 11]
+      },
+      "classical_synthesis": "Transitions between Mahadasha and Antardasha lords strongly reflect shifts in their D-10 houses: moving from D-10 8th/12th into D-10 1st, 9th, 10th, or 11th signals recovery from stagnation into visible momentum.",
+      "cancellations": [
+        "If the upcoming Antardasha lord sits in D-10 6th, expect higher workload or operational competition rather than effortless promotion.",
+        "Coordinate D-10 shifts with Jupiter/Saturn double transit over D-1 10th/11th."
+      ],
+      "conflict_notes": "Always compare the current `antardasha` and `next_antardasha` lords' D-10 houses (`d10_house`) when advising on job timing.",
+      "remedy_or_guidance": {
+        "tone": "non_alarmist",
+        "guidance": "Use demanding D-10 6th/8th transitions to upgrade certifications and internal allies before seeking external leaps.",
+        "safe_practices": ["Structured upskilling", "Patient negotiation"],
+        "gemstone_guardrail": "Keep gemstone recommendations strictly anchored to D-1 Trikona/Yogakaraka rules."
+      },
+      "provenance": {
+        "status": "classical_principle",
+        "tradition": "Parashari Shodashvarga Tradition",
+        "source_book": "Classical Dasamsa Dasha Synthesis",
+        "source_reference": "D-10 Dasha Lord Transition Principle"
+      },
+      "confidence": 0.90
+    },
+    {
+      "id": "vedic_d10_6th_8th_12th_specialization",
+      "system": "vedic",
+      "sub_system": "parashari",
+      "domain": "career",
+      "topic_tags": ["d10_dasamsa", "research", "service", "overseas"],
+      "title": "D-10 6th, 8th & 12th Houses as Specialized Work Arenas",
+      "triggers": {
+        "varga": "D10",
+        "d10_houses": [6, 8, 12]
+      },
+      "classical_synthesis": "Planets in D-10 6th excel in healthcare, law, compliance, and service; D-10 8th favors deep research, analytics, insurance, or turnaround work; D-10 12th thrives in global enterprises, hospitals, technology behind-the-scenes, or foreign assignments.",
+      "cancellations": [
+        "Strong Sun/Mars/Saturn in D-10 6th often defeats competitors decisively once disciplined routines settle.",
+        "Benefic aspect from D-10 Jupiter or Venus stabilizes unconventional D-10 8th/12th careers."
+      ],
+      "conflict_notes": "Reframe D-10 dusthanas into specialized domains instead of predicting unemployment.",
+      "remedy_or_guidance": {
+        "tone": "non_alarmist",
+        "guidance": "Embrace specialized, analytical, global, or service-focused work tracks where depth outshines politics.",
+        "safe_practices": ["Deep technical mastery", "Clear boundaries against burnout"],
+        "gemstone_guardrail": "Follow standard D-1 Lagna safety checks."
+      },
+      "provenance": {
+        "status": "classical_principle",
+        "tradition": "Applied Parashari Dasamsa Tradition",
+        "source_book": "Classical Dasamsa Vocational Doctrine",
+        "source_reference": "D-10 Specialized Dusthana Arena Principle"
+      },
+      "confidence": 0.89
+    },
+    {
+      "id": "vedic_d10_saturn_sun_mercury_vocations",
+      "system": "vedic",
+      "sub_system": "parashari",
+      "domain": "career",
+      "topic_tags": ["d10_dasamsa", "vocation", "leadership"],
+      "title": "D-10 10th House & Strongest Graha Significator of Vocation",
+      "triggers": {
+        "varga": "D10",
+        "planets": ["Sun", "Mercury", "Jupiter", "Mars", "Venus", "Saturn"],
+        "d10_house": 10
+      },
+      "classical_synthesis": "The dominant planet connected to D-10 Lagna or D-10 10th house shapes daily career flavor: Sun (governance/leadership), Mercury (commerce/data/software), Jupiter (teaching/finance/law), Mars (engineering/action), Venus (design/luxury), Saturn (infrastructure/operations).",
+      "cancellations": [
+        "Rahu or Ketu in D-10 10th often steers toward emerging technologies, cross-border industries, or niche expertise."
+      ],
+      "conflict_notes": "Cross-check D-10 dominant planets with Jaimini Amatyakaraka (`AmK`) and KP 10th cusp sublord for vocational convergence.",
+      "remedy_or_guidance": {
+        "tone": "non_alarmist",
+        "guidance": "Choose roles where your D-10 dominant planet's natural talent solves everyday organizational problems.",
+        "safe_practices": ["Focused portfolio building"],
+        "gemstone_guardrail": "Maintain conservative D-1 gemstone gating."
+      },
+      "provenance": {
+        "status": "classical_principle",
+        "tradition": "Parashari Dasamsa Tradition",
+        "source_book": "Classical Dasamsa Karaka Doctrine",
+        "source_reference": "D-10 Planetary Vocation Alignment"
+      },
+      "confidence": 0.90
+    },
+    {
+      "id": "vedic_neecha_bhanga_conditions_detailed",
+      "system": "vedic",
+      "sub_system": "parashari",
+      "domain": "general",
+      "topic_tags": ["neecha_bhanga", "cancellation", "debilitation"],
+      "title": "Five Classical Conditions of Neecha Bhanga",
+      "triggers": {
+        "debilitation": true,
+        "neecha_bhanga": true
+      },
+      "classical_synthesis": "Debilitation cancels through clear structural checks: (1) debilitation sign lord in Kendra from Lagna/Moon, (2) exaltation sign lord in Kendra from Lagna/Moon, (3) planet exalted in that sign conjoins the debilitated planet, (4) mutual aspect between debilitated planet and its dispositor, or (5) exaltation/strong dignity in D-9 Navamsha.",
+      "cancellations": [
+        "When FactPack lists active `neecha_bhanga.reasons`, cite the exact reason and explain how initial struggle transforms into mastery."
+      ],
+      "conflict_notes": "Never exaggerate debilitation distress when deterministic `neecha_bhanga.is_cancelled` is true.",
+      "remedy_or_guidance": {
+        "tone": "non_alarmist",
+        "guidance": "Expect steeper early learning curves followed by enduring strength once experience builds.",
+        "safe_practices": ["Patient practice", "Mentorship and service related to the planet"],
+        "gemstone_guardrail": "Prefer Mantra and Daan over gemstones for any D-1 debilitated planet."
+      },
+      "provenance": {
+        "status": "classical_principle",
+        "tradition": "Parashari & Phaladeepika Tradition",
+        "source_book": "Classical Neecha Bhanga Doctrine",
+        "source_reference": "Five-Fold Debilitation Cancellation Framework"
+      },
+      "confidence": 0.95
+    },
+    {
+      "id": "vedic_viparita_raja_conditions_and_breaks",
+      "system": "vedic",
+      "sub_system": "parashari",
+      "domain": "timing",
+      "topic_tags": ["viparita_raja_yoga", "cancellation", "dusthana"],
+      "title": "Viparita Raja Yoga Breakdown Conditions & Lagna Anchoring",
+      "triggers": {
+        "lords": [6, 8, 12],
+        "placed_in": [6, 8, 12],
+        "lagna_strength_check": true
+      },
+      "classical_synthesis": "Harsha (6th in 6/8/12), Sarala (8th in 6/8/12), and Vimala (12th in 6/8/12) turn crisis into advantage best when the dusthana lords stay independent of Kendra/Trikona lords while Lagna lord itself holds solid strength.",
+      "cancellations": [
+        "If the dusthana lord conjoins the Lagna lord or 9th lord closely, turnaround occurs alongside noticeable friction.",
+        "Weak Lagna lord makes crises feel draining unless supported by Jupiter's aspect or strong Ashtakavarga."
+      ],
+      "conflict_notes": "Evaluate both Lagna Shadbala and Dasha lord independence before promising effortless windfalls from Viparita Yoga.",
+      "remedy_or_guidance": {
+        "tone": "non_alarmist",
+        "guidance": "Maintain calm contingency plans; Viparita Raja Yoga rewards composure while others panic.",
+        "safe_practices": ["Prudent emergency reserves", "Ethical calm under pressure"],
+        "gemstone_guardrail": "Never strengthen 6th/8th/12th dusthana lords with physical gemstones."
+      },
+      "provenance": {
+        "status": "classical_principle",
+        "tradition": "Phaladeepika & Uttara Kalamrita Tradition",
+        "source_book": "Classical Viparita Nuance Doctrine",
+        "source_reference": "Dusthana Unmixed Turnaround Principle"
+      },
+      "confidence": 0.90
+    },
+    {
+      "id": "vedic_shadbala_vs_bhava_reconciliation",
+      "system": "vedic",
+      "sub_system": "parashari",
+      "domain": "general",
+      "topic_tags": ["shadbala", "dignity", "bhava_chalit", "reconciliation"],
+      "title": "Reconciling Rashi Dignity, Bhava Chalit & Shadbala Rupas",
+      "triggers": {
+        "fields": ["dignity", "whole_sign_house", "bhava_chalit_house", "shadbala"]
+      },
+      "classical_synthesis": "Rashi dignity reflects purity of motivation, Bhava Chalit shows which life arena absorbs the action, and Shadbala Rupas measure execution stamina; a planet strong in Shadbala executes reliably even in neutral signs.",
+      "cancellations": [
+        "When `whole_sign_house != bhava_chalit_house`, results blend both house arenas without erasing sign lordship.",
+        "A retrograde planet gains Chesta Bala in Shadbala, often manifesting intense persistence."
+      ],
+      "conflict_notes": "Cite `whole_sign_house` accurately per Parashari baseline and mention `bhava_chalit_house` shifts clearly as contextual nuance.",
+      "remedy_or_guidance": {
+        "tone": "non_alarmist",
+        "guidance": "Treat multi-metric chart differences as complementary lenses showing both motive and execution.",
+        "safe_practices": ["Balanced effort aligned with active house significations"],
+        "gemstone_guardrail": "Gating relies on Lagna functional status rather than high Chesta Bala alone."
+      },
+      "provenance": {
+        "status": "classical_principle",
+        "tradition": "Parashari Jyotisha",
+        "source_book": "Classical Shadbala-Bhava Synthesis",
+        "source_reference": "Dignity, Bhava Shift & Rupa Reconciliation"
+      },
+      "confidence": 0.91
+    },
+    {
+      "id": "vedic_education_4th_5th_mercury_jupiter",
+      "system": "vedic",
+      "sub_system": "parashari",
+      "domain": "career",
+      "topic_tags": ["education", "4th_house", "5th_house", "mercury", "jupiter"],
+      "title": "Foundational Learning & Academic Focus (4th, 5th, Mercury & Jupiter)",
+      "triggers": {
+        "houses": [4, 5],
+        "karakas": ["Mercury", "Jupiter"],
+        "topic": "education"
+      },
+      "classical_synthesis": "Harmonious 4th house (foundational schooling and inner calm) and 5th house (analytical intellect and discernment) backed by un-afflicted Mercury and Jupiter confer strong memory, structured comprehension, and academic consistency.",
+      "cancellations": [
+        "Saturn or Rahu influencing 4th/5th often indicates self-paced, technical, or unconventional study paths that succeed with disciplined schedules rather than rote cramming.",
+        "Check D-24 Chaturvimshamsha or D-9 strength of Mercury/Jupiter for higher specialization."
+      ],
+      "conflict_notes": "Education questions route to `career`/`general` in DB domain filters; prioritize `education` tag and 4th/5th/9th factors.",
+      "remedy_or_guidance": {
+        "tone": "non_alarmist",
+        "guidance": "Build steady daily revision blocks, calm sleep routines, and conceptual note-taking.",
+        "safe_practices": ["Saraswati or Gayatri morning focus", "Sharing notes or tutoring peers"],
+        "gemstone_guardrail": "Confirm Lagna eligibility before suggesting Emerald or Yellow Sapphire for students."
+      },
+      "provenance": {
+        "status": "classical_principle",
+        "tradition": "Parashari Vidya Yoga Tradition",
+        "source_book": "Classical Vidya & Budhi Bhava Principle",
+        "source_reference": "4th/5th House & Budha-Guru Academic Synthesis"
+      },
+      "confidence": 0.91
+    },
+    {
+      "id": "vedic_higher_education_9th_12th_research",
+      "system": "vedic",
+      "sub_system": "parashari",
+      "domain": "career",
+      "topic_tags": ["education", "higher_studies", "9th_house", "12th_house", "foreign_study"],
+      "title": "Higher Studies, Research & Overseas Education (5th, 9th & 12th)",
+      "triggers": {
+        "houses": [5, 9, 12],
+        "topic": "higher_education"
+      },
+      "classical_synthesis": "Connection between the 5th lord (learning), 9th lord (postgraduate wisdom and long travel), and 12th/4th houses (relocation abroad) strongly supports graduate fellowships, doctoral research, or international university admission.",
+      "cancellations": [
+        "Delays from Saturn's aspect on the 9th often reward thorough application preparation or dual-track work-study programs."
+      ],
+      "conflict_notes": "Cross-check active Vimshottari Antardasha and Jupiter transit over natal 5th/9th when advising on admission cycles.",
+      "remedy_or_guidance": {
+        "tone": "non_alarmist",
+        "guidance": "Start applications well ahead of deadlines and align thesis or coursework with Jupiter/Mercury strengths.",
+        "safe_practices": ["Respecting mentors", "Thursday study discipline"],
+        "gemstone_guardrail": "Avoid stones for 12th lord even when targeting foreign universities; prefer Mantra and preparation."
+      },
+      "provenance": {
+        "status": "classical_principle",
+        "tradition": "Parashari Jyotisha",
+        "source_book": "Classical Higher Education Doctrine",
+        "source_reference": "5th-9th-12th Postgraduate & Overseas Principle"
+      },
+      "confidence": 0.90
+    },
+    {
+      "id": "vedic_competitive_exams_6th_3rd_11th",
+      "system": "vedic",
+      "sub_system": "parashari",
+      "domain": "career",
+      "topic_tags": ["education", "competitive_exams", "6th_house", "11th_house"],
+      "title": "Competitive Exam Success (3rd, 6th, 10th & 11th Alignment)",
+      "triggers": {
+        "houses": [3, 6, 10, 11],
+        "topic": "competitive_exams"
+      },
+      "classical_synthesis": "Strong 3rd (effort and test courage), 6th (outperforming competitors), and 11th (selection and fulfillment) houses—especially with Mars, Sun, or Saturn well-placed in Upachayas—enable breakthrough performance in competitive selection exams.",
+      "cancellations": [
+        "Waning or afflicted Moon during an intense Dasha can cause exam anxiety even when intellect is strong; structured mock tests neutralize nerves."
+      ],
+      "conflict_notes": "Distinguish pure scholarship (4th/5th/9th) from competitive elimination tests (3rd/6th/11th) and KP 6th/11th significators.",
+      "remedy_or_guidance": {
+        "tone": "non_alarmist",
+        "guidance": "Treat mock exams and steady physical stamina as key allies alongside conceptual review.",
+        "safe_practices": ["Morning pranayama for exam calm", "Structured mock-test cadence"],
+        "gemstone_guardrail": "Do not prescribe 6th-lord stones for competitive exams."
+      },
+      "provenance": {
+        "status": "classical_principle",
+        "tradition": "Applied Parashari & KP Tradition",
+        "source_book": "Classical Upachaya Competition Synthesis",
+        "source_reference": "3rd-6th-11th Selection & Perseverance Principle"
+      },
+      "confidence": 0.90
+    },
+    {
+      "id": "vedic_budha_guru_saraswati_scholarship",
+      "system": "vedic",
+      "sub_system": "parashari",
+      "domain": "general",
+      "topic_tags": ["education", "saraswati_yoga", "mercury", "jupiter", "venus"],
+      "title": "Saraswati-Style Learning Triad (Jupiter, Venus & Mercury)",
+      "triggers": {
+        "planets": ["Jupiter", "Venus", "Mercury"],
+        "houses": [1, 2, 4, 5, 7, 9, 10]
+      },
+      "classical_synthesis": "Jupiter (wisdom), Venus (expression and synthesis), and Mercury (logic and articulation) well-placed in Kendras, Trikonas, or 2nd house foster lifelong scholarship, writing, communication fluency, and creative mastery.",
+      "cancellations": [
+        "If one of the three occupies a dusthana, strengthen that skill domain intentionally—discipline in research, clarity in writing, or depth of reflection."
+      ],
+      "conflict_notes": "Even partial triad alignment elevates teaching, editorial, design, and advisory pursuits.",
+      "remedy_or_guidance": {
+        "tone": "non_alarmist",
+        "guidance": "Blend analytical logic, clear expression, and ethical wisdom in ongoing study or teaching.",
+        "safe_practices": ["Respecting books and learning spaces", "Sharing knowledge generously"],
+        "gemstone_guardrail": "Verify Lagna functional rules for each planet independently."
+      },
+      "provenance": {
+        "status": "classical_principle",
+        "tradition": "Classical Vidya Yoga Tradition",
+        "source_book": "Classical Saraswati Learning Synthesis",
+        "source_reference": "Guru-Shukra-Budha Kendra/Trikona Principle"
+      },
+      "confidence": 0.90
+    }
+  ]
+}

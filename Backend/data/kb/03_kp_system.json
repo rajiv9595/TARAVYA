@@ -1,0 +1,312 @@
+{
+  "pack": "03_kp_system",
+  "rules": [
+    {
+      "id": "kp_10th_sublord_vocation",
+      "system": "kp",
+      "sub_system": "kp",
+      "domain": "career",
+      "topic_tags": ["kp", "10th_sublord", "vocation", "earnings"],
+      "title": "KP 10th Cusp Sublord Significators for Career",
+      "triggers": {
+        "cusp": 10,
+        "favorable_significators": [2, 6, 10, 11],
+        "adverse": [5, 8, 12]
+      },
+      "classical_synthesis": "In Krishnamurti Paddhati, steady career rise and professional earnings require the 10th cusp sublord to signify houses 2, 6, 10, or 11 through its Nakshatra starlord and sub-placements.",
+      "cancellations": [
+        "Signification of 5/8/12 alongside 10/11 indicates transitions, research pivots, or overseas/contract shifts rather than permanent loss.",
+        "Strong Level A/B significators of 2, 6, 10, 11 among active DBA lords activate promotion."
+      ],
+      "conflict_notes": "Compare KP 10th cusp sublord promise with D-10 Dasamsa to explain both timing certainty and institutional role.",
+      "remedy_or_guidance": {
+        "tone": "non_alarmist",
+        "guidance": "Target roles matching active KP significators—service/operations (6), trade/advisory (7/10), or research (8/12).",
+        "safe_practices": ["Timed career moves during favorable Bhukti/Antara significators"],
+        "gemstone_guardrail": "Follow TARAVYA D-1 Parashari gemstone exclusions strictly; never infer stones from KP sublords alone."
+      },
+      "provenance": {
+        "status": "classical_principle",
+        "tradition": "Krishnamurti Paddhati (KP)",
+        "source_book": "KP Stellar Astrology Tradition",
+        "source_reference": "10th Cusp Sublord & Vocation House Groupings"
+      },
+      "confidence": 0.95
+    },
+    {
+      "id": "kp_7th_sublord_marriage",
+      "system": "kp",
+      "sub_system": "kp",
+      "domain": "relationships",
+      "topic_tags": ["kp", "7th_sublord", "marriage", "timing"],
+      "title": "KP 7th Cusp Sublord Promise of Marriage",
+      "triggers": {
+        "cusp": 7,
+        "favorable_significators": [2, 7, 11],
+        "negating": [1, 6, 10]
+      },
+      "classical_synthesis": "Marriage materializes reliably in KP when the 7th cusp sublord connects with significators of 2, 7, and 11; heavy dominance of 1, 6, and 10 delays, triggers legal/contractual scrutiny, or tests expectations.",
+      "cancellations": [
+        "Even when 6/10 appears, co-signification of 2, 7, or 11 by the starlord/sublord and active DBA lords allows marriage after maturity or careful partner screening.",
+        "Verify whether the 5th/11th significators support affectionate bond alongside 2/7/11."
+      ],
+      "conflict_notes": "If KP 7th sublord signals delays (1, 6, 10) while Parashari 7th house looks benefic, explain that timing requires patience and alignment rather than denial.",
+      "remedy_or_guidance": {
+        "tone": "non_alarmist",
+        "guidance": "Practice clear pre-marital expectations and patience when 6/10 slows the 7th cusp promise.",
+        "safe_practices": ["Open compatibility conversations", "Timing alliance steps with 2/7/11 Antara"],
+        "gemstone_guardrail": "Keep Parashari 7th-lord Maraka exclusions intact."
+      },
+      "provenance": {
+        "status": "classical_principle",
+        "tradition": "Krishnamurti Paddhati (KP)",
+        "source_book": "KP Stellar Astrology Tradition",
+        "source_reference": "7th Cusp Sublord Marriage Promise Principle"
+      },
+      "confidence": 0.95
+    },
+    {
+      "id": "kp_249_horary_ruling_planets",
+      "system": "kp",
+      "sub_system": "kp",
+      "domain": "timing",
+      "topic_tags": ["kp", "horary_249", "ruling_planets", "prashna"],
+      "title": "KP 1-249 Horary Alignment with Ruling Planets",
+      "triggers": {
+        "horary_range": [1, 249],
+        "concordance": ["cusp_sublord", "ruling_planets"]
+      },
+      "classical_synthesis": "In KP 249 Horary, the selected seed number sets the Prashna Ascendant; fruition happens when the matter's primary house sublord echoes active Ruling Planets (day lord, Moon star/sign lords, Lagna star/sign lords).",
+      "cancellations": [
+        "Wait to finalize verdicts if Moon occupies the sub of a retrograde planet unless RP concordance clarifies delayed delivery.",
+        "Cross-check primary natal DBA before projecting multi-year outcomes from a single horary snapshot."
+      ],
+      "conflict_notes": "Apply Ruling Planets specifically when `prashna` data is populated inside FactPack.",
+      "remedy_or_guidance": {
+        "tone": "non_alarmist",
+        "guidance": "Use KP Horary for clear yes/when operational decisions while honoring long-term natal Dasha scope.",
+        "safe_practices": ["Formulating one sincere question per horary consultation"],
+        "gemstone_guardrail": "Never recommend gemstones from a transient Horary chart."
+      },
+      "provenance": {
+        "status": "classical_principle",
+        "tradition": "Krishnamurti Paddhati (KP)",
+        "source_book": "KP Horary Astrology Tradition",
+        "source_reference": "1-249 Seed & Ruling Planets Concordance Principle"
+      },
+      "confidence": 0.94
+    },
+    {
+      "id": "kp_11th_sublord_fulfillment",
+      "system": "kp",
+      "sub_system": "kp",
+      "domain": "wealth",
+      "topic_tags": ["kp", "11th_sublord", "6th_sublord", "finance", "litigation"],
+      "title": "KP 11th & 6th Cusp Sublords for Gain & Litigation",
+      "triggers": {
+        "cusps": [6, 11],
+        "significators": [2, 6, 11]
+      },
+      "classical_synthesis": "Achievement of desires, recovery of dues, or favorable resolution of disputes manifests when both the 11th cusp sublord and active Dasha-Bhukti-Antara lords signify 2, 6, and 11.",
+      "cancellations": [
+        "Strong 8/12 significations in the same period increase settlement costs or negotiation compromises—advise documented settlements.",
+        "Presence of 5/12 in litigation suggests mediation rather than prolonged court escalation."
+      ],
+      "conflict_notes": "Separate 6th-house recovery/victory (2, 6, 11) from pure passive savings (2, 11).",
+      "remedy_or_guidance": {
+        "tone": "non_alarmist",
+        "guidance": "Prioritize documented agreements, timely follow-up on receivables, and practical negotiation.",
+        "safe_practices": ["Careful contract documentation"],
+        "gemstone_guardrail": "Follow TARAVYA D-1 gemstone safety constraints."
+      },
+      "provenance": {
+        "status": "classical_principle",
+        "tradition": "Krishnamurti Paddhati (KP)",
+        "source_book": "KP Stellar Astrology Tradition",
+        "source_reference": "6th & 11th Cusp Gain & Dispute Resolution"
+      },
+      "confidence": 0.92
+    },
+    {
+      "id": "kp_sublord_override_d1_promise",
+      "system": "kp",
+      "sub_system": "kp",
+      "domain": "general",
+      "topic_tags": ["kp", "sublord_override", "stellar_starlord"],
+      "title": "KP Principle: Sublord Decides Result Over Sign Placement",
+      "triggers": {
+        "kp_hierarchy": ["star_lord_shows_matter", "sub_lord_decides_outcome"]
+      },
+      "classical_synthesis": "In KP astrology, a planet gives the results of its Nakshatra (star) lord, while its Sub-lord ultimately approves, modifies, or denies the event's fulfillment—explaining why two planets in the same D-1 house deliver sharply different outcomes.",
+      "cancellations": [
+        "If the Sub-lord sits in the Nakshatra of an occupant/owner of favorable houses, initial apparent denial turns into late conditional approval."
+      ],
+      "conflict_notes": "When Parashari and KP stances diverge, explain plainly that D-1/D-9 shows overarching capacity while KP sub-lords pinpoint tactical event delivery.",
+      "remedy_or_guidance": {
+        "tone": "non_alarmist",
+        "guidance": "Focus effort on practical timing windows where both DBA starlords and sublords align.",
+        "safe_practices": ["Grounded decision-making using concrete timelines"],
+        "gemstone_guardrail": "Never extrapolate physical gemstones from KP starlords/sublords."
+      },
+      "provenance": {
+        "status": "classical_principle",
+        "tradition": "Krishnamurti Paddhati (KP)",
+        "source_book": "KP Fundamental Stellar Tradition",
+        "source_reference": "Sign-Star-Sub Hierarchy Principle"
+      },
+      "confidence": 0.95
+    },
+    {
+      "id": "kp_significator_tier_abcd_priority",
+      "system": "kp",
+      "sub_system": "kp",
+      "domain": "timing",
+      "topic_tags": ["kp", "significator_tiers", "level_a", "level_b"],
+      "title": "KP Four-Grade Significator Priority (Levels A to D)",
+      "triggers": {
+        "house_significator_tiers": ["level_a", "level_b", "level_c", "level_d"]
+      },
+      "classical_synthesis": "KP ranks house significators hierarchically: Level A (planets in the star of occupants), Level B (occupants), Level C (planets in the star of cusp owner), and Level D (cusp owner). Levels A and B carry strongest event-triggering force.",
+      "cancellations": [
+        "When a Level A/B planet holds an empty Nakshatra or sits in its own star, it acts as an unusually direct significator of its own occupied/owned houses."
+      ],
+      "conflict_notes": "Consult `kp.house_significator_tiers` in FactPack rather than treating every planet in `house_significators` with equal weight.",
+      "remedy_or_guidance": {
+        "tone": "non_alarmist",
+        "guidance": "Prioritize Level A and B significators when timing career launches, property purchases, or relationship milestones.",
+        "safe_practices": ["Checking Bhukti/Antara concordance with Level A/B planets"],
+        "gemstone_guardrail": "Standard D-1 Parashari gemstone exclusions remain mandatory."
+      },
+      "provenance": {
+        "status": "classical_principle",
+        "tradition": "Krishnamurti Paddhati (KP)",
+        "source_book": "KP Significator Grading Tradition",
+        "source_reference": "Four-Grade House Significator Strength Principle"
+      },
+      "confidence": 0.94
+    },
+    {
+      "id": "kp_career_vs_change_5_8_12",
+      "system": "kp",
+      "sub_system": "kp",
+      "domain": "career",
+      "topic_tags": ["kp", "career", "job_change", "5_8_12", "relocation"],
+      "title": "KP Career Pivot, Transfer & Foreign Work (3, 5, 9, 10, 12)",
+      "triggers": {
+        "cusps": [10, 12],
+        "significators": [3, 5, 9, 10, 12]
+      },
+      "classical_synthesis": "While 2, 6, 10, 11 sustain continuity and salary, strong 5 and 9 with 10/11 denote promotions or role shifts, and 3, 9, 12 with 10/11 point toward relocation, remote/global roles, or changing employers.",
+      "cancellations": [
+        "Presence of 8/12 without 2/6/10/11 warns against resigning impulsively before a confirmed offer letter arrives."
+      ],
+      "conflict_notes": "Frame 5/9/12 combinations constructively as voluntary role changes or international projects while advising job-transition prudence.",
+      "remedy_or_guidance": {
+        "tone": "non_alarmist",
+        "guidance": "Secure an explicit offer before resigning if active Bhukti/Antara leans heavily toward 8/12 without 6/11.",
+        "safe_practices": ["Written offer verification", "Steady upskilling"],
+        "gemstone_guardrail": "Avoid stones linked to 8th or 12th house rulership."
+      },
+      "provenance": {
+        "status": "classical_principle",
+        "tradition": "Krishnamurti Paddhati (KP)",
+        "source_book": "KP Profession & Relocation Tradition",
+        "source_reference": "3-5-9-12 Job Shift & Overseas Principle"
+      },
+      "confidence": 0.91
+    },
+    {
+      "id": "kp_finance_2_6_11_vs_debt_8_12",
+      "system": "kp",
+      "sub_system": "kp",
+      "domain": "wealth",
+      "topic_tags": ["kp", "finance", "2_6_11", "debt_control"],
+      "title": "KP Wealth Accumulation (2, 6, 11) vs. Outflow Management (5, 8, 12)",
+      "triggers": {
+        "cusps": [2, 11],
+        "favorable": [2, 6, 11],
+        "outflow": [5, 8, 12]
+      },
+      "classical_synthesis": "In KP finance analysis, 2nd (liquid reserves), 6th (loans received cleanly or paid down), and 11th (net gains) drive solvency, whereas unbuffered 8/12 periods heighten unexpected expenses or speculative capital lock-ups.",
+      "cancellations": [
+        "When 12th pairs with 2/6/11, expenditure takes the constructive form of asset acquisition, travel, or investment.",
+        "Avoid leveraged speculation when 5th cusp sublord connects strongly to 8 and 12."
+      ],
+      "conflict_notes": "Distinguish constructive investment outflow (2, 4, 11, 12) from speculative loss risk (5, 8, 12).",
+      "remedy_or_guidance": {
+        "tone": "non_alarmist",
+        "guidance": "Favor conservative liquidity buffers and avoid high-leverage bets during 8/12 Bhukti phases.",
+        "safe_practices": ["Written budgets", "Measured diversification"],
+        "gemstone_guardrail": "Keep D-1 gemstone exclusions strict."
+      },
+      "provenance": {
+        "status": "classical_principle",
+        "tradition": "Krishnamurti Paddhati (KP)",
+        "source_book": "KP Finance & Investment Tradition",
+        "source_reference": "2-6-11 Gain vs. 5-8-12 Outflow Principle"
+      },
+      "confidence": 0.91
+    },
+    {
+      "id": "kp_health_vitality_1_5_11_vs_6_8_12",
+      "system": "kp",
+      "sub_system": "kp",
+      "domain": "health",
+      "topic_tags": ["kp", "health", "recovery", "1_5_11"],
+      "title": "KP Health Recovery (1, 5, 11) vs. Sensitivity Periods (6, 8, 12)",
+      "triggers": {
+        "cusps": [1, 6],
+        "recovery": [1, 5, 11],
+        "sensitivity": [6, 8, 12]
+      },
+      "classical_synthesis": "In KP health assessment, 6/8/12 cusp sublords highlight physiological vulnerability or treatment phases, while 1, 5, and 11 signify diagnosis clarity, responsive therapy, and steady recovery.",
+      "cancellations": [
+        "Even during a 6/8/12 Antara, switching into a 1/5/11 Pratyantardasha or supportive Jupiter transit supports healing momentum."
+      ],
+      "conflict_notes": "Never issue medical diagnoses; encourage qualified clinical care paired with calming daily routines.",
+      "remedy_or_guidance": {
+        "tone": "non_alarmist",
+        "guidance": "Prioritize timely medical checkups, rest, and preventive wellness habits during 6/8/12 sub-periods.",
+        "safe_practices": ["Balanced sleep and hydration", "Gentle restorative meditation"],
+        "gemstone_guardrail": "Strictly avoid recommending gemstones as medical substitutes or for 6/8/12 lords."
+      },
+      "provenance": {
+        "status": "classical_principle",
+        "tradition": "Krishnamurti Paddhati (KP)",
+        "source_book": "KP Health & Longevity Tradition",
+        "source_reference": "1-5-11 Recovery vs. 6-8-12 Sensitivity Principle"
+      },
+      "confidence": 0.90
+    },
+    {
+      "id": "kp_dba_joint_agreement_and_moon_trigger",
+      "system": "kp",
+      "sub_system": "kp",
+      "domain": "timing",
+      "topic_tags": ["kp", "dba", "timing", "transit"],
+      "title": "KP DBA Joint Signification & Transit Activation",
+      "triggers": {
+        "dasha": "DBA",
+        "joint_signification": true
+      },
+      "classical_synthesis": "A promised event manifests only when active Mahadasha, Bhukti, and Antara lords jointly signify the matter's house grouping and Sun/Moon transits touch those planets' signs, stars, or subs.",
+      "cancellations": [
+        "If Mahadasha and Bhukti promise growth yet the brief Antara opposes it, expect progress immediately after the Antara shifts."
+      ],
+      "conflict_notes": "Always specify both the current Antardasha end window and `next_antardasha` when timing shifts in KP.",
+      "remedy_or_guidance": {
+        "tone": "non_alarmist",
+        "guidance": "Use Antara shifts constructively—prepare groundwork during neutral intervals and act decisively once joint DBA agrees.",
+        "safe_practices": ["Calendar planning around Antardasha boundaries"],
+        "gemstone_guardrail": "Keep gemstone recommendations strictly governed by D-1 Parashari checks."
+      },
+      "provenance": {
+        "status": "classical_principle",
+        "tradition": "Krishnamurti Paddhati (KP)",
+        "source_book": "KP Timing & Transit Tradition",
+        "source_reference": "Joint DBA Concordance Principle"
+      },
+      "confidence": 0.93
+    }
+  ]
+}

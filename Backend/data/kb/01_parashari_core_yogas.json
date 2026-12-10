@@ -1,0 +1,575 @@
+{
+  "pack": "01_parashari_core_yogas",
+  "rules": [
+    {
+      "id": "vedic_gaja_kesari_yoga",
+      "system": "vedic",
+      "sub_system": "parashari",
+      "domain": "career",
+      "topic_tags": ["gaja_kesari", "jupiter", "moon", "reputation"],
+      "title": "Gaja Kesari Yoga (Jupiter in Kendra from Moon)",
+      "triggers": {
+        "planets": ["Jupiter", "Moon"],
+        "house_rel_moon": [1, 4, 7, 10]
+      },
+      "classical_synthesis": "When Jupiter occupies a Kendra (1st, 4th, 7th, or 10th sign) from the natal Moon free from eclipse or severe affliction, the native develops virtuous intelligence, enduring reputation, institutional goodwill, and steady advancement during Jupiter or Moon periods.",
+      "cancellations": [
+        "Jupiter combust or tightly conjunct Rahu/Ketu reduces full clarity unless bolstered in D-9 Navamsha.",
+        "If Jupiter rules dusthanas (e.g., 8th and 11th for Taurus Lagna), gains appear through counsel and endurance rather than effortless luck."
+      ],
+      "conflict_notes": "When Jupiter is debilitated in Capricorn in Kendra from Moon, check active Neecha Bhanga before concluding weakness.",
+      "remedy_or_guidance": {
+        "tone": "non_alarmist",
+        "guidance": "Cultivate ethical mentorship, teaching, and steady long-term planning during Jupiter or Moon Dashas.",
+        "safe_practices": ["Respect teachers and elders", "Thursday charity of yellow lentils or books"],
+        "gemstone_guardrail": "Verify Lagna lordship before recommending Yellow Sapphire; avoid if Jupiter rules 6th, 8th, or 12th."
+      },
+      "provenance": {
+        "status": "classical_principle",
+        "tradition": "Parashari Jyotisha",
+        "source_book": "Brihat Parashara Hora Shastra Tradition",
+        "source_reference": "Classical Chandra-Guru Kendra Yoga Doctrine"
+      },
+      "confidence": 0.92
+    },
+    {
+      "id": "vedic_ruchaka_mahapurusha",
+      "system": "vedic",
+      "sub_system": "parashari",
+      "domain": "career",
+      "topic_tags": ["pancha_mahapurusha", "mars", "leadership"],
+      "title": "Ruchaka Pancha Mahapurusha Yoga (Mars)",
+      "triggers": {
+        "planet": "Mars",
+        "dignity": ["own", "exalted"],
+        "kendra_from_lagna": true,
+        "signs": ["Aries", "Scorpio", "Capricorn"]
+      },
+      "classical_synthesis": "Mars placed in Aries, Scorpio, or Capricorn in a Kendra (1, 4, 7, 10) from Lagna confers decisive courage, command over teams, strategic resilience, and success in engineering, surgery, uniformed leadership, or property enterprises.",
+      "cancellations": [
+        "Deep combustion with the Sun or tight affliction by Rahu/Saturn blunts smooth execution and raises impatience.",
+        "Weakness in D-9 or low Shadbala shifts expression toward sporadic effort rather than sustained authority."
+      ],
+      "conflict_notes": "Check Mars's role in relationship houses (Manglik triggers) separately so career courage is distinguished from domestic sharpness.",
+      "remedy_or_guidance": {
+        "tone": "non_alarmist",
+        "guidance": "Channel Martian decisiveness into structured physical discipline, protective leadership, and calm conflict resolution.",
+        "safe_practices": ["Regular disciplined exercise", "Tuesday service or red lentil charity"],
+        "gemstone_guardrail": "Avoid Red Coral if Mars acts as functional malefic, Maraka, or 6th/8th/12th ruler."
+      },
+      "provenance": {
+        "status": "classical_principle",
+        "tradition": "Parashari & Phaladeepika Tradition",
+        "source_book": "Classical Pancha Mahapurusha Tradition",
+        "source_reference": "Pancha Mahapurusha Ruchaka Synthesis"
+      },
+      "confidence": 0.93
+    },
+    {
+      "id": "vedic_bhadra_mahapurusha",
+      "system": "vedic",
+      "sub_system": "parashari",
+      "domain": "career",
+      "topic_tags": ["pancha_mahapurusha", "mercury", "intellect", "education"],
+      "title": "Bhadra Pancha Mahapurusha Yoga (Mercury)",
+      "triggers": {
+        "planet": "Mercury",
+        "dignity": ["own", "exalted"],
+        "kendra_from_lagna": true,
+        "signs": ["Gemini", "Virgo"]
+      },
+      "classical_synthesis": "Mercury occupying Gemini or Virgo in a Kendra from Lagna bestows razor-sharp analytical intellect, persuasive speech, commercial acuity, mastery of quantitative disciplines, and enduring prosperity.",
+      "cancellations": [
+        "Close combustion near the Sun or heavy Rahu/Saturn affliction can manifest as overthinking or nervous tension.",
+        "Retrograde Mercury in Kendra often delivers nonlinear breakthroughs after double verification."
+      ],
+      "conflict_notes": "Distinguish Bhadra Yoga for dual Lagna natives (Gemini/Virgo/Sagittarius/Pisces), where Kendradhipati Dosha requires balancing intellect with follow-through.",
+      "remedy_or_guidance": {
+        "tone": "non_alarmist",
+        "guidance": "Leverage structured communication, writing, analytics, and continuous skill mastery during Mercury periods.",
+        "safe_practices": ["Mindful speech and journaling", "Wednesday green moong charity or student support"],
+        "gemstone_guardrail": "Confirm Mercury is free of 6th/8th/12th functional strain before considering Emerald."
+      },
+      "provenance": {
+        "status": "classical_principle",
+        "tradition": "Parashari & Phaladeepika Tradition",
+        "source_book": "Classical Pancha Mahapurusha Tradition",
+        "source_reference": "Pancha Mahapurusha Bhadra Synthesis"
+      },
+      "confidence": 0.93
+    },
+    {
+      "id": "vedic_hamsa_mahapurusha",
+      "system": "vedic",
+      "sub_system": "parashari",
+      "domain": "spirituality",
+      "topic_tags": ["pancha_mahapurusha", "jupiter", "wisdom", "dharma"],
+      "title": "Hamsa Pancha Mahapurusha Yoga (Jupiter)",
+      "triggers": {
+        "planet": "Jupiter",
+        "dignity": ["own", "exalted"],
+        "kendra_from_lagna": true,
+        "signs": ["Sagittarius", "Pisces", "Cancer"]
+      },
+      "classical_synthesis": "Jupiter placed in Sagittarius, Pisces, or Cancer in a Kendra from Lagna elevates ethical judgment, scriptural wisdom, advisory respect, and constructive protection across life transitions.",
+      "cancellations": [
+        "Severe affliction from Saturn/Rahu or deep combustion narrows optimistic judgment into dogma unless tempered by self-reflection.",
+        "Check Jupiter's Shadbala and D-9 placement before assuming effortless abundance."
+      ],
+      "conflict_notes": "Even when Hamsa Yoga forms in Sagittarius/Pisces for Gemini/Virgo Lagnas, assess Kendradhipati nuances in partnership houses.",
+      "remedy_or_guidance": {
+        "tone": "non_alarmist",
+        "guidance": "Anchor major decisions in integrity, teaching, mentoring, and charitable stewardship.",
+        "safe_practices": ["Daily study or contemplative reflection", "Thursday donation to educational causes"],
+        "gemstone_guardrail": "Confirm Jupiter is not a functional dusthana lord for the Lagna before considering Yellow Sapphire."
+      },
+      "provenance": {
+        "status": "classical_principle",
+        "tradition": "Parashari & Phaladeepika Tradition",
+        "source_book": "Classical Pancha Mahapurusha Tradition",
+        "source_reference": "Pancha Mahapurusha Hamsa Synthesis"
+      },
+      "confidence": 0.93
+    },
+    {
+      "id": "vedic_malavya_mahapurusha",
+      "system": "vedic",
+      "sub_system": "parashari",
+      "domain": "relationships",
+      "topic_tags": ["pancha_mahapurusha", "venus", "harmony"],
+      "title": "Malavya Pancha Mahapurusha Yoga (Venus)",
+      "triggers": {
+        "planet": "Venus",
+        "dignity": ["own", "exalted"],
+        "kendra_from_lagna": true,
+        "signs": ["Taurus", "Libra", "Pisces"]
+      },
+      "classical_synthesis": "Venus situated in Taurus, Libra, or Pisces in a Kendra from Lagna grants refined aesthetics, marital harmony, artistic magnetism, material comfort, and gracious diplomacy.",
+      "cancellations": [
+        "Deep combustion or harsh Saturn-Mars-Rahu affliction shifts Malavya refinement into overindulgence or relationship expectations tension.",
+        "Venus in Pisces D-1 that weakens in D-9 requires grounded partner boundaries."
+      ],
+      "conflict_notes": "For Jupiter-ruled Lagnas (Sagittarius/Pisces), Venus carries 6th/11th or 3rd/8th lordships, so evaluate house ownership alongside Malavya comfort.",
+      "remedy_or_guidance": {
+        "tone": "non_alarmist",
+        "guidance": "Cultivate gratitude, artistic expression, and balanced give-and-take in partnerships.",
+        "safe_practices": ["Sincere appreciation in relationships", "Friday white sweets or cloth donation"],
+        "gemstone_guardrail": "Do not prescribe Diamond if Venus acts as Badhaka or 6th/8th lord without strict verification."
+      },
+      "provenance": {
+        "status": "classical_principle",
+        "tradition": "Parashari & Phaladeepika Tradition",
+        "source_book": "Classical Pancha Mahapurusha Tradition",
+        "source_reference": "Pancha Mahapurusha Malavya Synthesis"
+      },
+      "confidence": 0.93
+    },
+    {
+      "id": "vedic_sasa_mahapurusha",
+      "system": "vedic",
+      "sub_system": "parashari",
+      "domain": "career",
+      "topic_tags": ["pancha_mahapurusha", "saturn", "authority", "stamina"],
+      "title": "Sasa Pancha Mahapurusha Yoga (Saturn)",
+      "triggers": {
+        "planet": "Saturn",
+        "dignity": ["own", "exalted"],
+        "kendra_from_lagna": true,
+        "signs": ["Capricorn", "Aquarius", "Libra"]
+      },
+      "classical_synthesis": "Saturn placed in Capricorn, Aquarius, or Libra in a Kendra from Lagna produces long-range stamina, organizational authority over large operations or labor, and steady rise through disciplined persistence.",
+      "cancellations": [
+        "Sun combustion or close nodal conjunction delays early promotion and calls for patient institutional credibility.",
+        "If Saturn simultaneously occupies the 7th from Lagna (e.g. Aries Lagna with Saturn in Libra), career stature rises while marital expectations need warmth."
+      ],
+      "conflict_notes": "Sasa Yoga delivers cumulative maturity rather than instant windfalls; verify active Dasha and Saturn BAV bindus for timing.",
+      "remedy_or_guidance": {
+        "tone": "non_alarmist",
+        "guidance": "Commit to transparent accountability, patience during slow cycles, and fair leadership of teams.",
+        "safe_practices": ["Consistent work ethic", "Saturday charity to laborers or elderly"],
+        "gemstone_guardrail": "Never recommend Blue Sapphire if Saturn is Badhaka, Maraka, or 6th/8th/12th afflicted."
+      },
+      "provenance": {
+        "status": "classical_principle",
+        "tradition": "Parashari & Phaladeepika Tradition",
+        "source_book": "Classical Pancha Mahapurusha Tradition",
+        "source_reference": "Pancha Mahapurusha Sasa Synthesis"
+      },
+      "confidence": 0.92
+    },
+    {
+      "id": "vedic_budhaditya_yoga",
+      "system": "vedic",
+      "sub_system": "parashari",
+      "domain": "career",
+      "topic_tags": ["sun", "mercury", "intellect", "education"],
+      "title": "Budhaditya Yoga (Sun-Mercury Conjunction)",
+      "triggers": {
+        "planets": ["Sun", "Mercury"],
+        "condition": "conjoined_uncombust_favorable_houses"
+      },
+      "classical_synthesis": "Conjunction of Sun and Mercury outside dusthana weakening sharpens intellectual confidence, technical communication, academic attainment, and administrative acumen; degree separation determines clarity.",
+      "cancellations": [
+        "Extremely tight combustion (< 3-5 degrees) or placement in 6th/8th/12th without strength turns brilliance into mental fatigue or ego defense.",
+        "Because Sun and Mercury travel close astronomically, reserve high-impact judgment for charts where both hold good house lordships."
+      ],
+      "conflict_notes": "Evaluate Mercury's dignity and whether Mercury is retrograde or combust before treating Budhaditya as a rare Raja Yoga.",
+      "remedy_or_guidance": {
+        "tone": "non_alarmist",
+        "guidance": "Practice clear documentation, humility in debate, and morning focus routines.",
+        "safe_practices": ["Sunrise mindfulness or Aditya Hridayam", "Supporting literacy and students"],
+        "gemstone_guardrail": "Evaluate Sun and Mercury house lordships independently before any gemstone."
+      },
+      "provenance": {
+        "status": "classical_principle",
+        "tradition": "Parashari Tradition",
+        "source_book": "Classical Dvaye-Graha Yoga Tradition",
+        "source_reference": "Sun-Mercury Conjunction & Combustion Evaluation"
+      },
+      "confidence": 0.86
+    },
+    {
+      "id": "vedic_dharma_karmadhipati",
+      "system": "vedic",
+      "sub_system": "parashari",
+      "domain": "career",
+      "topic_tags": ["raja_yoga", "9th_lord", "10th_lord", "promotion"],
+      "title": "Dharma-Karmadhipati Raja Yoga (9th & 10th Lords)",
+      "triggers": {
+        "lords": [9, 10],
+        "connection": ["conjunction", "mutual_aspect", "parivartana"]
+      },
+      "classical_synthesis": "Mutual conjunction, aspect, or sign exchange (Parivartana) between the 9th lord (fortune and dharma) and 10th lord (vocation and karma) creates a premier Raja Yoga lifting career status and purpose.",
+      "cancellations": [
+        "Placement in 6th, 8th, or 12th houses or heavy Rahu/Ketu affliction delays visible status until Antardasha or D-10 support matures.",
+        "When 9th and 10th are ruled by one Yogakaraka planet (e.g., Saturn for Taurus/Libra, Mars for Cancer/Leo), its Dasha activates the Yoga."
+      ],
+      "conflict_notes": "Cross-check D-10 Dasamsa and KP 10th cusp sublord to confirm whether elevation comes through institutional rank or independent consulting.",
+      "remedy_or_guidance": {
+        "tone": "non_alarmist",
+        "guidance": "Align daily professional effort with ethical mentorship and long-range mastery.",
+        "safe_practices": ["Honoring mentors", "Consistent ethical service in one's craft"],
+        "gemstone_guardrail": "Check single Yogakaraka safety exclusions (e.g., Badhaka or combustion) before recommending stones."
+      },
+      "provenance": {
+        "status": "classical_principle",
+        "tradition": "Parashari Jyotisha",
+        "source_book": "Brihat Parashara Hora Shastra Tradition",
+        "source_reference": "Kendra-Trikona Raja Yoga Synthesis"
+      },
+      "confidence": 0.95
+    },
+    {
+      "id": "vedic_dhana_2_11_lords",
+      "system": "vedic",
+      "sub_system": "parashari",
+      "domain": "wealth",
+      "topic_tags": ["dhana_yoga", "finance", "2nd_lord", "11th_lord"],
+      "title": "Dhana Yoga via 2nd, 5th, 9th & 11th Lord Connections",
+      "triggers": {
+        "lords": [2, 5, 9, 11],
+        "connection": ["conjunction", "parivartana", "mutual_aspect"]
+      },
+      "classical_synthesis": "Strong linkage between lords of houses 2 and 11 with Trikona lords (5th or 9th) generates compounding asset accumulation and recurring income, activated most tangibly in their Dasha periods.",
+      "cancellations": [
+        "Daridra associations (connections with 6th, 8th, or 12th lords without strength) increase expense volatility, requiring disciplined budgeting.",
+        "Low Ashtakavarga bindus in the 2nd/11th signs slow early savings until mature Dasha cycles."
+      ],
+      "conflict_notes": "Distinguish asset retention (2nd) from cash-flow/gains (11th) and verify 2nd lord's Maraka safety before remedies.",
+      "remedy_or_guidance": {
+        "tone": "non_alarmist",
+        "guidance": "Focus on structured savings, diversified income, and prudent cash-flow discipline during active Dhana Dashas.",
+        "safe_practices": ["Charitable giving proportional to income", "Disciplined savings habits"],
+        "gemstone_guardrail": "Avoid strengthening the 2nd lord with gemstones when it carries Maraka vulnerability."
+      },
+      "provenance": {
+        "status": "classical_principle",
+        "tradition": "Parashari Jyotisha",
+        "source_book": "Brihat Parashara Hora Shastra Tradition",
+        "source_reference": "Dhana Yoga Trikona-Wealth Linkage Doctrine"
+      },
+      "confidence": 0.91
+    },
+    {
+      "id": "vedic_viparita_raja_yoga",
+      "system": "vedic",
+      "sub_system": "parashari",
+      "domain": "wealth",
+      "topic_tags": ["viparita_raja_yoga", "harsha", "sarala", "vimala", "6_8_12"],
+      "title": "Viparita Raja Yoga (6th/8th/12th Lords in Dusthanas)",
+      "triggers": {
+        "lords": [6, 8, 12],
+        "placed_in": [6, 8, 12],
+        "unmixed": true
+      },
+      "classical_synthesis": "When lords of the 6th (Harsha), 8th (Sarala), or 12th (Vimala) occupy dusthana houses without dominating benefics conjoining them, adversity or competitors collapse to yield sudden recovery and gain.",
+      "cancellations": [
+        "Conjunction with Lagna lord or weak 1st/9th lords dilutes Viparita clarity into initial struggle before turnaround.",
+        "Benefits emerge typically after a challenging trigger or restructure rather than quiet linear growth."
+      ],
+      "conflict_notes": "Do not misread Harsha/Sarala/Vimala as pure affliction; verify Lagna strength so the native remains resilient through the initial turbulence.",
+      "remedy_or_guidance": {
+        "tone": "non_alarmist",
+        "guidance": "Stay steady during sudden workplace or financial transitions; crisis-resolution and turnaround roles suit this signature.",
+        "safe_practices": ["Patient problem-solving", "Service toward distressed communities"],
+        "gemstone_guardrail": "Strictly avoid wearing gemstones of 6th, 8th, or 12th lords even when Viparita Raja Yoga forms."
+      },
+      "provenance": {
+        "status": "classical_principle",
+        "tradition": "Parashari & Phaladeepika Tradition",
+        "source_book": "Classical Viparita Raja Yoga Doctrine",
+        "source_reference": "Harsha, Sarala & Vimala Dusthana Principle"
+      },
+      "confidence": 0.88
+    },
+    {
+      "id": "vedic_neecha_bhanga_raja_yoga",
+      "system": "vedic",
+      "sub_system": "parashari",
+      "domain": "career",
+      "topic_tags": ["neecha_bhanga", "debilitation", "cancellation"],
+      "title": "Neecha Bhanga Raja Yoga (Debilitation Cancellation)",
+      "triggers": {
+        "debilitation": true,
+        "cancellations": ["dispositor_kendra", "exaltation_lord_kendra", "vargottama", "exaltation_in_d9"]
+      },
+      "classical_synthesis": "Debilitation is neutralized and transformed into late-blooming resilience or Raja Yoga when the debilitation sign lord or exaltation sign lord occupies a Kendra from Lagna or Moon, or when the planet gains strength in D-9 Navamsha.",
+      "cancellations": [
+        "A single cancellation neutralizes total breakdown, whereas multiple cancellations plus strong D-9/Shadbala elevate to full Neecha Bhanga Raja Yoga.",
+        "Initial self-doubt early in the planet's period frequently matures into earned expertise."
+      ],
+      "conflict_notes": "When FactPack records neecha_bhanga.is_cancelled=true, never describe the planet as purely debilitated; explain both the early test and the active cancellation.",
+      "remedy_or_guidance": {
+        "tone": "non_alarmist",
+        "guidance": "Lean into patience and skill-building early in life; canceled debilitation often produces deep empathy and late breakthroughs.",
+        "safe_practices": ["Steady skill refinement", "Planet-specific Mantra and charity"],
+        "gemstone_guardrail": "Avoid physical gemstones for debilitated planets even with Neecha Bhanga unless verified safe; prefer Mantra and Daan."
+      },
+      "provenance": {
+        "status": "classical_principle",
+        "tradition": "Parashari & Phaladeepika Tradition",
+        "source_book": "Classical Neecha Bhanga Tradition",
+        "source_reference": "Debilitation Neutralization & Raja Yoga Principles"
+      },
+      "confidence": 0.94
+    },
+    {
+      "id": "vedic_chandra_mangala_yoga",
+      "system": "vedic",
+      "sub_system": "parashari",
+      "domain": "wealth",
+      "topic_tags": ["moon", "mars", "enterprise", "wealth"],
+      "title": "Chandra-Mangala Yoga (Moon-Mars Enterprise Drive)",
+      "triggers": {
+        "planets": ["Moon", "Mars"],
+        "relation": ["conjunction", "mutual_aspect"]
+      },
+      "classical_synthesis": "Moon and Mars conjoined or mutually aspecting stimulate financial resourcefulness, boldness, and active monetization, though calm judgment must balance emotional impulsiveness if un-aspected by Jupiter.",
+      "cancellations": [
+        "Waxing Moon and benefic Jupiter aspect elevate Chandra-Mangala into constructive leadership and property acumen.",
+        "Waning Moon in Scorpio or dusthana without benefic relief calls for disciplined emotional pacing in financial choices."
+      ],
+      "conflict_notes": "Balance enterprise enthusiasm with 2nd/11th house stability and maternal/emotional harmony.",
+      "remedy_or_guidance": {
+        "tone": "non_alarmist",
+        "guidance": "Channel passionate drive through pre-planned risk budgets and cooling breathwork before major financial commitments.",
+        "safe_practices": ["Cooling meditation", "Respect toward mother and elders"],
+        "gemstone_guardrail": "Check Lagna functional benefic status of Moon and Mars before suggesting Pearl or Red Coral."
+      },
+      "provenance": {
+        "status": "classical_principle",
+        "tradition": "Brihat Jataka & Parashari Tradition",
+        "source_book": "Classical Nabhasa & Chandra-Mangala Tradition",
+        "source_reference": "Moon-Mars Resourcefulness Principle"
+      },
+      "confidence": 0.84
+    },
+    {
+      "id": "vedic_kalatra_7th_lord_harmony",
+      "system": "vedic",
+      "sub_system": "parashari",
+      "domain": "relationships",
+      "topic_tags": ["marriage", "7th_house", "kalatra", "venus"],
+      "title": "Kalatra Bhava Strength for Marital Stability",
+      "triggers": {
+        "house": 7,
+        "lord_placement": "kendra_or_trikona",
+        "benefic_aspect": ["Jupiter", "Venus"]
+      },
+      "classical_synthesis": "A well-dignified 7th lord placed in Kendra or Trikona receiving benefic drishti from Jupiter or unafflicted Venus supports mutual loyalty, balanced partnership values, and constructive marriage longevity.",
+      "cancellations": [
+        "7th lord placed in 6th, 8th, or 12th is balanced when D-9 Navamsha 7th lord is strong or Jupiter aspects the 7th house.",
+        "Malefic aspect on the 7th is eased by shared communication rituals and maturity."
+      ],
+      "conflict_notes": "Always synthesize 7th house, 7th lord, Venus/Jupiter Karaka, and D-9 Navamsha together rather than isolating a single blemish.",
+      "remedy_or_guidance": {
+        "tone": "non_alarmist",
+        "guidance": "Foster transparent dialogue, shared values, and patience around partnership milestones.",
+        "safe_practices": ["Friday gratitude practices", "Respectful partnership communication"],
+        "gemstone_guardrail": "Remember the 7th lord also holds Maraka potential; prioritize Mantra and conduct over risky gemstones."
+      },
+      "provenance": {
+        "status": "classical_principle",
+        "tradition": "Parashari Jyotisha",
+        "source_book": "Brihat Parashara Hora Shastra Tradition",
+        "source_reference": "Kalatra Bhava & Partnership Evaluation"
+      },
+      "confidence": 0.90
+    },
+    {
+      "id": "vedic_parivartana_raja_yoga",
+      "system": "vedic",
+      "sub_system": "parashari",
+      "domain": "career",
+      "topic_tags": ["parivartana", "maha_yoga", "sign_exchange"],
+      "title": "Maha Parivartana Yoga (Mutual Sign Exchange)",
+      "triggers": {
+        "relation": "parivartana",
+        "houses_involved": [1, 2, 4, 5, 7, 9, 10, 11]
+      },
+      "classical_synthesis": "When two planets occupy each other's signs across Kendra, Trikona, or 2nd/11th houses (Maha Parivartana), they stabilize and mutually reinforce both houses as if occupying their own signs.",
+      "cancellations": [
+        "Khala Parivartana (involving the 3rd house) requires persistent personal effort.",
+        "Dainya Parivartana (involving 6th, 8th, or 12th) creates lessons around service, adaptation, or foreign settings unless offset by strong Lagna."
+      ],
+      "conflict_notes": "Planets appearing in enemy signs in D-1 often behave far more constructively when connected through mutual Parivartana.",
+      "remedy_or_guidance": {
+        "tone": "non_alarmist",
+        "guidance": "Develop synergy between the two exchanged life areas rather than treating them as competing priorities.",
+        "safe_practices": ["Balanced routine honoring both houses", "Mindful patience during Dashas of the exchanging lords"],
+        "gemstone_guardrail": "Never strengthen a Dainya Parivartana participant connected to 6/8/12 with physical stones."
+      },
+      "provenance": {
+        "status": "classical_principle",
+        "tradition": "Parashari & Phaladeepika Tradition",
+        "source_book": "Classical Parivartana Yoga Doctrine",
+        "source_reference": "Maha, Khala & Dainya Exchange Principles"
+      },
+      "confidence": 0.92
+    },
+    {
+      "id": "vedic_chandra_adhishthana_vasumati",
+      "system": "vedic",
+      "sub_system": "parashari",
+      "domain": "wealth",
+      "topic_tags": ["vasumati", "benefics", "upachaya", "wealth"],
+      "title": "Vasumati Yoga (Benefics in Upachaya Houses)",
+      "triggers": {
+        "benefics": ["Jupiter", "Venus", "Mercury"],
+        "upachaya_houses": [3, 6, 10, 11]
+      },
+      "classical_synthesis": "Natural benefics (Jupiter, Venus, unafflicted Mercury) occupying the Upachaya houses (3, 6, 10, 11) from Lagna or Moon foster self-earned wealth, enterprise growth, and steadily compounding resources over time.",
+      "cancellations": [
+        "Affliction or combustion weakens immediate output, shifting gains toward middle and later career phases.",
+        "Partial Vasumati (benefics in two or three Upachayas) still rewards cumulative entrepreneurial initiative."
+      ],
+      "conflict_notes": "Benefics in the 6th house may feel unconventional in Parashari, yet contribute cleanly toward Upachaya resource growth.",
+      "remedy_or_guidance": {
+        "tone": "non_alarmist",
+        "guidance": "Build compounding habits—consistent savings, client trust, and incremental capability expansion.",
+        "safe_practices": ["Ethical commerce", "Consistent generosity within means"],
+        "gemstone_guardrail": "Apply standard Trikona/Lagna eligibility rules before suggesting any gemstone."
+      },
+      "provenance": {
+        "status": "classical_principle",
+        "tradition": "Parashari Jyotisha",
+        "source_book": "Classical Vasumati Yoga Tradition",
+        "source_reference": "Upachaya Benefic Wealth Synthesis"
+      },
+      "confidence": 0.89
+    },
+    {
+      "id": "vedic_10th_lord_kendra_trikona_career",
+      "system": "vedic",
+      "sub_system": "parashari",
+      "domain": "career",
+      "topic_tags": ["10th_lord", "kendra", "trikona", "vocation"],
+      "title": "10th Lord in Kendra or Trikona for Career Stability",
+      "triggers": {
+        "house_lord": 10,
+        "placed_in": [1, 4, 5, 7, 9, 10, 11]
+      },
+      "classical_synthesis": "The 10th house lord placed in a Kendra (1, 4, 7, 10), Trikona (5, 9), or 11th house with strong Shadbala anchors reliable occupational stature, visible responsibility, and recognition during its Dasha.",
+      "cancellations": [
+        "10th lord in 6th/8th/12th shifts vocation toward healthcare, research, auditing, foreign institutions, or behind-the-scenes mastery rather than career failure.",
+        "Check D-10 Dasamsa lagna and 10th lord for career evolution across Dashas."
+      ],
+      "conflict_notes": "Even if the 10th lord sits in a dusthana in D-1, strong D-10 placement or KP 10th sublord (2,6,10,11) sustains thriving work.",
+      "remedy_or_guidance": {
+        "tone": "non_alarmist",
+        "guidance": "Match work environment to the 10th lord's natural element—structured institutions, advisory, or specialized research.",
+        "safe_practices": ["Diligence in craft", "Honoring professional commitments"],
+        "gemstone_guardrail": "Avoid stones if the 10th lord simultaneously rules a dusthana or sits combust in 6/8/12."
+      },
+      "provenance": {
+        "status": "classical_principle",
+        "tradition": "Parashari Jyotisha",
+        "source_book": "Brihat Parashara Hora Shastra Tradition",
+        "source_reference": "Karma Bhava Lordship & Placement Synthesis"
+      },
+      "confidence": 0.91
+    },
+    {
+      "id": "vedic_6th_10th_service_vs_business",
+      "system": "vedic",
+      "sub_system": "parashari",
+      "domain": "career",
+      "topic_tags": ["service", "business", "6th_house", "7th_house", "10th_house"],
+      "title": "Service vs. Independent Enterprise (6th, 7th & 10th Balance)",
+      "triggers": {
+        "houses": [6, 7, 10, 11],
+        "comparison": "service_vs_business"
+      },
+      "classical_synthesis": "Prominent 6th and 10th connections favor structured salaried service, operations, medicine, or legal-analytical roles, whereas strong 7th, 10th, and 11th links with bold Mars/Mercury/Rahu empower independent trade or entrepreneurship.",
+      "cancellations": [
+        "Weak 2nd/11th support during volatile Dashas argues for retaining steady income while piloting ventures gradually.",
+        "Strong 10th in D-10 with balanced Ashtakavarga bindus in 10th/11th supports transition into leadership."
+      ],
+      "conflict_notes": "Reconcile D-1 6th/7th balance with KP 10th cusp sublord (6 favors service; 7/10/11 favors partnership/business) and AmK in Jaimini.",
+      "remedy_or_guidance": {
+        "tone": "non_alarmist",
+        "guidance": "Choose the organizational structure that mirrors your chart's strengths rather than forcing high-burn risk prematurely.",
+        "safe_practices": ["Prudent financial runway", "Skill-based consulting before full leap"],
+        "gemstone_guardrail": "Do not strengthen 6th lord with physical stones purely to chase career change."
+      },
+      "provenance": {
+        "status": "classical_principle",
+        "tradition": "Parashari & Applied Jyotisha",
+        "source_book": "Classical Karma-Artha Synthesis",
+        "source_reference": "6th Service vs. 7th/11th Trade Evaluation"
+      },
+      "confidence": 0.89
+    },
+    {
+      "id": "vedic_2nd_11th_5th_wealth_timing",
+      "system": "vedic",
+      "sub_system": "parashari",
+      "domain": "wealth",
+      "topic_tags": ["dasha_timing", "wealth", "2nd_house", "11th_house", "5th_house"],
+      "title": "Activation of Wealth Promise via Dasha-Antardasha",
+      "triggers": {
+        "dasha_lords": "connected_to_2_5_9_11",
+        "houses": [2, 5, 9, 11]
+      },
+      "classical_synthesis": "Natal Dhana yogas remain dormant until Vimshottari Mahadasha or Antardasha activates planets owning, occupying, or aspecting houses 2, 5, 9, or 11 alongside supportive Jupiter transit.",
+      "cancellations": [
+        "If an active Antardasha lord rules the 12th or sits 6/8 from Mahadasha lord, gross revenue may rise alongside higher outflow.",
+        "Inspect upcoming `next_antardasha` shifts to plan liquidity cushions ahead of transition windows."
+      ],
+      "conflict_notes": "Differentiate natal wealth potential from current Dasha cash-flow timing so accurate short-term expectations are set.",
+      "remedy_or_guidance": {
+        "tone": "non_alarmist",
+        "guidance": "Time major investments and debt commitments for constructive Mahadasha-Antardasha alignments rather than strained sub-periods.",
+        "safe_practices": ["Automated savings discipline", "Gratitude-centered charity"],
+        "gemstone_guardrail": "Never rely on unverified gemstones to force financial windfalls during dusthana sub-periods."
+      },
+      "provenance": {
+        "status": "classical_principle",
+        "tradition": "Parashari Dashaphala Tradition",
+        "source_book": "Classical Dashaphala & Artha Synthesis",
+        "source_reference": "Vimshottari Wealth Activation Principle"
+      },
+      "confidence": 0.90
+    }
+  ]
+}

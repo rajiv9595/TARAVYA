@@ -17,6 +17,10 @@ import httpx
 from src.core.config import Settings
 from src.core.exceptions import ExternalServiceError, ValidationDomainError
 from src.models.ai_knowledge import ASTRO_DOMAINS, ASTRO_SYSTEMS, EMBEDDING_VECTOR_DIM
+from src.services.kb_rule_schema import (
+    VALID_SUB_SYSTEMS,
+    sanitize_unverified_reference,
+)
 
 logger = logging.getLogger("taravya.ai.gemini")
 
@@ -750,7 +754,42 @@ class DeterministicRuleExtractor:
                 title = f"{source_title[:80]} Rule {idx}"
 
             domain = _infer_domain(block, norm_domain)
-            condition = _extract_condition_hints(block, norm_system)
+            triggers = _extract_condition_hints(block, norm_system)
+            cancel_clauses = [
+                sent.strip()
+                for sent in re.split(r"(?<=[.;!?])\s+", block)
+                if any(
+                    kw in sent.lower()
+                    for kw in ("cancel", "bhanga", "mitigat", "except", "neutraliz", "unless")
+                )
+            ][:3]
+            condition = {
+                "triggers": triggers,
+                "sub_system": (
+                    "parashari"
+                    if norm_system == "vedic" and domain != "dosha"
+                    else ("dosha" if domain == "dosha" else norm_system)
+                ),
+                "topic_tags": [domain, norm_system],
+                "cancellations": cancel_clauses,
+                "conflict_notes": "",
+                "remedy_or_guidance": {
+                    "tone": "non_alarmist",
+                    "guidance": (
+                        "Evaluate alongside full chart dignity, Dasha timing, and conservative Mantra/Daan practices."
+                    ),
+                    "safe_practices": [],
+                    "gemstone_guardrail": "Apply TARAVYA D-1 Lagna safety checks before recommending gemstones.",
+                },
+                "provenance": {
+                    "status": "classical_principle",
+                    "tradition": f"Ingested {source_book}",
+                },
+            }
+            safe_ref = sanitize_unverified_reference(
+                f"{source_title} Section {idx}",
+                default_label=f"{source_title[:120]} Excerpt",
+            )
             code_digest = hashlib.sha1(block.encode(), usedforsecurity=False).hexdigest()[:8]
             code_hint = f"{_sanitize_slug(norm_system)}_{_sanitize_slug(title[:28])}_{code_digest}"
 
@@ -762,7 +801,7 @@ class DeterministicRuleExtractor:
                     title=title,
                     condition_json=condition,
                     effect_text=block,
-                    source_reference=f"{source_title} · Block {idx}"[:180],
+                    source_reference=safe_ref,
                     confidence=0.72,
                 )
             )
@@ -822,16 +861,27 @@ class GeminiRuleExtractor:
         allowed_systems = ", ".join(ASTRO_SYSTEMS)
         allowed_domains = ", ".join(ASTRO_DOMAINS)
 
+        allowed_sub_systems = ", ".join(VALID_SUB_SYSTEMS)
         prompt = (
             "You are a classical astrological knowledge curator for TARAVYA. "
-            "Extract atomic, standalone astrological rules from the excerpt below. "
+            "Extract atomic, standalone astrological Rule Cards from the excerpt below. "
+            "CRITICAL PROVENANCE RULE: NEVER invent chapter, verse, or shloka numbers. Set "
+            "`provenance.status` to `'verified_text'` ONLY if an explicit chapter/verse/page reference "
+            "appears verbatim in the excerpt; otherwise use `'classical_principle'` or `'regional_convention'` "
+            "with a descriptive non-numbered `source_reference`. Keep all guidance strictly non-alarmist.\n"
             "Return strictly a JSON array of objects, each with keys: "
             "`title` (concise string <= 180 chars), "
             f"`system` (one of: {allowed_systems}; default '{norm_system}'), "
+            f"`sub_system` (one of: {allowed_sub_systems}), "
             f"`domain` (one of: {allowed_domains}; default '{norm_domain}'), "
+            "`topic_tags` (list of short lowercase tags), "
             "`condition_json` (JSON object capturing astrological triggers like planets, houses, signs, yogas), "
-            "`effect_text` (clear classical interpretation), "
-            "`source_reference` (chapter/verse/page reference within the excerpt if given), "
+            "`effect_text` (clear classical synthesis), "
+            "`cancellations` (list of cancellation/Bhanga or exception strings), "
+            "`conflict_notes` (short string explaining reconciliation with other chart factors), "
+            "`remedy_or_guidance` (object with `tone`: 'non_alarmist', `guidance`, `safe_practices` list, `gemstone_guardrail`), "
+            "`provenance` (object with `status`, `tradition`), "
+            "`source_reference` (verbatim reference only if present in excerpt, else descriptive topic label), "
             "`confidence` (float 0.5 to 0.99).\n"
             f"Source Book: {source_book}\nSource Section: {source_title}\n\n"
             f"Excerpt:\n{cleaned[:12000]}"
@@ -893,10 +943,88 @@ class GeminiRuleExtractor:
             if item_domain not in ASTRO_DOMAINS:
                 item_domain = norm_domain
             cond = item.get("condition_json")
-            cond_dict = cond if isinstance(cond, dict) else {}
-            ref = (
+            triggers = dict(cond) if isinstance(cond, dict) else {}
+
+            raw_sub = str(item.get("sub_system") or "").strip().lower()
+            if raw_sub not in VALID_SUB_SYSTEMS:
+                raw_sub = (
+                    "dosha"
+                    if item_domain == "dosha"
+                    else ("parashari" if item_system == "vedic" else item_system)
+                )
+            raw_tags = item.get("topic_tags")
+            topic_tags = (
+                [str(t).strip().lower() for t in raw_tags[:10] if str(t).strip()]
+                if isinstance(raw_tags, list)
+                else [item_domain, item_system]
+            )
+            raw_cancels = item.get("cancellations")
+            cancellations = (
+                [str(c).strip() for c in raw_cancels[:8] if str(c).strip()]
+                if isinstance(raw_cancels, list)
+                else []
+            )
+            conflict_notes = str(item.get("conflict_notes") or "").replace("\x00", "").strip()[:500]
+            raw_remedy = item.get("remedy_or_guidance")
+            if isinstance(raw_remedy, dict):
+                remedy_obj = {
+                    "tone": "non_alarmist",
+                    "guidance": str(
+                        raw_remedy.get("guidance")
+                        or "Synthesize with full natal chart context and Mantra/Daan guidance."
+                    ).strip()[:500],
+                    "safe_practices": [
+                        str(p).strip()[:160]
+                        for p in (raw_remedy.get("safe_practices") or [])[:6]
+                        if str(p).strip()
+                    ],
+                    "gemstone_guardrail": str(
+                        raw_remedy.get("gemstone_guardrail")
+                        or "Enforce TARAVYA D-1 Lagna safety rules before suggesting gemstones."
+                    ).strip()[:300],
+                }
+            else:
+                remedy_obj = {
+                    "tone": "non_alarmist",
+                    "guidance": "Synthesize with full natal chart context and Mantra/Daan guidance.",
+                    "safe_practices": [],
+                    "gemstone_guardrail": "Enforce TARAVYA D-1 Lagna safety rules before suggesting gemstones.",
+                }
+
+            raw_prov = item.get("provenance")
+            prov_status = (
+                str(raw_prov.get("status") or "").strip().lower()
+                if isinstance(raw_prov, dict)
+                else "classical_principle"
+            )
+            if prov_status not in {"verified_text", "classical_principle", "regional_convention"}:
+                prov_status = "classical_principle"
+            prov_tradition = (
+                str(raw_prov.get("tradition") or "").strip()[:140]
+                if isinstance(raw_prov, dict)
+                else ""
+            ) or f"{source_book[:100]} Tradition"
+
+            raw_ref = (
                 str(item.get("source_reference") or source_title).replace("\x00", "").strip()[:180]
             )
+            ref = (
+                raw_ref
+                if prov_status == "verified_text"
+                else sanitize_unverified_reference(raw_ref, default_label=source_title[:140])
+            )
+            cond_dict = {
+                "triggers": triggers,
+                "sub_system": raw_sub,
+                "topic_tags": topic_tags,
+                "cancellations": cancellations,
+                "conflict_notes": conflict_notes,
+                "remedy_or_guidance": remedy_obj,
+                "provenance": {
+                    "status": prov_status,
+                    "tradition": prov_tradition,
+                },
+            }
             try:
                 conf = float(item.get("confidence", 0.85))
             except (TypeError, ValueError):

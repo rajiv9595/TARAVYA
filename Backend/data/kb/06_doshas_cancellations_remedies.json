@@ -1,0 +1,444 @@
+{
+  "pack": "06_doshas_cancellations_remedies",
+  "rules": [
+    {
+      "id": "dosha_manglik_triggers_overview",
+      "system": "vedic",
+      "sub_system": "dosha",
+      "domain": "dosha",
+      "topic_tags": ["manglik", "kuja_dosha", "mars", "marriage"],
+      "title": "Manglik (Kuja) Dosha Structural Triggers & Balanced Framing",
+      "triggers": {
+        "dosha": "manglik",
+        "planet": "Mars",
+        "houses_from_lagna_moon_venus": [1, 2, 4, 7, 8, 12]
+      },
+      "classical_synthesis": "Manglik (Kuja) Dosha arises when Mars occupies houses 1, 2, 4, 7, 8, or 12 from Lagna (or Moon/Venus in broader tradition), indicating heightened Martian assertion, protective intensity, or impatience around shared domestic rhythm unless neutralized.",
+      "cancellations": [
+        "Mars in own sign (Aries/Scorpio), exaltation (Capricorn), or friendly signs of Sun/Jupiter neutralizes sharpness.",
+        "Jupiter conjunction or benefic Parashari aspect onto Mars or the 7th house cancels Manglik friction cleanly.",
+        "Mutual Mars balance between partners or strong D-9 Navamsha marriage harmony removes functional conflict."
+      ],
+      "conflict_notes": "Always check FactPack `doshas_and_remedies.doshas`: if `is_present=true` and `is_effective=false`, emphasize clearly that Manglik Dosha is cancelled and explain the active `cancellation_reasons`.",
+      "remedy_or_guidance": {
+        "tone": "non_alarmist",
+        "guidance": "Frame Kuja energy constructively as drive and protectiveness that flourishes with open communication and mutual patience.",
+        "safe_practices": ["Calm conflict-resolution habits", "Tuesday prayer or charity of red lentils/jaggery"],
+        "gemstone_guardrail": "Never recommend Red Coral solely for Manglik concerns—it amplifies Mars and is hazardous if Mars rules dusthanas."
+      },
+      "provenance": {
+        "status": "classical_principle",
+        "tradition": "Parashari & South Indian Vivaha Tradition",
+        "source_book": "Classical Kuja Dosha & Bhanga Tradition",
+        "source_reference": "Mars House Placement & Domestic Dynamics"
+      },
+      "confidence": 0.94
+    },
+    {
+      "id": "dosha_manglik_bhanga_cancellations",
+      "system": "vedic",
+      "sub_system": "dosha",
+      "domain": "relationships",
+      "topic_tags": ["manglik", "manglik_bhanga", "cancellation", "marriage"],
+      "title": "Manglik Bhanga (Complete & Partial Cancellations of Kuja Dosha)",
+      "triggers": {
+        "dosha": "manglik",
+        "is_effective": false,
+        "bhanga_checks": ["jupiter_aspect", "own_or_exalted_mars", "mutual_partner_mars", "d9_strength"]
+      },
+      "classical_synthesis": "Classical tradition lists numerous authentic cancellations of Manglik Dosha: Jupiter's aspect/conjunction on Mars or 7th house, Mars in Aries/Scorpio/Capricorn (or Leo/Aquarius/Sagittarius/Pisces per regional schools), Mars in movable signs for specific houses, benefic Navamsha 7th lord, and mutual partner cancellation.",
+      "cancellations": [
+        "When FactPack flags `is_effective=false`, treat Manglik as neutralized in lived relationship outcomes.",
+        "Even when mild partial Mars intensity remains, mature communication and shared respect completely outweigh mechanical fear."
+      ],
+      "conflict_notes": "Never induce marital panic over nominal Manglik presence when deterministic `is_effective` is false or `cancellation_reasons` are populated.",
+      "remedy_or_guidance": {
+        "tone": "non_alarmist",
+        "guidance": "Reassure the native clearly with the exact chart cancellation reasons and encourage holistic compatibility assessment.",
+        "safe_practices": ["Mutual pre-marital alignment conversations", "Tuesday Hanuman/Subramanya serenity prayer"],
+        "gemstone_guardrail": "Do not prescribe Red Coral unless verified as a safe Trikona/Yogakaraka stone."
+      },
+      "provenance": {
+        "status": "classical_principle",
+        "tradition": "Classical & Regional Vivaha Bhanga Tradition",
+        "source_book": "Classical Kuja Dosha Bhanga Compendium",
+        "source_reference": "Classical Exceptions & Mutual Partner Cancellation"
+      },
+      "confidence": 0.95
+    },
+    {
+      "id": "dosha_kaal_sarp_hemming_cancellations",
+      "system": "vedic",
+      "sub_system": "dosha",
+      "domain": "dosha",
+      "topic_tags": ["kaal_sarp", "rahu_ketu", "cancellations"],
+      "title": "Kaal Sarp Yoga Hemming & Structural Mitigations",
+      "triggers": {
+        "dosha": "kaal_sarp",
+        "axis": ["Rahu", "Ketu"],
+        "all_seven_enclosed": true
+      },
+      "classical_synthesis": "All seven classical planets strictly enclosed on one arc between Rahu and Ketu create intense ambition, sharp focus, and periodic directional pivots—often driving remarkable achievement once self-mastery stabilizes.",
+      "cancellations": [
+        "Even a single planet (or Lagna/Moon) breaking outside the Rahu-Ketu degree arc cancels full Kaal Sarp hemming.",
+        "Strong Kendra Rajayogas, Pancha Mahapurusha yogas, or Jupiter aspecting Lagna/Moon transform nodal intensity into breakthrough focus."
+      ],
+      "conflict_notes": "Verify `is_effective` and `cancellation_reasons` in FactPack; never treat Kaal Sarp as a curse or barrier to marriage/success.",
+      "remedy_or_guidance": {
+        "tone": "non_alarmist",
+        "guidance": "Channel nodal focus toward pioneering work, clear routines, and calm detachment from unnecessary drama.",
+        "safe_practices": ["Grounded mindfulness or Shiva Panchakshari Mantra", "Charitable service to orphaned or vulnerable people"],
+        "gemstone_guardrail": "Avoid prescribing Hessonite (Gomed) or Cat's Eye indiscriminately for nodal configurations."
+      },
+      "provenance": {
+        "status": "regional_convention",
+        "tradition": "Modern & Regional Jyotisha Compendium",
+        "source_book": "Classical & Modern Nodal Axis Tradition",
+        "source_reference": "Rahu-Ketu Hemming & Structural Mitigations"
+      },
+      "confidence": 0.87
+    },
+    {
+      "id": "dosha_kemadruma_cancellation",
+      "system": "vedic",
+      "sub_system": "dosha",
+      "domain": "dosha",
+      "topic_tags": ["kemadruma", "moon", "cancellation", "kendra_bhanga"],
+      "title": "Kemadruma Dosha & Classical Kendra Bhanga",
+      "triggers": {
+        "dosha": "kemadruma",
+        "moon_adjacent_empty": [2, 12],
+        "cancelled_if_kendra": true
+      },
+      "classical_synthesis": "An unsupported Moon without planets (excluding Sun and nodes) in the 2nd or 12th sign from itself can produce episodes of emotional self-reliance or solitude, yet cancels cleanly in a majority of charts via Kendra or benefic protection.",
+      "cancellations": [
+        "Planets occupying Kendras (1, 4, 7, 10) from Lagna or Moon cancel Kemadruma Dosha cleanly.",
+        "Benefic Jupiter/Venus aspect on Moon, Moon in D-9 Kendra/own sign, or full waxing Moon neutralizes isolation."
+      ],
+      "conflict_notes": "Always check FactPack `doshas` for `kemadruma` `is_effective=false` and cite `cancellation_reasons` explicitly.",
+      "remedy_or_guidance": {
+        "tone": "non_alarmist",
+        "guidance": "Cultivate trusted community bonds, emotional expression, and soothing evening routines when feeling self-isolated.",
+        "safe_practices": ["Monday Chandra calm meditation", "Warm hydration and service to mothers/elders"],
+        "gemstone_guardrail": "Confirm Moon is not a dusthana/Maraka functional strain before considering Pearl."
+      },
+      "provenance": {
+        "status": "classical_principle",
+        "tradition": "Phaladeepika & Parashari Tradition",
+        "source_book": "Classical Kemadruma Bhanga Tradition",
+        "source_reference": "Kendra Occupation & Benefic Aspect Cancellation"
+      },
+      "confidence": 0.94
+    },
+    {
+      "id": "dosha_guru_chandal_discernment",
+      "system": "vedic",
+      "sub_system": "dosha",
+      "domain": "dosha",
+      "topic_tags": ["guru_chandal", "jupiter", "rahu", "ketu"],
+      "title": "Guru Chandal Yoga (Jupiter-Node Conjunction)",
+      "triggers": {
+        "dosha": "guru_chandal",
+        "planets": ["Jupiter", "Rahu|Ketu"],
+        "same_sign": true
+      },
+      "classical_synthesis": "Jupiter conjoined with Rahu or Ketu tests orthodoxy and mentor trust while fueling independent research, cross-cultural innovation, and sharp questioning of convention.",
+      "cancellations": [
+        "Strong Jupiter dignity (Sagittarius, Pisces, Cancer), wide orb separation (> 10 deg), or strong D-9 Navamsha turns friction into original insight.",
+        "Benefic aspect or clear ethical anchors preserve sound decision-making."
+      ],
+      "conflict_notes": "Balance Rahu-Jupiter amplification calmly—distinguish healthy independent thinking from cutting ethical corners.",
+      "remedy_or_guidance": {
+        "tone": "non_alarmist",
+        "guidance": "Seek transparent, principled mentors and double-check speculative or grandiose commitments before signing.",
+        "safe_practices": ["Daily ethical reflection", "Respectful service toward teachers and wisdom traditions"],
+        "gemstone_guardrail": "Never combine Yellow Sapphire and Hessonite; prefer Mantra and Daan."
+      },
+      "provenance": {
+        "status": "classical_principle",
+        "tradition": "Classical Planetary Conjunction Tradition",
+        "source_book": "Classical Guru-Rahu Synthesis Tradition",
+        "source_reference": "Orb, Dignity & Ethical Discernment Principle"
+      },
+      "confidence": 0.86
+    },
+    {
+      "id": "dosha_shrapit_saturn_rahu",
+      "system": "vedic",
+      "sub_system": "dosha",
+      "domain": "dosha",
+      "topic_tags": ["shrapit", "saturn", "rahu", "perseverance"],
+      "title": "Shrapit Yoga (Saturn-Rahu Conjunction) & Constructive Mastery",
+      "triggers": {
+        "dosha": "shrapit",
+        "planets": ["Saturn", "Rahu"],
+        "same_sign": true
+      },
+      "classical_synthesis": "Saturn and Rahu occupying the same sign heighten karmic workload, persistence demands, and systemic problem-solving around the occupied house—often forging resilient specialists and turnaround builders.",
+      "cancellations": [
+        "Jupiter's aspect on the conjunction, wide orb separation, or Saturn in own/exalted sign (Capricorn/Aquarius/Libra) markedly eases heaviness.",
+        "Upachaya placement (3, 6, 10, 11) turns intense pressure into sustained long-term mastery."
+      ],
+      "conflict_notes": "Reject superstitious or fatalistic interpretations of the name; emphasize structured perseverance and mitigation factors.",
+      "remedy_or_guidance": {
+        "tone": "non_alarmist",
+        "guidance": "Break ambitious challenges into patient milestones and avoid shortcuts during stressful sub-periods.",
+        "safe_practices": ["Consistent Saturday service/charity", "Calm mindfulness to ease overwork"],
+        "gemstone_guardrail": "Do not prescribe Blue Sapphire or Hessonite for Saturn-Rahu conjunctions."
+      },
+      "provenance": {
+        "status": "regional_convention",
+        "tradition": "Modern & Classical Conjunction Compendium",
+        "source_book": "Classical Shani-Rahu Synthesis Tradition",
+        "source_reference": "Conjunction Degree, Jupiter Aspect & Upachaya Mitigation"
+      },
+      "confidence": 0.85
+    },
+    {
+      "id": "dosha_pitru_sun_node_saturn",
+      "system": "vedic",
+      "sub_system": "dosha",
+      "domain": "dosha",
+      "topic_tags": ["pitru", "sun", "9th_house", "ancestral"],
+      "title": "Pitru Dosha Signatures (Sun-Node / 9th House Affliction)",
+      "triggers": {
+        "dosha": "pitru",
+        "triggers": ["Sun_conjoined_Rahu_Ketu", "9th_lord_with_Saturn_Rahu"]
+      },
+      "classical_synthesis": "Sun closely paired with Rahu/Ketu or heavy malefic affliction to the 9th house/lord reflects themes of ancestral responsibility, paternal independence, or institutional patience before recognition arrives.",
+      "cancellations": [
+        "Strong Jupiter aspect on Sun or 9th house, exalted Sun/9th lord, or benefic D-9 9th house mitigates early friction cleanly.",
+        "Respectful ethical stewardship and service transform inherited duties into solid authority."
+      ],
+      "conflict_notes": "Present Pitru signatures constructively as ancestral stewardship and patience with elders/institutions—never as generational curses.",
+      "remedy_or_guidance": {
+        "tone": "non_alarmist",
+        "guidance": "Honor elders, fulfill family obligations gracefully, and practice steady morning clarity.",
+        "safe_practices": ["Gratitude toward ancestors and parents", "Amavasya food charity or Surya Arghya"],
+        "gemstone_guardrail": "Verify Sun/9th-lord Lagna safety before suggesting Ruby."
+      },
+      "provenance": {
+        "status": "regional_convention",
+        "tradition": "Regional Jyotisha & Dharma Compendium",
+        "source_book": "Classical 9th Bhava & Surya Tradition",
+        "source_reference": "9th House & Ancestral Stewardship Principles"
+      },
+      "confidence": 0.85
+    },
+    {
+      "id": "dosha_khara_64navamsha_22drekkana",
+      "system": "vedic",
+      "sub_system": "parashari",
+      "domain": "health",
+      "topic_tags": ["64th_navamsha", "22nd_drekkana", "khara", "health", "preventive"],
+      "title": "64th Navamsha & 22nd Drekkana Sensitive Lords",
+      "triggers": {
+        "sensitive_points": ["64th_Navamsha", "22nd_Drekkana"],
+        "khara": true
+      },
+      "classical_synthesis": "The lords of the 64th Navamsha from Moon/Lagna and 22nd Drekkana (Khara) flag periods calling for extra physiological rest, careful travel/safety habits, and preventive health checkups during their Dashas or double-malefic transits.",
+      "cancellations": [
+        "Strong Lagna Shadbala, benefic Jupiter/Venus aspect on Lagna, and supportive medical routines maintain steady resilience through Khara periods."
+      ],
+      "conflict_notes": "Frame 64th Navamsha / 22nd Drekkana purely as preventive wellness awareness—never predict illness or mortality.",
+      "remedy_or_guidance": {
+        "tone": "non_alarmist",
+        "guidance": "Use these Dashas to schedule regular wellness screenings, prioritize rest, and avoid reckless physical strain.",
+        "safe_practices": ["Preventive health checkups", "Mrityunjaya or calming daily prayer"],
+        "gemstone_guardrail": "Strictly avoid gemstones of 64th Navamsha or 22nd Drekkana rulers."
+      },
+      "provenance": {
+        "status": "classical_principle",
+        "tradition": "Parashari Jyotisha",
+        "source_book": "Classical Drekkana & Navamsha Vulnerability Tradition",
+        "source_reference": "Khara 22nd Drekkana & 64th Navamsha Preventive Principle"
+      },
+      "confidence": 0.91
+    },
+    {
+      "id": "vedic_combustion_asta_nuance",
+      "system": "vedic",
+      "sub_system": "parashari",
+      "domain": "general",
+      "topic_tags": ["combustion", "asta", "sun", "dignity"],
+      "title": "Planetary Combustion (Asta) Nuances & Internalized Agency",
+      "triggers": {
+        "is_combust": true,
+        "planets": ["Mercury", "Venus", "Mars", "Jupiter", "Saturn"]
+      },
+      "classical_synthesis": "A planet within close angular orb of the Sun (`is_combust=true`) internalizes its expression—requiring conscious effort for outward recognition, yet retaining full functional lordship and often channeling intense personal integrity.",
+      "cancellations": [
+        "Mercury frequently travels near the Sun and expresses cleanly if beyond deep ~3-deg cazimi/burn.",
+        "Strong D-9 dignity, own/exalted sign, or high Shadbala prevents combustion from blocking results."
+      ],
+      "conflict_notes": "Distinguish deep combustion (< 3-5 deg) from wide-orb combustion and avoid claiming a combust planet is wholly destroyed.",
+      "remedy_or_guidance": {
+        "tone": "non_alarmist",
+        "guidance": "Cultivate humility alongside quiet confidence—combust planets thrive when ego steps back and craft speaks for itself.",
+        "safe_practices": ["Respecting boundaries with authority figures", "Morning Surya mindfulness"],
+        "gemstone_guardrail": "Evaluate combustion alongside Lagna lordship rather than reflexively prescribing stones."
+      },
+      "provenance": {
+        "status": "classical_principle",
+        "tradition": "Parashari Jyotisha",
+        "source_book": "Classical Graha Asta Doctrine",
+        "source_reference": "Orb-Graduated Planetary Combustion Principle"
+      },
+      "confidence": 0.91
+    },
+    {
+      "id": "vedic_retrograde_vakri_persistence",
+      "system": "vedic",
+      "sub_system": "parashari",
+      "domain": "general",
+      "topic_tags": ["retrograde", "vakri", "chesta_bala"],
+      "title": "Retrograde (Vakri) Planets & Non-Linear Persistence",
+      "triggers": {
+        "is_retrograde": true
+      },
+      "classical_synthesis": "Retrograde (`Vakri`) planets accumulate elevated Chesta Bala (motional strength), delivering intense focus, unorthodox problem-solving, and iterative refinements—often accomplishing goals on the second pass or after thoughtful review.",
+      "cancellations": [
+        "Natural benefics in Vakri status still deliver generous results after careful reconsideration.",
+        "Retrograde Mercury favors editing, auditing, and reconnecting past contacts rather than rushed impulse launches."
+      ],
+      "conflict_notes": "Treat natal Vakri strength constructively as deep reflection and high persistence rather than misfortune.",
+      "remedy_or_guidance": {
+        "tone": "non_alarmist",
+        "guidance": "Embrace revision cycles, thorough proofreading, and deliberate second-pass verification in retrograde periods.",
+        "safe_practices": ["Double-checking contracts and plans"],
+        "gemstone_guardrail": "Retrograde status alone neither grants nor blocks gemstone eligibility."
+      },
+      "provenance": {
+        "status": "classical_principle",
+        "tradition": "Phaladeepika & Parashari Tradition",
+        "source_book": "Classical Vakri Chesta Bala Tradition",
+        "source_reference": "Retrograde Strength & Iterative Fruition Principle"
+      },
+      "confidence": 0.90
+    },
+    {
+      "id": "vedic_badhaka_lord_care_and_restraint",
+      "system": "vedic",
+      "sub_system": "parashari",
+      "domain": "remedies",
+      "topic_tags": ["badhaka", "movable_fixed_dual", "gemstone_exclusion"],
+      "title": "Badhaka House & Planet Care (11th / 9th / 7th by Lagna Modality)",
+      "triggers": {
+        "badhaka_rules": {"movable": 11, "fixed": 9, "dual": 7}
+      },
+      "classical_synthesis": "Classical South Indian & Prashna traditions designate the 11th (for Movable Lagnas), 9th (for Fixed Lagnas), and 7th (for Dual Lagnas) as Badhaka—signifying subtle delays or unorthodox hurdles that resolve cleanly through patient service and restraint.",
+      "cancellations": [
+        "When the Badhaka lord simultaneously rules a benevolent house (e.g., Saturn for Taurus rules 9th + 10th), it still delivers major career results while needing humility and restraint from physical gemstone amplification."
+      ],
+      "conflict_notes": "Respect FactPack `badhaka_house` and `is_gemstone_safe=false` strictly; never tell a Taurus Lagna native to wear Blue Sapphire.",
+      "remedy_or_guidance": {
+        "tone": "non_alarmist",
+        "guidance": "Pacify Badhaka delays through patience, humble devotion, and charitable giving rather than strengthening the Badhaka planet with stones.",
+        "safe_practices": ["Mantra and Seva specific to the Badhaka planet"],
+        "gemstone_guardrail": "Never recommend physical gemstones for a Badhaka planet."
+      },
+      "provenance": {
+        "status": "regional_convention",
+        "tradition": "Prashna Marga & South Indian Parashari Tradition",
+        "source_book": "Classical Badhaka Doctrine",
+        "source_reference": "Movable 11 / Fixed 9 / Dual 7 Badhaka Principle"
+      },
+      "confidence": 0.94
+    },
+    {
+      "id": "remedies_gemstone_strict_safety",
+      "system": "remedies",
+      "sub_system": "remedies",
+      "domain": "remedies",
+      "topic_tags": ["gemstone", "ratna", "safety", "exclusion"],
+      "title": "Conservative Gemstone (Ratna) Safety Exclusions",
+      "triggers": {
+        "exclude_gemstone_when": [
+          "lord_of_6_8_12",
+          "sits_in_6_8_12",
+          "maraka",
+          "badhaka",
+          "debilitated",
+          "functional_malefic"
+        ]
+      },
+      "classical_synthesis": "Physical gemstones amplify a planet's total portfolio—never amplify a functional malefic, Maraka (2nd/7th), Badhaka, debilitated, or 6th/8th/12th-connected planet with Ratnas; reserve gemstones strictly for verified benefic Trikona/Yogakaraka protectors.",
+      "cancellations": [
+        "Even when a planet shows partial strength (e.g., Neecha Bhanga or Viparita Raja Yoga), Mantra, Daan, and conduct remain far safer and equally effective."
+      ],
+      "conflict_notes": "FactPack `is_gemstone_safe` and `is_safe_to_recommend` are deterministic safety invariants—never override them.",
+      "remedy_or_guidance": {
+        "tone": "non_alarmist",
+        "guidance": "Calmly explain why an excluded gemstone is skipped and highlight gentle, accessible Mantra and Daan alternatives.",
+        "safe_practices": ["Planet Mantra in quiet daily devotion", "Targeted charitable giving (Daan)"],
+        "gemstone_guardrail": "Only mention gemstones positively when FactPack explicitly marks them safe."
+      },
+      "provenance": {
+        "status": "regional_convention",
+        "tradition": "TARAVYA Conservative Remedial Governance",
+        "source_book": "TARAVYA Ethical Jyotisha Standard",
+        "source_reference": "Lagna Functional Benefic Gemstone Gating Standard"
+      },
+      "confidence": 0.98
+    },
+    {
+      "id": "remedies_mantra_daan_conduct_non_alarmist",
+      "system": "remedies",
+      "sub_system": "remedies",
+      "domain": "remedies",
+      "topic_tags": ["mantra", "daan", "conduct", "remedies", "non_alarmist"],
+      "title": "Sattvic Mantra, Daan & Conduct as Universal Non-Invasive Remedies",
+      "triggers": {
+        "remedy_types": ["mantra", "daan", "sattvic_conduct"]
+      },
+      "classical_synthesis": "Traditional Jyotisha emphasizes internal alignment (Mantra), selfless generosity (Daan), and ethical daily conduct (Achara) as universally safe, cost-free remedial pillars that calm the mind without amplifying chart contradictions.",
+      "cancellations": [
+        "No expensive rituals or fear-driven pujas are required—sincere, consistent small practices sustain resilience across any Dasha."
+      ],
+      "conflict_notes": "Always reject fear-mongering or coercive upsell remedies; offer practical, calm, culturally respectful suggestions.",
+      "remedy_or_guidance": {
+        "tone": "non_alarmist",
+        "guidance": "Pair one simple Mantra with an everyday act of generosity aligned with the active Dasha or transiting planet.",
+        "safe_practices": ["Short daily Mantra recitation", "Food, education, or service-oriented Daan"],
+        "gemstone_guardrail": "Keep Mantra and Daan as primary recommendations whenever gemstones are unsafe or unnecessary."
+      },
+      "provenance": {
+        "status": "classical_principle",
+        "tradition": "Classical Dharma-Jyotisha Tradition",
+        "source_book": "Classical Remedial Governance Tradition",
+        "source_reference": "Mantra, Daan & Achara Non-Invasive Upaya Principle"
+      },
+      "confidence": 0.96
+    },
+    {
+      "id": "lal_kitab_daan_conduct_remedy",
+      "system": "lal_kitab",
+      "sub_system": "lal_kitab",
+      "domain": "remedies",
+      "topic_tags": ["lal_kitab", "daan", "conduct", "upaya"],
+      "title": "Lal Kitab Conduct & Symbolic Daan Balancing",
+      "triggers": {
+        "remedy_type": ["daan", "conduct"],
+        "target": "afflicted_karaka"
+      },
+      "classical_synthesis": "When a graha suffers inimical placement or planetary friction, non-invasive ethical conduct adjustments and targeted charity (Daan) of its significations release stagnation gently without disturbing natal planetary balance.",
+      "cancellations": [
+        "Combine gentle Upaya habits with practical worldly action—spiritual remedies complement rather than replace wise effort."
+      ],
+      "conflict_notes": "Ensure suggested symbolic acts stay safe, eco-conscious, legal, and non-superstitious.",
+      "remedy_or_guidance": {
+        "tone": "non_alarmist",
+        "guidance": "Choose practical, dignified acts of kindness and household harmony as everyday Upaya.",
+        "safe_practices": ["Charitable sharing of food or warmth", "Respectful family conduct"],
+        "gemstone_guardrail": "Do not bypass D-1 Parashari gemstone exclusions via Lal Kitab tips."
+      },
+      "provenance": {
+        "status": "regional_convention",
+        "tradition": "Lal Kitab Upaya Tradition",
+        "source_book": "Lal Kitab Classical Framework",
+        "source_reference": "Behavioral & Symbolic Daan Balancing Principles"
+      },
+      "confidence": 0.88
+    }
+  ]
+}

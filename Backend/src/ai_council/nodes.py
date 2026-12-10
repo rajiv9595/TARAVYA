@@ -24,6 +24,11 @@ from src.ai_council.state import (
 )
 from src.ai_council.verifier import compute_convergence_score, verify_and_repair_response
 from src.integrations.gemini_client import LLMProvider
+from src.services.kb_rule_schema import (
+    build_fact_pack_rag_query,
+    compute_rule_metadata_boost,
+    extract_structured_rule_metadata,
+)
 from src.services.rag_service import HybridRAGService
 
 logger = logging.getLogger("taravya.ai.council")
@@ -410,15 +415,17 @@ def make_council_nodes(
         return result
 
     async def node_hybrid_rag(state: CouncilState) -> dict[str, Any]:
-        """Node 1: Two-tier + unfiltered sequential Hybrid RAG retrieval on AsyncSession."""
+        """Node 1: Two-tier + unfiltered FactPack-enriched Hybrid RAG retrieval."""
         active_systems = state.get("active_systems", ["parashari"])
         rag_domain = state.get("rag_domain", "general")
         domain = state.get("domain", "general")
         fact_pack = state.get("fact_pack", {})
-        dasha = fact_pack.get("parashari", {}).get("active_dasha", {})
-        md = dasha.get("mahadasha", "")
-        ad = dasha.get("antardasha", "")
-        query_seed = f"{state['user_message']} {domain} {md} {ad}".strip()[:400]
+        query_seed, signal_tokens = build_fact_pack_rag_query(
+            user_message=state["user_message"],
+            domain=domain,
+            fact_pack=fact_pack,
+            max_chars=800,
+        )
 
         seen_rule_ids: set[str] = set()
         collected: list[dict[str, Any]] = []
@@ -429,6 +436,15 @@ def make_council_nodes(
             for item_sys in _SPECIALIST_SYSTEM_MAP.get(spec_key, ("vedic",)):
                 if item_sys not in rag_systems_ordered:
                     rag_systems_ordered.append(item_sys)
+        msg_low = state["user_message"].lower()
+        if (
+            any(
+                kw in msg_low
+                for kw in ("muhurta", "sumuhurtam", "patrika", "uttama", "shubha", "panchaka")
+            )
+            and "general" not in rag_systems_ordered
+        ):
+            rag_systems_ordered.append("general")
         if state.get("compassionate_remedy_mode") or domain == "remedies":
             for extra in ("remedies", "lal_kitab"):
                 if extra not in rag_systems_ordered:
@@ -442,15 +458,21 @@ def make_council_nodes(
             domain_filter: str | None,
             limit: int = 5,
         ) -> None:
+            search_kwargs: dict[str, Any] = {
+                "query": query_seed,
+                "system": sys_filter,
+                "domain": domain_filter,
+                "limit": limit,
+                "candidate_limit": max(limit * 4, 20),
+            }
             try:
-                out = await rag_service.search_rules(
-                    session,
-                    query=query_seed,
-                    system=sys_filter,
-                    domain=domain_filter,
-                    limit=limit,
-                    candidate_limit=max(limit * 4, 20),
+                sig_params = inspect.signature(rag_service.search_rules).parameters
+                accepts_var_kw = any(
+                    p.kind == inspect.Parameter.VAR_KEYWORD for p in sig_params.values()
                 )
+                if accepts_var_kw or "signal_tokens" in sig_params:
+                    search_kwargs["signal_tokens"] = signal_tokens
+                out = await rag_service.search_rules(session, **search_kwargs)
             except Exception as exc:
                 logger.warning(
                     "HybridRAG query fallback on system=%s domain=%s: %s",
@@ -465,20 +487,46 @@ def make_council_nodes(
                 if rid in seen_rule_ids:
                     continue
                 seen_rule_ids.add(rid)
-                collected.append(
-                    {
-                        "rule_id": rid,
-                        "rule_code": hit.rule.rule_code,
-                        "title": hit.rule.title,
-                        "system": hit.rule.system,
-                        "domain": hit.rule.domain,
-                        "source_book": hit.rule.source_book,
-                        "source_reference": hit.rule.source_reference,
-                        "condition_json": dict(hit.rule.condition_json or {}),
-                        "effect_text": hit.rule.effect_text,
-                        "rrf_score": round(hit.rrf_score, 6),
-                    }
+                meta = extract_structured_rule_metadata(hit.rule.condition_json)
+                boost = compute_rule_metadata_boost(
+                    condition_json=hit.rule.condition_json,
+                    system=hit.rule.system,
+                    domain=hit.rule.domain,
+                    signal_tokens=signal_tokens,
                 )
+                rule_entry: dict[str, Any] = {
+                    "rule_id": rid,
+                    "rule_code": hit.rule.rule_code,
+                    "title": hit.rule.title,
+                    "system": hit.rule.system,
+                    "sub_system": meta["sub_system"] or hit.rule.system,
+                    "domain": hit.rule.domain,
+                    "source_book": hit.rule.source_book,
+                    "source_reference": hit.rule.source_reference,
+                    "condition_json": meta["triggers"] or dict(hit.rule.condition_json or {}),
+                    "effect_text": hit.rule.effect_text,
+                    "rrf_score": round(hit.rrf_score + boost, 6),
+                }
+                if meta["cancellations"]:
+                    rule_entry["cancellations"] = meta["cancellations"][:4]
+                if meta["conflict_notes"]:
+                    rule_entry["conflict_notes"] = meta["conflict_notes"][:300]
+                if meta["remedy_or_guidance"]:
+                    remedy_src = meta["remedy_or_guidance"]
+                    compact_remedy: dict[str, Any] = {
+                        "guidance": str(remedy_src.get("guidance") or "")[:300],
+                    }
+                    if remedy_src.get("gemstone_guardrail"):
+                        compact_remedy["gemstone_guardrail"] = str(
+                            remedy_src["gemstone_guardrail"]
+                        )[:220]
+                    rule_entry["remedy_or_guidance"] = compact_remedy
+                if meta["provenance"]:
+                    rule_entry["provenance"] = {
+                        "status": str(meta["provenance"].get("status") or "classical_principle"),
+                        "tradition": str(meta["provenance"].get("tradition") or ""),
+                    }
+                collected.append(rule_entry)
 
         # Tier 1: Strict (system, domain) across active specialist systems
         for sys_filter in rag_systems_ordered[:4]:

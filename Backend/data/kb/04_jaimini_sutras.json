@@ -1,0 +1,307 @@
+{
+  "pack": "04_jaimini_sutras",
+  "rules": [
+    {
+      "id": "jaimini_atmakaraka_purpose_and_refinement",
+      "system": "vedic",
+      "sub_system": "jaimini",
+      "domain": "spirituality",
+      "topic_tags": ["jaimini", "atmakaraka", "karakamsha", "soul_purpose"],
+      "title": "Jaimini Atmakaraka (AK) Soul Direction & Life Lessons",
+      "triggers": {
+        "jaimini_karaka": "Atmakaraka",
+        "fields": ["atmakaraka", "karakamsha_rashi"]
+      },
+      "classical_synthesis": "In Jaimini Sutras, the Atmakaraka (planet with the highest degree in its sign, excluding Rahu/Ketu under 7-karaka K.N. Rao convention) acts as the king of the chart—revealing core character refinement, life purpose, and major turning points during its Dasha or Karakamsha activation.",
+      "cancellations": [
+        "Even if the AK sits in a challenging house in D-1, benefic Rashi Drishti onto AK or Karakamsha transforms steep lessons into compassionate mastery.",
+        "Natural malefics as AK build unusual endurance once ego reactivity softens."
+      ],
+      "conflict_notes": "Always cite FactPack `jaimini.atmakaraka` and `karakamsha_rashi` directly; note if AK also holds functional benefic or dusthana duties in Parashari D-1.",
+      "remedy_or_guidance": {
+        "tone": "non_alarmist",
+        "guidance": "Honor the Atmakaraka's core virtue—truthfulness, service, discipline, or wisdom—when navigating major crossroads.",
+        "safe_practices": ["Quiet Ishta Devata reflection aligned with Karakamsha", "Selfless service"],
+        "gemstone_guardrail": "Never infer a gemstone solely from Atmakaraka status; enforce D-1 Parashari safety exclusions."
+      },
+      "provenance": {
+        "status": "classical_principle",
+        "tradition": "Jaimini Sutras (K.N. Rao 7-Karaka Tradition)",
+        "source_book": "Jaimini Sutras Classical Tradition",
+        "source_reference": "Atmakaraka Primacy & Character Principle"
+      },
+      "confidence": 0.94
+    },
+    {
+      "id": "jaimini_amatyakaraka_career_axis",
+      "system": "vedic",
+      "sub_system": "jaimini",
+      "domain": "career",
+      "topic_tags": ["jaimini", "amatyakaraka", "ak_amk_raja_yoga", "career"],
+      "title": "Amatyakaraka (AmK) & AK-AmK Rajayoga for Career Rise",
+      "triggers": {
+        "jaimini_karakas": ["Atmakaraka", "Amatyakaraka"],
+        "houses_from_karakamsha": [1, 5, 9, 10]
+      },
+      "classical_synthesis": "The Amatyakaraka (second-highest degree planet) directly signifies vocation, counsel, and institutional rise; conjunction, Rashi Drishti, or Parashari link between Atmakaraka (AK) and Amatyakaraka (AmK)—or AmK in 10th from Karakamsha/AL—creates a potent Jaimini career Raja Yoga.",
+      "cancellations": [
+        "When AmK sits in 6th/8th/12th from Lagna or AL without benefic aspect, career builds steadily through specialized execution or advisory roles rather than early spotlight."
+      ],
+      "conflict_notes": "Synthesize FactPack `jaimini.amatyakaraka`, `rashi_aspects`, and D-10 Dasamsa to pinpoint career acceleration windows.",
+      "remedy_or_guidance": {
+        "tone": "non_alarmist",
+        "guidance": "Cultivate the domain represented by your Amatyakaraka and act decisively when Chara Dasha aspects AmK or 10th from AL.",
+        "safe_practices": ["Trusted professional counsel", "Consistent reliability"],
+        "gemstone_guardrail": "Keep D-1 Parashari gemstone exclusions mandatory."
+      },
+      "provenance": {
+        "status": "classical_principle",
+        "tradition": "Jaimini Sutras Tradition",
+        "source_book": "Jaimini Career & Raja Yoga Tradition",
+        "source_reference": "Amatyakaraka & AK-AmK Synthesis Principle"
+      },
+      "confidence": 0.93
+    },
+    {
+      "id": "jaimini_darakaraka_spouse_qualities",
+      "system": "vedic",
+      "sub_system": "jaimini",
+      "domain": "relationships",
+      "topic_tags": ["jaimini", "darakaraka", "marriage", "spouse"],
+      "title": "Jaimini Darakaraka (DK) Partnership Dynamics",
+      "triggers": {
+        "jaimini_karaka": "Darakaraka",
+        "field": "darakaraka"
+      },
+      "classical_synthesis": "The Darakaraka (lowest-degree planet among the seven Chara Karakas) portrays spouse temperament, relationship expectations, and key relationship milestones when activated in Chara Dasha or transited by Jupiter.",
+      "cancellations": [
+        "Natural malefics (Saturn, Mars, Sun) as Darakaraka indicate mature, structured, or independent partners rather than marital hardship when well-aspected by benefics or Upapada Lagna is clean."
+      ],
+      "conflict_notes": "Balance Darakaraka temperament with Parashari 7th lord and D-9 Navamsha rather than judging marriage from DK sign alone.",
+      "remedy_or_guidance": {
+        "tone": "non_alarmist",
+        "guidance": "Appreciate differing partner communication styles signified by DK and build conscious harmony.",
+        "safe_practices": ["Patient listening", "Shared ethical commitments"],
+        "gemstone_guardrail": "Do not prescribe gemstones solely for Darakaraka without D-1 safety verification."
+      },
+      "provenance": {
+        "status": "classical_principle",
+        "tradition": "Jaimini Sutras Tradition",
+        "source_book": "Jaimini Karaka Marriage Tradition",
+        "source_reference": "Darakaraka Spouse Temperament Principle"
+      },
+      "confidence": 0.92
+    },
+    {
+      "id": "jaimini_upapada_lagna_marriage_sustenance",
+      "system": "vedic",
+      "sub_system": "jaimini",
+      "domain": "relationships",
+      "topic_tags": ["jaimini", "upapada_lagna", "marriage", "longevity"],
+      "title": "Upapada Lagna (UL) & 2nd from UL for Marriage Continuity",
+      "triggers": {
+        "jaimini_pada": "Upapada Lagna",
+        "fields": ["upapada_lagna_rashi", "rashi_aspects"]
+      },
+      "classical_synthesis": "Upapada Lagna (`UL`, the Arudha of the 12th house) and the 2nd house from UL govern formal marriage alliance and long-term sustenance of domestic life; benefic occupation or Jaimini Rashi Drishti on UL and 2nd from UL stabilize commitment.",
+      "cancellations": [
+        "Affliction in UL or 2nd from UL is significantly eased when its sign lord sits in Kendra/Trikona or receives Jupiter/Venus Rashi Drishti."
+      ],
+      "conflict_notes": "Use FactPack `jaimini.upapada_lagna_rashi` and `rashi_aspects` alongside Parashari 7th house and KP 7th sublord.",
+      "remedy_or_guidance": {
+        "tone": "non_alarmist",
+        "guidance": "Nurture family goodwill and calm household traditions—the classical Jaimini anchor for Upapada harmony.",
+        "safe_practices": ["Respecting family values", "Simple charitable food sharing"],
+        "gemstone_guardrail": "Keep D-1 gemstone safety rules authoritative."
+      },
+      "provenance": {
+        "status": "classical_principle",
+        "tradition": "Jaimini Sutras Tradition",
+        "source_book": "Jaimini Upapada & Vivaha Tradition",
+        "source_reference": "Upapada Lagna & 2nd-from-UL Principle"
+      },
+      "confidence": 0.93
+    },
+    {
+      "id": "jaimini_karakamsha_swamsha_vocation",
+      "system": "vedic",
+      "sub_system": "jaimini",
+      "domain": "general",
+      "topic_tags": ["jaimini", "karakamsha", "swamsha", "aptitude"],
+      "title": "Karakamsha (AK Sign in D-9) Inborn Talents & Spiritual Anchors",
+      "triggers": {
+        "jaimini_point": "Karakamsha",
+        "field": "karakamsha_rashi"
+      },
+      "classical_synthesis": "Karakamsha—the Navamsha sign occupied by the Atmakaraka, projected onto Rashi/D-9—reveals deep intellectual inclinations, spiritual affinities (12th from Karakamsha), and natural public contribution (10th/5th from Karakamsha).",
+      "cancellations": [
+        "Benefic Rashi Drishti onto Karakamsha strengthens creative expression and ethical clarity even amidst D-1 struggles."
+      ],
+      "conflict_notes": "Examine planets in and aspecting `karakamsha_rashi` via `jaimini.rashi_aspects` to enrich both career and inner-growth counsel.",
+      "remedy_or_guidance": {
+        "tone": "non_alarmist",
+        "guidance": "Develop skills and meditative routines aligned with the element and lord of Karakamsha.",
+        "safe_practices": ["Contemplative study", "Ethical mastery of one's natural calling"],
+        "gemstone_guardrail": "Follow standard D-1 Parashari gemstone exclusions."
+      },
+      "provenance": {
+        "status": "classical_principle",
+        "tradition": "Jaimini Sutras Tradition",
+        "source_book": "Jaimini Karakamsha Tradition",
+        "source_reference": "Karakamsha Talent & Spiritual Inclination Principle"
+      },
+      "confidence": 0.92
+    },
+    {
+      "id": "jaimini_arudha_lagna_status_and_11th",
+      "system": "vedic",
+      "sub_system": "jaimini",
+      "domain": "wealth",
+      "topic_tags": ["jaimini", "arudha_lagna", "al", "status", "gains"],
+      "title": "Arudha Lagna (AL) Public Image & 11th/2nd from AL Gains",
+      "triggers": {
+        "jaimini_pada": "Arudha Lagna",
+        "field": "arudha_lagna_rashi",
+        "houses_from_al": [1, 2, 3, 6, 10, 11]
+      },
+      "classical_synthesis": "Arudha Lagna (`AL`) reflects how the world perceives the native's external standing and financial reach: benefics in 2nd from AL and planets/Rashi Drishti activating the 11th from AL support material prosperity, while 3rd/6th from AL reveal competitive courage.",
+      "cancellations": [
+        "Malefics in 3rd or 6th from AL often confer strong material drive and resilience against competition rather than loss."
+      ],
+      "conflict_notes": "Distinguish internal wellbeing (Lagna) from external reputation and cash flow (AL) when a native feels inwardly stressed despite outward success.",
+      "remedy_or_guidance": {
+        "tone": "non_alarmist",
+        "guidance": "Keep personal well-being grounded so public ambition (AL) aligns sustainably with inner peace.",
+        "safe_practices": ["Balanced work-rest boundaries", "Transparent reputation management"],
+        "gemstone_guardrail": "Maintain conservative D-1 gemstone gating."
+      },
+      "provenance": {
+        "status": "classical_principle",
+        "tradition": "Jaimini Sutras Tradition",
+        "source_book": "Jaimini Pada & Arudha Tradition",
+        "source_reference": "Arudha Lagna Material Standing Principle"
+      },
+      "confidence": 0.92
+    },
+    {
+      "id": "jaimini_rashi_drishti_sign_aspects",
+      "system": "vedic",
+      "sub_system": "jaimini",
+      "domain": "general",
+      "topic_tags": ["jaimini", "rashi_drishti", "rashi_aspects", "movable_fixed_dual"],
+      "title": "Jaimini Rashi Drishti (Movable, Fixed & Dual Sign Aspects)",
+      "triggers": {
+        "field": "rashi_aspects",
+        "sign_modalities": ["movable", "fixed", "dual"]
+      },
+      "classical_synthesis": "Unlike Parashari planetary aspects, Jaimini Rashi Drishti works uniformly by sign modality: Movable signs aspect all Fixed signs except the adjacent one; Fixed signs aspect all Movable signs except the adjacent one; Dual signs aspect the other three Dual signs.",
+      "cancellations": [
+        "Always check FactPack `jaimini.rashi_aspects` directly rather than estimating adjacency mentally."
+      ],
+      "conflict_notes": "Explain clearly when a planet supports a house via Jaimini Rashi Drishti even without a Parashari planetary aspect.",
+      "remedy_or_guidance": {
+        "tone": "non_alarmist",
+        "guidance": "Use Rashi Drishti connections between key signs (AL, UL, Karakamsha, Dasha sign) to spot cross-domain support.",
+        "safe_practices": ["Holistic multi-system reading without panic"],
+        "gemstone_guardrail": "Standard D-1 Parashari safety exclusions apply."
+      },
+      "provenance": {
+        "status": "classical_principle",
+        "tradition": "Jaimini Sutras Tradition",
+        "source_book": "Jaimini Sign Aspect Tradition",
+        "source_reference": "Chara-Sthira-Dwiswabhava Rashi Drishti Principle"
+      },
+      "confidence": 0.95
+    },
+    {
+      "id": "jaimini_chara_dasha_event_timing",
+      "system": "vedic",
+      "sub_system": "jaimini",
+      "domain": "timing",
+      "topic_tags": ["jaimini", "chara_dasha", "timing", "mahadasha_rashi"],
+      "title": "Jaimini Chara Dasha Timing via Rashi Activation & Karakas",
+      "triggers": {
+        "field": "active_chara_dasha",
+        "fields": ["mahadasha_rashi", "antardasha_rashi"]
+      },
+      "classical_synthesis": "Jaimini Chara Dasha activates the houses, planets, Arudhas, and Chara Karakas placed in—or aspected via Rashi Drishti by—the running Mahadasha and Antardasha sign: signs aspecting AmK/10th from AL spark career shifts, while signs touching DK/UL/7th stimulate marriage.",
+      "cancellations": [
+        "Use Chara Dasha as an independent cross-check alongside Vimshottari Dasha; high convergence across both raises timing confidence."
+      ],
+      "conflict_notes": "Never confuse Chara Dasha (sign-based) with Vimshottari Dasha (planet-based) in timing citations.",
+      "remedy_or_guidance": {
+        "tone": "non_alarmist",
+        "guidance": "Compare Chara Dasha sign themes with active Vimshottari Antardasha to confirm upcoming seasonal opportunities.",
+        "safe_practices": ["Timed goal reviews around Chara Antardasha boundaries"],
+        "gemstone_guardrail": "Standard D-1 Parashari exclusions govern all gemstones."
+      },
+      "provenance": {
+        "status": "classical_principle",
+        "tradition": "Jaimini Sutras (K.N. Rao Tradition)",
+        "source_book": "Jaimini Chara Dasha Timing Tradition",
+        "source_reference": "Sign-Based Dasha Activation & Karaka Aspect Principle"
+      },
+      "confidence": 0.93
+    },
+    {
+      "id": "jaimini_argala_intervention_support",
+      "system": "vedic",
+      "sub_system": "jaimini",
+      "domain": "general",
+      "topic_tags": ["jaimini", "argala", "virodhargala", "support"],
+      "title": "Jaimini Argala (Intervention) & Virodhargala Balance",
+      "triggers": {
+        "houses_rel_target": [2, 4, 11, 5],
+        "virodha": [12, 10, 3, 9]
+      },
+      "classical_synthesis": "In Jaimini, planets in the 2nd, 4th, 11th (and 5th) from a sign/karaka exert decisive intervention (Argala) that shapes resources, comfort, and gains—modified or obstructed (Virodhargala) by planets in the 12th, 10th, 3rd (and 9th).",
+      "cancellations": [
+        "Even a planet with low D-1 house strength gains practical momentum when supported by unobstructed benefic Argala from 2nd/4th/11th."
+      ],
+      "conflict_notes": "Explain Argala intuitively as supporting contributors (resources, home base, allies) rather than technical jargon alone.",
+      "remedy_or_guidance": {
+        "tone": "non_alarmist",
+        "guidance": "Strengthen everyday support structures (mentors, cash reserve, stable routine) around key chart focal points.",
+        "safe_practices": ["Building collaborative support networks"],
+        "gemstone_guardrail": "Follow standard D-1 gemstone gating."
+      },
+      "provenance": {
+        "status": "classical_principle",
+        "tradition": "Jaimini Sutras Tradition",
+        "source_book": "Jaimini Argala Intervention Tradition",
+        "source_reference": "Primary Argala & Virodhargala Principle"
+      },
+      "confidence": 0.90
+    },
+    {
+      "id": "jaimini_parashari_convergence_reconciliation",
+      "system": "vedic",
+      "sub_system": "jaimini",
+      "domain": "timing",
+      "topic_tags": ["jaimini", "parashari", "convergence", "reconciliation"],
+      "title": "Reconciling Parashari Vimshottari & Jaimini Chara Signals",
+      "triggers": {
+        "systems": ["parashari", "jaimini"],
+        "convergence": true
+      },
+      "classical_synthesis": "When Vimshottari Dasha and Jaimini Chara Dasha both illuminate the same life domain (e.g., 10th house/lord in Parashari plus AmK/10th-from-AL in Chara Dasha), event manifestation becomes clear and decisive; divergence points to mixed internal vs. external pacing.",
+      "cancellations": [
+        "If Parashari promises delayed success while Jaimini shows strong AL/AmK timing, external career responsibility often arrives alongside inner adjustment."
+      ],
+      "conflict_notes": "Explicitly honor both systems in the Convergence Judge synthesis instead of discarding the quieter signal.",
+      "remedy_or_guidance": {
+        "tone": "non_alarmist",
+        "guidance": "Prepare steadily when one system lags and execute confidently when Parashari, KP, and Jaimini converge.",
+        "safe_practices": ["Balanced patience and readiness"],
+        "gemstone_guardrail": "Maintain conservative D-1 gemstone safety rules."
+      },
+      "provenance": {
+        "status": "classical_principle",
+        "tradition": "Integrated Parashari-Jaimini Tradition",
+        "source_book": "K.N. Rao Integrated Jyotisha Method",
+        "source_reference": "Multi-System Dasha Convergence Principle"
+      },
+      "confidence": 0.92
+    }
+  ]
+}

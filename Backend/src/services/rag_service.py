@@ -16,6 +16,10 @@ from src.integrations.gemini_client import EmbeddingProvider
 from src.models.ai_knowledge import ASTRO_DOMAINS, ASTRO_SYSTEMS, AstrologicalRule, CaseStudy
 from src.repositories.case_study_repo import CaseStudyRepository
 from src.repositories.rag_repo import AstrologicalRuleRepository
+from src.services.kb_rule_schema import (
+    compute_rule_metadata_boost,
+    extract_structured_rule_metadata,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -89,16 +93,34 @@ def format_rule_for_embedding(
     source_reference: str = "",
 ) -> str:
     """Build deterministic canonical embedding representation for an ``AstrologicalRule``."""
-    compact_cond = json.dumps(condition_json, sort_keys=True, separators=(",", ":"))
+    meta = extract_structured_rule_metadata(condition_json)
+    sub_system = meta["sub_system"] or system
+    topic_tags = meta["topic_tags"]
+    triggers = meta["triggers"] or condition_json
+    cancellations = meta["cancellations"]
+    conflict_notes = meta["conflict_notes"]
+    remedy = meta["remedy_or_guidance"]
+
+    compact_cond = json.dumps(triggers, sort_keys=True, separators=(",", ":"))
     source_label = (
         f"{source_book} ({source_reference})" if source_reference.strip() else source_book
     )
-    return (
-        f"[{system} | {domain}] {title}. "
-        f"Condition: {compact_cond}. "
-        f"Effect: {effect_text}. "
-        f"Source: {source_label}."
-    )
+    parts = [
+        f"[{system} | {sub_system} | {domain}] {title}.",
+    ]
+    if topic_tags:
+        parts.append(f"Tags: {', '.join(topic_tags)}.")
+    parts.append(f"Condition: {compact_cond}.")
+    parts.append(f"Effect: {effect_text}.")
+    if cancellations:
+        parts.append(f"Cancellations: {' '.join(cancellations)}.")
+    if conflict_notes:
+        parts.append(f"Conflict Notes: {conflict_notes}.")
+    guidance_text = str(remedy.get("guidance") or "").strip() if isinstance(remedy, dict) else ""
+    if guidance_text:
+        parts.append(f"Guidance: {guidance_text}.")
+    parts.append(f"Source: {source_label}.")
+    return " ".join(parts)
 
 
 def compute_rrf_scores(
@@ -188,6 +210,7 @@ class HybridRAGService:
         limit: int = 10,
         candidate_limit: int = 30,
         rrf_k: int = 60,
+        signal_tokens: Sequence[str] | None = None,
     ) -> HybridSearchOutput:
         """Search approved rules via dense HNSW cosine + sparse TSVECTOR legs fused with RRF."""
         cleaned_query = query.strip()
@@ -238,7 +261,8 @@ class HybridRAGService:
             dense_similarities={item.rule_id: item.cosine_similarity for item in dense_candidates},
             sparse_bm25_scores={item.rule_id: item.bm25_score for item in sparse_candidates},
         )
-        top_entries = fused[:limit]
+        hydrate_count = max(limit * 2, limit) if signal_tokens else limit
+        top_entries = fused[:hydrate_count]
 
         rules_by_id = await repo.get_many_by_ids([entry.rule_id for entry in top_entries])
         hits: list[HybridSearchHit] = []
@@ -246,16 +270,29 @@ class HybridRAGService:
             rule = rules_by_id.get(entry.rule_id)
             if rule is None:
                 continue
+            boost = (
+                compute_rule_metadata_boost(
+                    condition_json=rule.condition_json,
+                    system=rule.system,
+                    domain=rule.domain,
+                    signal_tokens=signal_tokens,
+                )
+                if signal_tokens
+                else 0.0
+            )
             hits.append(
                 HybridSearchHit(
                     rule=rule,
-                    rrf_score=entry.rrf_score,
+                    rrf_score=round(entry.rrf_score + boost, 6),
                     dense_rank=entry.dense_rank,
                     sparse_rank=entry.sparse_rank,
                     dense_similarity=entry.dense_similarity,
                     sparse_bm25_score=entry.sparse_bm25_score,
                 )
             )
+        if signal_tokens:
+            hits.sort(key=lambda h: (-h.rrf_score, str(h.rule.id)))
+        hits = hits[:limit]
 
         total_ms = (time.perf_counter() - t0) * 1000.0
         return HybridSearchOutput(

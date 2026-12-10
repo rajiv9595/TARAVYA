@@ -1,0 +1,129 @@
+{
+  "pack": "08_western_modern_transits",
+  "rules": [
+    {
+      "id": "western_saturn_return",
+      "system": "western",
+      "sub_system": "western",
+      "domain": "timing",
+      "topic_tags": ["western", "saturn_return", "maturity", "cycle"],
+      "title": "Western Saturn Return (~29.5 Year Maturity Cycle)",
+      "triggers": {
+        "transit_planet": "Saturn",
+        "natal_point": "Saturn",
+        "aspect": "Conjunction",
+        "orb_deg": 3.0
+      },
+      "classical_synthesis": "Transiting Saturn conjoining its natal degree realigns career structures, personal boundaries, and long-term commitments—rewarding authentic accountability while dismantling unsustainable habits.",
+      "cancellations": [
+        "Disciplined prior preparation turns Saturn Return into major milestone consolidation (marriage, home, or leadership promotion)."
+      ],
+      "conflict_notes": "Present Saturn Return as a constructive coming-of-age milestone alongside Vedic Saturn transit bindus.",
+      "remedy_or_guidance": {
+        "tone": "non_alarmist",
+        "guidance": "Commit to authentic long-term responsibilities and release draining obligations calmly.",
+        "safe_practices": ["Structured life-audit journaling", "Patient perseverance"],
+        "gemstone_guardrail": "Follow TARAVYA Vedic D-1 gemstone gating strictly."
+      },
+      "provenance": {
+        "status": "classical_principle",
+        "tradition": "Hellenistic & Modern Western Transit Tradition",
+        "source_book": "Western Planetary Cycle Compendium",
+        "source_reference": "29.5-Year Saturn Return Maturity Principle"
+      },
+      "confidence": 0.93
+    },
+    {
+      "id": "western_grand_trine",
+      "system": "western",
+      "sub_system": "western",
+      "domain": "general",
+      "topic_tags": ["western", "grand_trine", "aspects"],
+      "title": "Western Grand Trine Elemental Flow",
+      "triggers": {
+        "pattern": "Grand Trine",
+        "aspect": "Trine",
+        "element_harmony": true
+      },
+      "classical_synthesis": "Three planets interlocked in mutual 120-degree Trines across a single element confer natural poise and fluency, reaching maximum productivity when stimulated by squares, oppositions, or active transits.",
+      "cancellations": [
+        "Watch gently against complacency; dynamic square transits activate Grand Trine talent into tangible output."
+      ],
+      "conflict_notes": "Use Western aspect geometry strictly as contextual nuance complementing sidereal Parashari/KP/Jaimini proofs.",
+      "remedy_or_guidance": {
+        "tone": "non_alarmist",
+        "guidance": "Set ambitious stretch targets so natural fluency converts into measurable achievements.",
+        "safe_practices": ["Deliberate stretch-goal habits"],
+        "gemstone_guardrail": "Follow D-1 Vedic gemstone rules."
+      },
+      "provenance": {
+        "status": "classical_principle",
+        "tradition": "Modern Western Aspect Tradition",
+        "source_book": "Western Aspect Pattern Compendium",
+        "source_reference": "Elemental Grand Trine Dynamic Principle"
+      },
+      "confidence": 0.88
+    },
+    {
+      "id": "western_t_square_apex",
+      "system": "western",
+      "sub_system": "western",
+      "domain": "career",
+      "topic_tags": ["western", "t_square", "aspect_pattern"],
+      "title": "Western T-Square Dynamic Tension & Apex Release",
+      "triggers": {
+        "pattern": "T-Square",
+        "aspects": ["Opposition", "Square"]
+      },
+      "classical_synthesis": "An opposition squared by a focal apex planet builds concentrated ambition and restlessness; constructive expression flows through the apex planet's house and conscious cultivation of the opposite release point.",
+      "cancellations": [
+        "Jupiter/Venus trines or disciplined focus redirect T-Square friction into remarkable drive."
+      ],
+      "conflict_notes": "Highlight the apex planet's constructive outlet rather than treating squares as obstacles.",
+      "remedy_or_guidance": {
+        "tone": "non_alarmist",
+        "guidance": "Channel restless drive intentionally through the apex house while cultivating balance in its opposite house.",
+        "safe_practices": ["Balanced stress-release routines"],
+        "gemstone_guardrail": "Do not prescribe gemstones from Western aspects alone."
+      },
+      "provenance": {
+        "status": "classical_principle",
+        "tradition": "Modern Western Aspect Tradition",
+        "source_book": "Western Aspect Pattern Compendium",
+        "source_reference": "Focal Apex T-Square Channeling Principle"
+      },
+      "confidence": 0.89
+    },
+    {
+      "id": "western_jupiter_mc_transit",
+      "system": "western",
+      "sub_system": "western",
+      "domain": "career",
+      "topic_tags": ["western", "jupiter_mc", "midheaven", "transit"],
+      "title": "Transiting Jupiter Aspecting Natal Midheaven (MC)",
+      "triggers": {
+        "transit_planet": "Jupiter",
+        "natal_point": "MC",
+        "aspects": ["Conjunction", "Trine"]
+      },
+      "classical_synthesis": "Jupiter transiting across the Midheaven (10th cusp) expands public recognition, career opportunity, favorable mentorship, and institutional sponsorship within a tight orb.",
+      "cancellations": [
+        "Coordinate Jupiter-MC visibility with sidereal Dasha/D-10 support for best durable results."
+      ],
+      "conflict_notes": "Anchor exact degree/house wording to sidereal FactPack values while keeping MC insights supportive.",
+      "remedy_or_guidance": {
+        "tone": "non_alarmist",
+        "guidance": "Step into visible leadership, publish work, or pitch proposals during supportive Jupiter-10th cycles.",
+        "safe_practices": ["Confident ethical visibility"],
+        "gemstone_guardrail": "Keep D-1 Vedic gemstone rules authoritative."
+      },
+      "provenance": {
+        "status": "classical_principle",
+        "tradition": "Western Transit Tradition",
+        "source_book": "Western Angular Transit Synthesis",
+        "source_reference": "Jupiter-Midheaven Expansion Principle"
+      },
+      "confidence": 0.90
+    }
+  ]
+}

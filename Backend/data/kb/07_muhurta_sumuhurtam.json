@@ -1,0 +1,441 @@
+{
+  "pack": "07_muhurta_sumuhurtam",
+  "rules": [
+    {
+      "id": "muhurta_uttama_vs_shubha_tiering",
+      "system": "general",
+      "sub_system": "muhurta",
+      "domain": "timing",
+      "topic_tags": ["muhurta", "sumuhurtam", "uttama", "shubha", "v1_8_1"],
+      "title": "Sumuhurtam Two-Tier Classification: Uttama (Best) vs. Shubha (Good)",
+      "triggers": {
+        "sub_system": "muhurta",
+        "priest_tiers": ["uttama", "shubha"],
+        "methodology": "telugu_amanta_purohita_v1"
+      },
+      "classical_synthesis": "TARAVYA's Sumuhurtam engine separates clear classical eligibility from fine ranking: every window passing strict Stage-3 gates earns `Shubha (Good)` approval, while windows pairing Stage-3 purity with strong Stage-4 alignments (clean Panchaka, strong Bala Traya, Pushkara/Siddha/Abujha support) earn `Uttama (Best)`.",
+      "cancellations": [
+        "A `Shubha` window is fully priest-approved and safe to adopt whenever `Uttama` slots are unavailable on a family's preferred date."
+      ],
+      "conflict_notes": "Never present `Uttama` vs `Shubha` with anxiety-inducing numeric scores (/100) or alarmist `Caution` tags; explain highlights calmly in plain English.",
+      "remedy_or_guidance": {
+        "tone": "non_alarmist",
+        "guidance": "Choose an `Uttama` slot when schedules permit, and adopt `Shubha` windows confidently whenever they fit family travel and ceremony needs.",
+        "safe_practices": ["Begin auspicious ceremonies with brief Sankalpam and Ganesha prayer"],
+        "gemstone_guardrail": "Muhurta timing relies on Panchanga & Lagna purity rather than gemstones."
+      },
+      "provenance": {
+        "status": "regional_convention",
+        "tradition": "Telugu Amanta Purohita Convention (TARAVYA v1.8.1)",
+        "source_book": "TARAVYA Muhurta Methodology Specification",
+        "source_reference": "Two-Tier Uttama & Shubha Priest Classification"
+      },
+      "confidence": 0.96
+    },
+    {
+      "id": "muhurta_telugu_amanta_calendar_system",
+      "system": "general",
+      "sub_system": "muhurta",
+      "domain": "timing",
+      "topic_tags": ["muhurta", "telugu_amanta", "amanta_masa", "panchanga"],
+      "title": "Telugu Amanta Lunar Month System & Observer-Exact Panchanga",
+      "triggers": {
+        "sub_system": "muhurta",
+        "calendar_system": "amanta",
+        "sunrise_anchored": true
+      },
+      "classical_synthesis": "Under the Telugu / South Indian Amanta system (`amanta_masa`), each lunar month runs from Shukla Pratipada through Amavasya anchored to the observer's exact local sunrise, governing Vivaha Masas, Griha Pravesh seasons, Adhika Masa, and festivals like Ugadi and Ashwin-Amanta Dhanteras.",
+      "cancellations": [
+        "Note transparently when Purnimanta (North Indian) calendars label the same Krishna-Paksha date under the next month name (e.g., Dhanteras is Ashwin Krishna Trayodashi in Amanta and Kartika Krishna Trayodashi in Purnimanta)."
+      ],
+      "conflict_notes": "Clarify regional calendar differences respectfully without claiming a single universal calendar across all Indian regions.",
+      "remedy_or_guidance": {
+        "tone": "non_alarmist",
+        "guidance": "Consult your local family Purohita if your family follows a Purnimanta or regional variant alongside Telugu Amanta.",
+        "safe_practices": ["Verifying local city coordinates for exact sunrise & Lagna windows"],
+        "gemstone_guardrail": "Not applicable to Muhurta Panchanga selection."
+      },
+      "provenance": {
+        "status": "regional_convention",
+        "tradition": "Telugu / South Indian Amanta Panchanga Tradition",
+        "source_book": "Telugu Amanta Panchanga & Muhurta Practice",
+        "source_reference": "Sunrise-Anchored Amanta Masa & Festival Parity"
+      },
+      "confidence": 0.95
+    },
+    {
+      "id": "muhurta_ashtama_shuddhi_empty_8th",
+      "system": "vedic",
+      "sub_system": "muhurta",
+      "domain": "timing",
+      "topic_tags": ["muhurta", "ashtama_shuddhi", "8th_house", "lagna"],
+      "title": "Ashtama Shuddhi (Pure 8th House in the Electional Lagna Chart)",
+      "triggers": {
+        "sub_system": "muhurta",
+        "house": 8,
+        "condition": "empty_or_malefic_free"
+      },
+      "classical_synthesis": "Ashtama Shuddhi—ensuring the 8th house of the rising Muhurta Lagna is free from planetary occupation, especially malefics—protects ceremonies like Marriage, Griha Pravesh, New Vehicle, and Land Purchase against sudden obstacles and sustains longevity.",
+      "cancellations": [
+        "On routine commercial or general days under `telugu_amanta_purohita_v1`, an unafflicted benefic in H8 ranks lower as an advisory rather than invalidating an otherwise good day, though malefics in H8 remain blocked across all 7 occasions."
+      ],
+      "conflict_notes": "Highlight `Empty 8th House (Ashtama Shuddhi)` clearly as one of the premier auspicious highlights on qualifying Sumuhurtam windows.",
+      "remedy_or_guidance": {
+        "tone": "non_alarmist",
+        "guidance": "Prefer Lagna windows with an empty 8th house for lasting peace and smooth execution.",
+        "safe_practices": ["Starting ceremonial rituals strictly inside the clean Lagna boundaries"],
+        "gemstone_guardrail": "Not applicable to electional Lagna windows."
+      },
+      "provenance": {
+        "status": "classical_principle",
+        "tradition": "Classical Muhurta & Telugu Purohita Tradition",
+        "source_book": "Classical Lagna Shuddhi Tradition",
+        "source_reference": "Ashtama Shuddhi Electional Lagna Principle"
+      },
+      "confidence": 0.96
+    },
+    {
+      "id": "muhurta_vivaha_shuddha_saptama_bala_traya",
+      "system": "vedic",
+      "sub_system": "muhurta",
+      "domain": "relationships",
+      "topic_tags": ["muhurta", "marriage", "shuddha_saptama", "bala_traya", "guru_bala"],
+      "title": "Vivaha Lagna Purity (Shuddha Saptama) & Bala Traya (Guru, Surya, Chandra Bala)",
+      "triggers": {
+        "sub_system": "muhurta",
+        "event_type": "marriage",
+        "checks": ["empty_7th_house", "jamitra_clean", "guru_bala", "surya_bala", "chandra_bala"]
+      },
+      "classical_synthesis": "For Marriage elections (`Vivaha`), Shuddha Saptama requires an empty 7th house from Lagna and malefic-free 7th from Moon (`Jamitra`), supported by Bala Traya: Jupiter's strength (`Guru Bala`, houses 2/5/7/9/11 from Bride's Moon), Sun's strength (`Surya Bala`, 3/6/10/11 from Groom's Moon), and favorable Moon (`Chandra Bala`).",
+      "cancellations": [
+        "Weak Guru or Surya Bala positions (4, 8, 12) serve as Shanti-advisory Stage-4 checks when Chandrashtama and 1st-Paryaya Tarabala remain clean.",
+        "Note honestly that some commentaries permit a strong benefic in the 7th house, though TARAVYA follows strict empty-7th purity."
+      ],
+      "conflict_notes": "Report partner role (`bride`/`groom`) and Bala Traya status transparently without exaggerating secondary advisories.",
+      "remedy_or_guidance": {
+        "tone": "non_alarmist",
+        "guidance": "Choose Vivaha dates where both partners enjoy supportive Bala Traya and clean Tarabala whenever possible, or perform traditional Guru/Surya Shanti as guided by your Purohita.",
+        "safe_practices": ["Traditional pre-wedding Ganapati & Navagraha Shanti"],
+        "gemstone_guardrail": "Do not prescribe gemstones as substitutes for Vivaha Muhurta checks."
+      },
+      "provenance": {
+        "status": "regional_convention",
+        "tradition": "Telugu Amanta Vivaha Tradition",
+        "source_book": "Classical & Telugu Vivaha Muhurta Tradition",
+        "source_reference": "Shuddha Saptama & Bala Traya Evaluation"
+      },
+      "confidence": 0.95
+    },
+    {
+      "id": "muhurta_panchaka_rahita_meaning",
+      "system": "general",
+      "sub_system": "muhurta",
+      "domain": "timing",
+      "topic_tags": ["muhurta", "panchaka_rahita", "modulo_9"],
+      "title": "Panchaka Rahita Formula & Event-Specific Applicability",
+      "triggers": {
+        "sub_system": "muhurta",
+        "formula": "(Tithi + Vara + Nakshatra + Lagna) mod 9",
+        "adverse_remainders": {"1": "Mrityu", "2": "Agni", "4": "Raja", "6": "Chora", "8": "Roga"}
+      },
+      "classical_synthesis": "Panchaka Rahita evaluates the combined pulse of `(Tithi + Weekday + Nakshatra + Lagna) mod 9`: remainders `0, 3, 5, 7` represent clean Panchaka Rahita (`Shubha`), while `1 (Mrityu)`, `2 (Agni)`, `4 (Raja)`, `6 (Chora)`, and `8 (Roga)` warn against specific events (e.g., Agni Panchaka in Griha Pravesh, Chora/Mrityu in New Vehicle).",
+      "cancellations": [
+        "Remainders `3, 5, 7, 0` cleanly clear Panchaka Rahita.",
+        "Under `telugu_amanta_purohita_v1`, Panchaka acts as a strict gate for Marriage/Griha Pravesh/Land and as a Stage-4 ranking cue for routine occasions."
+      ],
+      "conflict_notes": "Acknowledge honestly that regional panchangas occasionally apply slightly different Dhruva offset constants; TARAVYA uses base `(T+V+N+L) mod 9` (`dhruva_constant=0`).",
+      "remedy_or_guidance": {
+        "tone": "non_alarmist",
+        "guidance": "Highlight clean Panchaka Rahita windows on ceremonial days while avoiding needless alarm over non-ceremonial activities.",
+        "safe_practices": ["Selecting `Panchaka Rahita` windows for major family milestones"],
+        "gemstone_guardrail": "Not applicable to Panchaka Rahita checks."
+      },
+      "provenance": {
+        "status": "regional_convention",
+        "tradition": "South Indian & Telugu Panchanga Practice",
+        "source_book": "Classical Panchaka Rahita Calculation Method",
+        "source_reference": "(T + V + N + L) mod 9 Convention & Event Scope"
+      },
+      "confidence": 0.94
+    },
+    {
+      "id": "muhurta_tarabala_paryaya_3_cycles",
+      "system": "vedic",
+      "sub_system": "muhurta",
+      "domain": "timing",
+      "topic_tags": ["muhurta", "tarabala", "paryaya", "nakshatra"],
+      "title": "Tarabala & 3-Paryaya Weighting (Vipat, Pratyak, Naidhana)",
+      "triggers": {
+        "sub_system": "muhurta",
+        "tarabala_groups": {"1_to_9": "strict", "10_to_18": "moderate", "19_to_27": "mild"}
+      },
+      "classical_synthesis": "Counting from birth Janma Nakshatra to the Muhurta Moon's Nakshatra modulo 9 yields nine Taras (`Janma, Sampat, Vipat, Kshema, Pratyak, Sadhaka, Naidhana, Mitra, Parama Mitra`). Classical Purohita practice weights adverse Taras (`3 Vipat, 5 Pratyak, 7 Naidhana`) strictly in the 1st Paryaya (stars 1-9) and mildly in 2nd/3rd cycles.",
+      "cancellations": [
+        "Even Taras in the 2nd (10-18) or 3rd (19-27) Paryaya carry progressively milder weight under `telugu_amanta_purohita_v1`, whereas 1st-Paryaya `{3, 5, 7}` remain hard blocks.",
+        "Janma Tara (1) is allowed for routine/vehicle occasions while guarded for Marriage and Griha Pravesh."
+      ],
+      "conflict_notes": "Conservative family customs (`telugu_amanta_conservative_v1`) reject `{3, 5, 7}` uniformly across all 27 stars.",
+      "remedy_or_guidance": {
+        "tone": "non_alarmist",
+        "guidance": "Aim for Sampat (2), Kshema (4), Sadhaka (6), Mitra (8), or Parama Mitra (9) Taras whenever choosing personal ceremonies.",
+        "safe_practices": ["Verifying accurate Janma Nakshatra of the primary native"],
+        "gemstone_guardrail": "Not applicable to Tarabala."
+      },
+      "provenance": {
+        "status": "regional_convention",
+        "tradition": "Telugu Purohita Tarabala Convention",
+        "source_book": "Classical Tarabala & Paryaya Tradition",
+        "source_reference": "27-Star Three-Paryaya Weighting Principle"
+      },
+      "confidence": 0.95
+    },
+    {
+      "id": "muhurta_chandrabala_paksha_review",
+      "system": "vedic",
+      "sub_system": "muhurta",
+      "domain": "timing",
+      "topic_tags": ["muhurta", "chandrabala", "paksha", "chandrashtama", "v1_8_1"],
+      "title": "Chandrabala & Paksha-Dependent Allowance (Shukla vs. Krishna)",
+      "triggers": {
+        "sub_system": "muhurta",
+        "base_good": [1, 3, 6, 7, 10, 11],
+        "shukla_extra": [2, 5, 9],
+        "krishna_extra": [4, 12],
+        "always_blocked": [8]
+      },
+      "classical_synthesis": "Transiting Moon from natal Janma Rashi in houses `1, 3, 6, 7, 10, 11` grants classic Chandrabala. Under the `telugu_amanta_purohita_v1` Paksha refinement, waxing Shukla Paksha also admits houses `2, 5, 9` and Krishna Paksha admits `4, 12`, while the 8th house (`Chandrashtama`) remains strictly avoided for major ceremonies.",
+      "cancellations": [
+        "Conservative profile (`telugu_amanta_conservative_v1`) and strict Purohita mode keep only the classic `{1, 3, 6, 7, 10, 11}` set.",
+        "Chandrashtama (8th) is never bypassed on Marriage or Griha Pravesh."
+      ],
+      "conflict_notes": "Explain clearly why `2, 5, 9` (Shukla) or `4, 12` (Krishna) are accepted as `Shubha` under the default Telugu Purohita profile.",
+      "remedy_or_guidance": {
+        "tone": "non_alarmist",
+        "guidance": "During Chandrashtama days, postpone major new beginnings cleanly to a nearby `Uttama` or `Shubha` window.",
+        "safe_practices": ["Choosing high-Chandrabala days for travel and ceremonies"],
+        "gemstone_guardrail": "Never substitute Pearl for Chandrabala."
+      },
+      "provenance": {
+        "status": "regional_convention",
+        "tradition": "Telugu Purohita Paksha Chandrabala Practice",
+        "source_book": "TARAVYA Practitioner Muhurta Review",
+        "source_reference": "Shukla 2-5-9 & Krishna 4-12 Chandrabala Convention"
+      },
+      "confidence": 0.94
+    },
+    {
+      "id": "muhurta_bhadra_vasa_mrityuloka",
+      "system": "general",
+      "sub_system": "muhurta",
+      "domain": "timing",
+      "topic_tags": ["muhurta", "vishti", "bhadra_vasa", "mrityuloka"],
+      "title": "Vishti Karana & Bhadra Vasa (Mrityuloka Block vs. Swarga/Patala)",
+      "triggers": {
+        "sub_system": "muhurta",
+        "karana": "Vishti",
+        "realms": ["mrityuloka", "swarga", "patala"]
+      },
+      "classical_synthesis": "Vishti (Bhadra) Karana is not rejected blindly—classical Bhadra Vasa classifies Moon's Rashi during Vishti into Mrityuloka (Earth — strictly fatal for auspicious events), Swarga (Heaven), or Patala (Netherworld — benign/caution depending on occasion strictness).",
+      "cancellations": [
+        "When Bhadra resides in Swarga or Patala, minor/commercial undertakings are less disrupted than during Mrityuloka Bhadra, though Marriage and Griha Pravesh still avoid Bhadra altogether."
+      ],
+      "conflict_notes": "Explain calmly in plain English ('Earthly Bhadra period') instead of raw technical codes when a day fails due to Mrityuloka Bhadra.",
+      "remedy_or_guidance": {
+        "tone": "non_alarmist",
+        "guidance": "Wait until the Vishti Karana span ends before performing key auspicious rituals.",
+        "safe_practices": ["Scheduling ceremony start after Vishti Karana concludes"],
+        "gemstone_guardrail": "Not applicable."
+      },
+      "provenance": {
+        "status": "classical_principle",
+        "tradition": "Classical Muhurta Karana Tradition",
+        "source_book": "Classical Bhadra Vasa Doctrine",
+        "source_reference": "Moon-Rashi Based Mrityuloka, Swarga & Patala Bhadra"
+      },
+      "confidence": 0.94
+    },
+    {
+      "id": "muhurta_daily_rahu_yamagandam_durmuhurtam_varjyam",
+      "system": "general",
+      "sub_system": "muhurta",
+      "domain": "timing",
+      "topic_tags": ["muhurta", "rahu_kalam", "yamagandam", "durmuhurtam", "varjyam"],
+      "title": "Daily Time Carve-Outs: Rahu Kalam, Yamagandam, Durmuhurtam & Varjyam",
+      "triggers": {
+        "sub_system": "muhurta",
+        "daily_exclusions": ["rahu_kalam", "yamagandam", "durmuhurtam", "varjyam", "gulika_kalam"]
+      },
+      "classical_synthesis": "TARAVYA's exact Muhurta slicer cuts away daily local sunrise/sunset-anchored Rahu Kalam, Yamagandam, Durmuhurtam, and Nakshatra Varjyam (Tyajya) intervals so every published Sumuhurtam window guarantees pure start-to-end minutes.",
+      "cancellations": [
+        "Under `telugu_amanta_purohita_v1`, Gulika Kalam is blocked on Marriage/Griha Pravesh while treated as an advisory on routine events, unlike Rahu/Yamagandam/Durmuhurtam/Varjyam which stay cleanly sliced out."
+      ],
+      "conflict_notes": "If a Lagna spans across a Rahu Kalam slot, only the clean non-overlapping slice(s) are presented—so surrounding hours remain usable.",
+      "remedy_or_guidance": {
+        "tone": "non_alarmist",
+        "guidance": "Follow the exact `From HH:MM - To HH:MM` start and end boundaries computed for your city.",
+        "safe_practices": ["Completing core Sankalpam before any upcoming Rahu Kalam or Varjyam boundary"],
+        "gemstone_guardrail": "Not applicable."
+      },
+      "provenance": {
+        "status": "regional_convention",
+        "tradition": "South Indian & Telugu Panchanga Practice",
+        "source_book": "Telugu Daily Muhurta Slicing Practice",
+        "source_reference": "Sunrise-Anchored Daily Kala Carve-Out Standards"
+      },
+      "confidence": 0.96
+    },
+    {
+      "id": "muhurta_abujha_self_auspicious_days",
+      "system": "general",
+      "sub_system": "muhurta",
+      "domain": "timing",
+      "topic_tags": ["muhurta", "abujha", "ugadi", "akshaya_tritiya", "vijayadashami", "dhanteras"],
+      "title": "Abujha Muhurtas (Self-Auspicious Traditional Days)",
+      "triggers": {
+        "sub_system": "muhurta",
+        "festivals": ["Ugadi", "Akshaya Tritiya", "Vijayadashami", "Dhanteras", "Bali Pratipada"]
+      },
+      "classical_synthesis": "Classical tradition honors Sade-Teen Abujha days—Ugadi (Chaitra S1), Akshaya Tritiya (Vaishakha S3), Vijayadashami (Ashwin S10), Bali Pratipada morning (Kartika S1), plus Ashwin Krishna Trayodashi Dhanteras—as naturally elevated windows for gold, business, vehicles, and constructive beginnings.",
+      "cancellations": [
+        "Even on Abujha days, TARAVYA continues to respect eclipse blackouts and exact local Rahu Kalam / Varjyam slice boundaries."
+      ],
+      "conflict_notes": "Evaluate Abujha days strictly using sunrise-anchored `amanta_masa` and exact `tithi_number`.",
+      "remedy_or_guidance": {
+        "tone": "non_alarmist",
+        "guidance": "Pair Abujha dates with clean non-Rahu-Kalam Lagna windows for calm, confident ceremonies.",
+        "safe_practices": ["Morning prayer and charity on traditional festival days"],
+        "gemstone_guardrail": "Not applicable."
+      },
+      "provenance": {
+        "status": "regional_convention",
+        "tradition": "Telugu Amanta & Pan-Indian Festival Practice",
+        "source_book": "Classical Sade-Teen Abujha Tradition",
+        "source_reference": "Amanta Sunrise-Anchored Abujha Festival Matching"
+      },
+      "confidence": 0.95
+    },
+    {
+      "id": "muhurta_griha_pravesh_vastu_kalasha",
+      "system": "vedic",
+      "sub_system": "muhurta",
+      "domain": "timing",
+      "topic_tags": ["muhurta", "griha_pravesh", "kalasha_chakra", "door_facing", "house_entry"],
+      "title": "Griha Pravesh Rules: Entry Type, Fixed Lagna, Kalasha Chakra & Door Facing",
+      "triggers": {
+        "sub_system": "muhurta",
+        "event_type": "griha_pravesh",
+        "factors": ["fixed_or_dual_lagna", "kalasha_chakra", "door_facing", "house_entry_type"]
+      },
+      "classical_synthesis": "Housewarming (`Griha Pravesh`) favors Fixed/Dual Lagnas (Taurus, Leo, Scorpio, Aquarius, Gemini, Virgo), auspicious Shukla/early-Krishna Tithis, clean Ashtama Shuddhi, and non-Chaturmas / non-Guru-Shukra-Moudhya seasons, ranked gently by Kalasha Chakra and optional `door_facing` alignment.",
+      "cancellations": [
+        "`Nootana` (brand-new home) enforces stricter seasonal & Lagna rules than `Jeerna` (renovation entry) or `Dwandwa` (re-entry).",
+        "Kalasha Chakra acts as a ranking promoter toward `Uttama` rather than blocking otherwise valid days."
+      ],
+      "conflict_notes": "When `door_facing` is provided in `standard` mode, treat subtle directional Tithi/Sun mismatch as advisory; in conservative mode escalate strictly.",
+      "remedy_or_guidance": {
+        "tone": "non_alarmist",
+        "guidance": "Specify entry type (`nootana`, `jeerna`, or `dwandwa`) and optional main-door direction under More Options for tailored alignment.",
+        "safe_practices": ["Traditional Vastu Puja, boiling milk, and Ganesha worship on entry"],
+        "gemstone_guardrail": "Not applicable."
+      },
+      "provenance": {
+        "status": "regional_convention",
+        "tradition": "Telugu Amanta Griha Pravesh Practice",
+        "source_book": "Classical Vastu & Griha Pravesh Tradition",
+        "source_reference": "Fixed Lagna, Entry Type & Kalasha Chakra Standards"
+      },
+      "confidence": 0.94
+    },
+    {
+      "id": "muhurta_vehicle_gold_business_land",
+      "system": "general",
+      "sub_system": "muhurta",
+      "domain": "timing",
+      "topic_tags": ["muhurta", "new_vehicle", "business_opening", "gold_jewelry", "land_property"],
+      "title": "Commercial & Asset Muhurtas: Vehicle, Business, Gold & Property",
+      "triggers": {
+        "sub_system": "muhurta",
+        "event_types": ["new_vehicle", "business_opening", "gold_jewelry", "land_property"]
+      },
+      "classical_synthesis": "Movable and gentle Nakshatras (Ashwini, Rohini, Punarvasu, Pushya, Hasta, Swati, Anuradha, Shravana, Revati) with strong 11th/2nd/10th Lagna support lift Vehicle delivery, Business opening, and Gold acquisition, while Fixed Lagnas and Mridu/Dhruva stars anchor Land registration.",
+      "cancellations": [
+        "For routine commercial events (`new_vehicle`, `gold_jewelry`, `business_opening`), clean Abhijit Muhurta fallback windows and Tripushkara/Dwipushkara boosters expand family flexibility."
+      ],
+      "conflict_notes": "Keep Saturday open for `business_opening` (long-term trade endurance) under `telugu_amanta_purohita_v1`, while blocking Saturday on Vehicle/Gold/Land.",
+      "remedy_or_guidance": {
+        "tone": "non_alarmist",
+        "guidance": "Take keys, sign contracts, or complete auspicious payment strictly inside the selected Lagna window.",
+        "safe_practices": ["Simple gratitude prayer before vehicle pickup or shop opening"],
+        "gemstone_guardrail": "Not applicable."
+      },
+      "provenance": {
+        "status": "regional_convention",
+        "tradition": "Telugu Amanta Vyapara & Vahana Practice",
+        "source_book": "Applied Asset & Trade Muhurta Tradition",
+        "source_reference": "Event-Specific Nakshatra, Lagna & Weekday Matrix"
+      },
+      "confidence": 0.93
+    },
+    {
+      "id": "muhurta_eclipse_and_moudhya_blackouts",
+      "system": "vedic",
+      "sub_system": "muhurta",
+      "domain": "timing",
+      "topic_tags": ["muhurta", "eclipse", "moudhya", "balatva", "vriddhatva"],
+      "title": "Celestial Blackouts: Eclipses (+/-3d) & Guru/Shukra Moudhya",
+      "triggers": {
+        "sub_system": "muhurta",
+        "macro_blackouts": ["solar_lunar_eclipse_3d", "guru_moudhya", "shukra_moudhya", "balatva_vriddhatva"]
+      },
+      "classical_synthesis": "Solar/Lunar eclipse windows (+/-3 days) and planetary combustion (`Guru Moudhya` / `Shukra Moudhya`, plus 3 days pre-combustion Vriddhatva and 3 days post-rising Balatva) suspend major sacraments like Marriage and Griha Pravesh.",
+      "cancellations": [
+        "Eclipse windows never receive override via Dosha Bhanga; families should simply pick dates outside the blackout span."
+      ],
+      "conflict_notes": "Surface `avoid_reasons_plain` in calm, everyday language ('within 3 days of a lunar eclipse' or 'Jupiter is in combustion') with zero raw enum codes.",
+      "remedy_or_guidance": {
+        "tone": "non_alarmist",
+        "guidance": "Use Check My Date's automatic `View Nearest Good Date` suggestion whenever a chosen family date falls inside a celestial blackout.",
+        "safe_practices": ["Quiet prayer or charity during eclipse days"],
+        "gemstone_guardrail": "Not applicable."
+      },
+      "provenance": {
+        "status": "classical_principle",
+        "tradition": "Classical Muhurta & Ephemeris Tradition",
+        "source_book": "Classical Moudhya & Grahana Blackout Standards",
+        "source_reference": "Swiss Ephemeris Eclipse & Heliacal Combustion Bounds"
+      },
+      "confidence": 0.97
+    },
+    {
+      "id": "muhurta_check_my_date_calm_guidance",
+      "system": "general",
+      "sub_system": "muhurta",
+      "domain": "general",
+      "topic_tags": ["muhurta", "check_date", "avoid_date", "nearest_good_window"],
+      "title": "Calm 'Avoid Date' Explanation & Nearest Good Window Guidance",
+      "triggers": {
+        "sub_system": "muhurta",
+        "mode": "check_date",
+        "date_verdict": ["good_date", "avoid_date"]
+      },
+      "classical_synthesis": "When a family checks a specific calendar date (`Check My Date`), an `avoid_date` verdict offers 1-2 calm, everyday English reasons (such as Rikta Tithi, local eclipse span, or personal Chandrashtama) paired immediately with the closest `Uttama` or `Shubha` alternative window.",
+      "cancellations": [
+        "If every day inside a short search window is blocked by seasonal Chaturmas or Moudhya, explain the seasonal pause gently and suggest widening the date horizon."
+      ],
+      "conflict_notes": "Avoid alarming red-wall verdicts or unexplained failure jargon; keep all messaging reassuring and solution-oriented.",
+      "remedy_or_guidance": {
+        "tone": "non_alarmist",
+        "guidance": "Let the automatic `nearest_good_window` guide rescheduling smoothly onto the Turmeric-Cornered Patrika.",
+        "safe_practices": ["Consult elders/Purohita with the exported 1-page Sumuhurtam Patrika PDF"],
+        "gemstone_guardrail": "Not applicable."
+      },
+      "provenance": {
+        "status": "regional_convention",
+        "tradition": "TARAVYA Priest-Grade UX Standard",
+        "source_book": "TARAVYA Sumuhurtam v1.8 Guide",
+        "source_reference": "Check My Date Plain-Language Guidance Principle"
+      },
+      "confidence": 0.96
+    }
+  ]
+}
