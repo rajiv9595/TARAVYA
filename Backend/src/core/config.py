@@ -9,6 +9,7 @@ from typing import Annotated, Any, Literal, Self
 
 from pydantic import AliasChoices, Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+from sqlalchemy.engine import make_url
 
 
 class Settings(BaseSettings):
@@ -138,6 +139,19 @@ class Settings(BaseSettings):
     def _validate_database_url(cls, value: str) -> str:
         if value.startswith(("postgres://", "postgresql://")):
             value = f"postgresql+asyncpg://{value.partition('://')[2]}"
+        if "sslmode=" in value:
+            url = make_url(value)
+            query = dict(url.query)
+            sslmode = query.pop("sslmode", None)
+            if isinstance(sslmode, tuple):
+                if len(sslmode) != 1:
+                    raise ValueError("DATABASE_URL must specify one sslmode value")
+                sslmode = sslmode[0]
+            if sslmode is not None:
+                if sslmode.lower() != "require":
+                    raise ValueError("DATABASE_URL only supports sslmode=require with asyncpg")
+                query.setdefault("ssl", "require")
+                value = url.set(query=query).render_as_string(hide_password=False)
         if not value.startswith("postgresql+asyncpg://"):
             raise ValueError(
                 "DATABASE_URL must use a PostgreSQL URL ('postgresql://...') or the asyncpg "
