@@ -1596,6 +1596,14 @@ class DeterministicStubLLMProvider:
             else:
                 for cand, kws in (
                     (
+                        "marriage",
+                        ("marriage", "spouse", "partner", "relationship", "love", "wedding"),
+                    ),
+                    (
+                        "dosha",
+                        ("dosha", "kaal sarp", "pitru", "shrapit", "kemadruma", "manglik"),
+                    ),
+                    (
                         "remedies",
                         (
                             "remedy",
@@ -1637,13 +1645,8 @@ class DeterministicStubLLMProvider:
                             "scholarship",
                         ),
                     ),
-                    (
-                        "marriage",
-                        ("marriage", "spouse", "partner", "relationship", "love", "wedding"),
-                    ),
                     ("finance", ("money", "wealth", "finance", "income", "debt", "investment")),
                     ("health", ("health", "illness", "medical", "recovery", "disease", "vitality")),
-                    ("dosha", ("dosha", "kaal sarp", "pitru", "shrapit", "kemadruma", "manglik")),
                     (
                         "timing",
                         ("when", "dasha", "transit", "gochar", "timing", "year", "varshaphal"),

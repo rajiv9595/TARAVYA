@@ -399,6 +399,272 @@ class OfflineConceptProjectedEncoder:
         return l2_normalize_vector(blended)
 
 
+@dataclass(frozen=True, slots=True)
+class RetrievalEvalQuery:
+    """Single labeled query inside the 3-bucket Hard Retrieval Ablation."""
+
+    query_id: str
+    bucket: str  # "A_lexical_jargon" | "B_colloquial_semantic" | "C_hybrid_multiconstraint"
+    query: str
+    expected_rule_code: str
+
+
+HARD_ABLATION_QUERIES: Final[tuple[RetrievalEvalQuery, ...]] = (
+    RetrievalEvalQuery(
+        "A1",
+        "A_lexical_jargon",
+        "Khara 22nd Drekkana 64th Navamsha double-malefic double-transit",
+        "dosha_khara_64navamsha_22drekkana",
+    ),
+    RetrievalEvalQuery(
+        "A2",
+        "A_lexical_jargon",
+        "Tajika Ithasala vs Ishrafa Deeptamsha orb",
+        "varshaphal_ithasala_yoga",
+    ),
+    RetrievalEvalQuery(
+        "A3",
+        "A_lexical_jargon",
+        "Kemadruma Bhanga 2nd 12th adjacent Moon Kendra aspect",
+        "dosha_kemadruma_cancellation",
+    ),
+    RetrievalEvalQuery(
+        "A4",
+        "A_lexical_jargon",
+        "Gochar Vedha Janma Rashi Sun-Saturn Moon-Mercury exception pairs",
+        "vedic_gochar_vedha_obstruction",
+    ),
+    RetrievalEvalQuery(
+        "A5",
+        "A_lexical_jargon",
+        "Varshesh Panchavargiya Bala five Tajika contenders",
+        "varshaphal_varshesh_panchavargiya",
+    ),
+    RetrievalEvalQuery(
+        "A6",
+        "A_lexical_jargon",
+        "Harsha Sarala Vimala dusthana Viparita Raja Yoga",
+        "vedic_viparita_raja_yoga",
+    ),
+    RetrievalEvalQuery(
+        "A7",
+        "A_lexical_jargon",
+        "Digbala directional strength Kendras Shadbala",
+        "vedic_shadbala_digbala_strength",
+    ),
+    RetrievalEvalQuery(
+        "A8",
+        "A_lexical_jargon",
+        "Prashna Muthasila Karyesha waxing Lagna lord",
+        "prashna_moon_lagna_karya",
+    ),
+    RetrievalEvalQuery(
+        "A9",
+        "A_lexical_jargon",
+        "Jaimini Upapada Lagna UL 2nd house sustenance",
+        "jaimini_upapada_lagna_marriage_sustenance",
+    ),
+    RetrievalEvalQuery(
+        "A10",
+        "A_lexical_jargon",
+        "Chara Sthira Dwiswabhava Rashi Drishti sign modality aspect",
+        "jaimini_rashi_drishti_sign_aspects",
+    ),
+    RetrievalEvalQuery(
+        "A11",
+        "A_lexical_jargon",
+        "Vishti Karana Bhadra Vasa Mrityuloka Swarga Patala",
+        "muhurta_bhadra_vasa_mrityuloka",
+    ),
+    RetrievalEvalQuery(
+        "A12",
+        "A_lexical_jargon",
+        "Panchaka Rahita Tithi Vara Nakshatra Lagna mod 9 Agni Chora",
+        "muhurta_panchaka_rahita_meaning",
+    ),
+    RetrievalEvalQuery(
+        "A13",
+        "A_lexical_jargon",
+        "Shukla 2 5 9 Krishna 4 12 Chandrashtama Paksha Chandrabala",
+        "muhurta_chandrabala_paksha_review",
+    ),
+    RetrievalEvalQuery(
+        "A14",
+        "A_lexical_jargon",
+        "KP Level A B C D house significator tiers star of occupants",
+        "kp_significator_tier_abcd_priority",
+    ),
+    RetrievalEvalQuery(
+        "B1",
+        "B_colloquial_semantic",
+        "feeling trapped in a dead end role with zero promotion or salary hike",
+        "vedic_sasa_mahapurusha",
+    ),
+    RetrievalEvalQuery(
+        "B2",
+        "B_colloquial_semantic",
+        "waking up panicking feeling all alone with nobody supporting me",
+        "dosha_kemadruma_cancellation",
+    ),
+    RetrievalEvalQuery(
+        "B3",
+        "B_colloquial_semantic",
+        "when will my court battle over unpaid money finally settle",
+        "kp_11th_sublord_fulfillment",
+    ),
+    RetrievalEvalQuery(
+        "B4",
+        "B_colloquial_semantic",
+        "buying an expensive ring or jewelry to bring luck",
+        "remedies_gemstone_strict_safety",
+    ),
+    RetrievalEvalQuery(
+        "B5",
+        "B_colloquial_semantic",
+        "my engagement keeps breaking and wedding dates keep slipping",
+        "kp_7th_sublord_marriage",
+    ),
+    RetrievalEvalQuery(
+        "B6",
+        "B_colloquial_semantic",
+        "repeated unexplained surgeries injuries or hospital scares every decade",
+        "dosha_khara_64navamsha_22drekkana",
+    ),
+    RetrievalEvalQuery(
+        "B7",
+        "B_colloquial_semantic",
+        "turning sudden workplace crises and backstabbing into huge windfalls",
+        "vedic_viparita_raja_yoga",
+    ),
+    RetrievalEvalQuery(
+        "B8",
+        "B_colloquial_semantic",
+        "constant fights with my dad and heavy inherited family pressure",
+        "dosha_pitru_sun_node_saturn",
+    ),
+    RetrievalEvalQuery(
+        "B9",
+        "B_colloquial_semantic",
+        "terrified Mars will ruin my wedding or domestic peace",
+        "dosha_manglik_bhanga_cancellations",
+    ),
+    RetrievalEvalQuery(
+        "B10",
+        "B_colloquial_semantic",
+        "applying for masters scholarship university overseas PhD fellowship",
+        "vedic_higher_education_9th_12th_research",
+    ),
+    RetrievalEvalQuery(
+        "B11",
+        "B_colloquial_semantic",
+        "climbing into director executive title and institutional recognition",
+        "vedic_d10_dasamsa_career_authority",
+    ),
+    RetrievalEvalQuery(
+        "B12",
+        "B_colloquial_semantic",
+        "moving into our new apartment boiling milk and doorway blessings",
+        "muhurta_griha_pravesh_vastu_kalasha",
+    ),
+    RetrievalEvalQuery(
+        "B13",
+        "B_colloquial_semantic",
+        "picked a bad calendar day and need a calming reschedule alternative",
+        "muhurta_check_my_date_calm_guidance",
+    ),
+    RetrievalEvalQuery(
+        "B14",
+        "B_colloquial_semantic",
+        "searching for deeper soul meaning and my inner spiritual calling",
+        "jaimini_atmakaraka_purpose_and_refinement",
+    ),
+    RetrievalEvalQuery(
+        "C1",
+        "C_hybrid_multiconstraint",
+        "worried about layoff pressure during Saturn transit and Sade Sati bindus",
+        "vedic_sade_sati_ashtakavarga_modulation",
+    ),
+    RetrievalEvalQuery(
+        "C2",
+        "C_hybrid_multiconstraint",
+        "getting burnt out near age 29 or thirty and Saturn return accountability",
+        "western_saturn_return",
+    ),
+    RetrievalEvalQuery(
+        "C3",
+        "C_hybrid_multiconstraint",
+        "can ethical habits and charitable donations Daan balance harsh Lal Kitab stress",
+        "lal_kitab_daan_conduct_remedy",
+    ),
+    RetrievalEvalQuery(
+        "C4",
+        "C_hybrid_multiconstraint",
+        "confused right now whether to launch a business today horary KP 249 ruling planets",
+        "kp_249_horary_ruling_planets",
+    ),
+    RetrievalEvalQuery(
+        "C5",
+        "C_hybrid_multiconstraint",
+        "year ahead business expansion and Muntha house strength in annual solar return",
+        "varshaphal_muntha_house",
+    ),
+    RetrievalEvalQuery(
+        "C6",
+        "C_hybrid_multiconstraint",
+        "slow corporate salary growth despite skills KP 10th cusp sublord earnings",
+        "kp_10th_sublord_vocation",
+    ),
+    RetrievalEvalQuery(
+        "C7",
+        "C_hybrid_multiconstraint",
+        "low confidence from weakened planet turning into late-blooming Neecha Bhanga comeback",
+        "vedic_neecha_bhanga_raja_yoga",
+    ),
+    RetrievalEvalQuery(
+        "C8",
+        "C_hybrid_multiconstraint",
+        "long-term spouse loyalty mutual respect and Kalatra 7th lord marriage harmony",
+        "vedic_kalatra_7th_lord_harmony",
+    ),
+    RetrievalEvalQuery(
+        "C9",
+        "C_hybrid_multiconstraint",
+        "when will career promotion happen via Jupiter Saturn double transit and dasha",
+        "vedic_double_transit_jupiter_saturn",
+    ),
+    RetrievalEvalQuery(
+        "C10",
+        "C_hybrid_multiconstraint",
+        "career rise timing with Jaimini Amatyakaraka AmK and AK Rajayoga",
+        "jaimini_amatyakaraka_career_axis",
+    ),
+    RetrievalEvalQuery(
+        "C11",
+        "C_hybrid_multiconstraint",
+        "difference between Uttama Best and Shubha Good priest tier in Sumuhurtam",
+        "muhurta_uttama_vs_shubha_tiering",
+    ),
+    RetrievalEvalQuery(
+        "C12",
+        "C_hybrid_multiconstraint",
+        "wedding Lagna empty 7th house Shuddha Saptama and Bala Traya Guru Surya",
+        "muhurta_vivaha_shuddha_saptama_bala_traya",
+    ),
+    RetrievalEvalQuery(
+        "C13",
+        "C_hybrid_multiconstraint",
+        "will marriage improve later when D-9 Navamsha dignity lifts a strained D-1 planet",
+        "vedic_d9_navamsha_strength_upgrade",
+    ),
+    RetrievalEvalQuery(
+        "C14",
+        "C_hybrid_multiconstraint",
+        "is Ugadi or Akshaya Tritiya an Abujha Muhurta under Telugu Amanta",
+        "muhurta_abujha_self_auspicious_days",
+    ),
+)
+
+
 @dataclass(slots=True)
 class _IndexedRuleEntry:
     rule: AstrologicalRule
@@ -409,12 +675,19 @@ class _IndexedRuleEntry:
 
 
 class InMemoryCorpusHybridRAGService(HybridRAGService):
-    """Production-parity in-memory Hybrid RAG running over all 100 validated JSON Rule Cards."""
+    """Production-parity in-memory Hybrid RAG running over validated JSON Rule Cards."""
 
-    def __init__(self, *, kb_dir: Path | None = None) -> None:
+    def __init__(
+        self,
+        *,
+        kb_dir: Path | None = None,
+        cards: Sequence[RuleCard] | None = None,
+    ) -> None:
         super().__init__(embedding_provider=DeterministicStubEmbeddingProvider())
         self._encoder = OfflineConceptProjectedEncoder()
-        self._cards: list[RuleCard] = load_kb_rule_cards(kb_dir=kb_dir)
+        self._cards: list[RuleCard] = (
+            list(cards) if cards is not None else load_kb_rule_cards(kb_dir=kb_dir)
+        )
         self._entries: list[_IndexedRuleEntry] = []
         self._meta_by_code: dict[str, dict[str, Any]] = {}
         self._initialized = False
@@ -1250,6 +1523,102 @@ async def run_golden_case_suite(
     summary["corpus_size"] = rag.corpus_size
     summary["fixture_integrity"] = integrity
     return summary
+
+
+async def evaluate_rule_cards_ablation(
+    cards: Sequence[RuleCard],
+    *,
+    queries: Sequence[RetrievalEvalQuery] = HARD_ABLATION_QUERIES,
+) -> dict[str, Any]:
+    """Run offline 42-query Dense / BM25 / Hybrid RRF + AI-2 boost ablation on any RuleCard list."""
+    rag = InMemoryCorpusHybridRAGService(cards=cards)
+    await rag.ensure_indexed()
+
+    corpus: list[tuple[UUID, RuleCard, dict[str, Any], list[float]]] = []
+    doc_texts: dict[UUID, str] = {}
+    code_by_id: dict[UUID, str] = {}
+    meta_by_id: dict[UUID, tuple[dict[str, Any], str, str]] = {}
+
+    for entry in rag._entries:
+        rid = entry.rule.id
+        cond = dict(entry.rule.condition_json or {})
+        card = next(c for c in rag._cards if c.id == entry.rule.rule_code)
+        corpus.append((rid, card, cond, entry.vector))
+        doc_texts[rid] = entry.sparse_text
+        code_by_id[rid] = entry.rule.rule_code
+        meta_by_id[rid] = (cond, entry.rule.system, entry.rule.domain)
+
+    hits = 0
+    rr_sum = 0.0
+    ndcg_sum = 0.0
+    boost_hits = 0
+    boost_rr_sum = 0.0
+    boost_ndcg_sum = 0.0
+
+    for item in queries:
+        q_vec = await rag._encoder.encode_query(item.query)
+        dense_ranked = sorted(
+            [
+                (rid, sum(a * b for a, b in zip(q_vec, r_vec, strict=True)))
+                for rid, _card, _cond, r_vec in corpus
+            ],
+            key=lambda pair: (-pair[1], str(pair[0])),
+        )
+        sparse_ranked = bm25_scores(item.query, doc_texts)
+        rrf_ranked = compute_rrf_scores(
+            [rid for rid, _ in dense_ranked[:20]],
+            [rid for rid, _ in sparse_ranked[:20]],
+            k=60,
+        )
+        hybrid_ids = [e.rule_id for e in rrf_ranked]
+        q_tokens = tokenize_benchmark_text(item.query)
+        boosted_ranked = sorted(
+            [
+                (
+                    entry.rule_id,
+                    entry.rrf_score
+                    + compute_rule_metadata_boost(
+                        condition_json=meta_by_id[entry.rule_id][0],
+                        system=meta_by_id[entry.rule_id][1],
+                        domain=meta_by_id[entry.rule_id][2],
+                        signal_tokens=q_tokens,
+                    ),
+                )
+                for entry in rrf_ranked[:15]
+            ],
+            key=lambda pair: (-pair[1], str(pair[0])),
+        )
+        boosted_ids = [rid for rid, _ in boosted_ranked]
+
+        top5_h = [code_by_id[i] for i in hybrid_ids[:5]]
+        if item.expected_rule_code in top5_h:
+            rank = top5_h.index(item.expected_rule_code) + 1
+            hits += 1
+            rr_sum += 1.0 / rank
+            ndcg_sum += 1.0 / math.log2(rank + 1)
+
+        top5_b = [code_by_id[i] for i in boosted_ids[:5]]
+        if item.expected_rule_code in top5_b:
+            b_rank = top5_b.index(item.expected_rule_code) + 1
+            boost_hits += 1
+            boost_rr_sum += 1.0 / b_rank
+            boost_ndcg_sum += 1.0 / math.log2(b_rank + 1)
+
+    denom = max(1, len(queries))
+    return {
+        "corpus_size": len(cards),
+        "query_count": len(queries),
+        "hybrid_rrf": {
+            "recall_at_5_pct": round((hits / denom) * 100.0, 2),
+            "mrr_at_5": round(rr_sum / denom, 4),
+            "ndcg_at_5": round(ndcg_sum / denom, 4),
+        },
+        "hybrid_rrf_ai2_boost": {
+            "recall_at_5_pct": round((boost_hits / denom) * 100.0, 2),
+            "mrr_at_5": round(boost_rr_sum / denom, 4),
+            "ndcg_at_5": round(boost_ndcg_sum / denom, 4),
+        },
+    }
 
 
 async def run_live_provider_parity(

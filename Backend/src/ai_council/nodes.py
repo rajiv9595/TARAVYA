@@ -7,6 +7,7 @@ import inspect
 import json
 import logging
 import re
+from collections.abc import Sequence
 from typing import Any, Final
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -183,6 +184,71 @@ def _coerce_str_list(raw: Any, *, max_items: int = 6, max_len: int = 240) -> lis
         if len(out) >= max_items:
             break
     return out
+
+
+def _select_balanced_cited_rules(
+    collected: list[dict[str, Any]],
+    *,
+    rag_systems_ordered: Sequence[str],
+    is_muhurta_ctx: bool,
+    max_rules: int = 8,
+) -> list[dict[str, Any]]:
+    """Reserve per-system/sub_system floor hits before filling remaining slots by RRF score."""
+    if len(collected) <= max_rules:
+        return list(collected)
+
+    ordered = sorted(collected, key=lambda item: float(item.get("rrf_score", 0.0)), reverse=True)
+    selected: list[dict[str, Any]] = []
+    seen_ids: set[str] = set()
+
+    def _pick(entry: dict[str, Any]) -> bool:
+        rid = str(entry.get("rule_id") or entry.get("rule_code") or id(entry))
+        if rid in seen_ids:
+            return False
+        seen_ids.add(rid)
+        selected.append(entry)
+        return True
+
+    # Guarantee Muhurta cards first when electional context or keywords are active.
+    if is_muhurta_ctx:
+        for entry in ordered:
+            if len(selected) >= min(2, max_rules):
+                break
+            if str(entry.get("sub_system") or "").lower() == "muhurta":
+                _pick(entry)
+
+    # Guarantee top hit per queried DB system, then distinct sub_system buckets (e.g. parashari + gochar/jaimini).
+    seen_buckets: set[tuple[str, str]] = {
+        (
+            str(item.get("system") or "").lower(),
+            str(item.get("sub_system") or "").lower(),
+        )
+        for item in selected
+    }
+    for sys_filter in rag_systems_ordered[:5]:
+        if len(selected) >= max(4, max_rules - 2):
+            break
+        for entry in ordered:
+            e_sys = str(entry.get("system") or "").lower()
+            e_sub = str(entry.get("sub_system") or e_sys).lower()
+            if e_sys == sys_filter and (e_sys, e_sub) not in seen_buckets and _pick(entry):
+                seen_buckets.add((e_sys, e_sub))
+                break
+
+    for entry in ordered:
+        if len(selected) >= max(5, max_rules - 2):
+            break
+        e_sys = str(entry.get("system") or "").lower()
+        e_sub = str(entry.get("sub_system") or e_sys).lower()
+        if (e_sys, e_sub) not in seen_buckets and _pick(entry):
+            seen_buckets.add((e_sys, e_sub))
+
+    for entry in ordered:
+        if len(selected) >= max_rules:
+            break
+        _pick(entry)
+
+    return selected
 
 
 def _filter_rules_for_specialist(
@@ -741,7 +807,15 @@ def make_council_nodes(
 
         # Tier 1: Strict (system, domain) across active specialist systems
         for sys_filter in rag_systems_ordered[:5]:
-            await _collect_pass(sys_filter=sys_filter, domain_filter=rag_domain, limit=5)
+            await _collect_pass(
+                sys_filter=sys_filter,
+                domain_filter=rag_domain,
+                limit=8 if sys_filter == "vedic" else 6,
+            )
+
+        # Supplementary non-alarmist remedy pass when anxious/remedy-seeking inside a Dosha turn
+        if domain == "dosha" and (state.get("compassionate_remedy_mode") or "remed" in msg_low):
+            await _collect_pass(sys_filter="remedies", domain_filter="remedies", limit=2)
 
         # Tier 2: Broaden filters if strict conjunction returned < 3 rules
         if len(collected) < 3:
@@ -756,7 +830,12 @@ def make_council_nodes(
         if len(collected) < 3:
             await _collect_pass(sys_filter=None, domain_filter=None, limit=5)
 
-        collected.sort(key=lambda item: float(item.get("rrf_score", 0.0)), reverse=True)
+        balanced_rules = _select_balanced_cited_rules(
+            collected,
+            rag_systems_ordered=rag_systems_ordered,
+            is_muhurta_ctx=is_muhurta_ctx,
+            max_rules=8,
+        )
 
         # Sequential analog case-study lookup on the same AsyncSession (reusing query_seed embedding cache).
         cited_case_studies: list[CitedCaseStudyItem] = []
@@ -793,7 +872,7 @@ def make_council_nodes(
                 )
 
         return {
-            "cited_rules": collected[:8],
+            "cited_rules": balanced_rules[:8],
             "cited_case_studies": cited_case_studies[:2],
         }
 

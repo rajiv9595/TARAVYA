@@ -36,6 +36,7 @@ from src.models.user import User
 from src.repositories.ai_chat_repo import AiChatRepository
 from src.repositories.profile_repo import BirthProfileRepository
 from src.services.ai_fact_pack import AiFactPackBuilder
+from src.services.case_study_service import compute_anonymized_fact_pack_digest
 
 router = APIRouter(prefix="/ai", tags=["ai-astrologer"])
 
@@ -335,8 +336,11 @@ async def consult_ai_astrologer(
         },
     )
 
+    fact_pack_digest = compute_anonymized_fact_pack_digest(fact_pack)
     stored_verif_meta = {
         **result.verification_report,
+        "model_used": result.model_name,
+        "fact_pack_digest": fact_pack_digest,
         "deep_rethink_mode": result.deep_rethink_mode,
         "compassionate_remedy_mode": result.compassionate_remedy_mode,
         "convergence_label": result.convergence_label,

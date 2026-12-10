@@ -374,6 +374,13 @@ def anonymize_fact_pack_for_case_study(fact_pack: dict[str, Any]) -> dict[str, A
     return anonymized
 
 
+def compute_anonymized_fact_pack_digest(fact_pack: dict[str, Any]) -> str:
+    """Compute a deterministic 16-hex digest strictly from the PII-free anonymized FactPack."""
+    anon = anonymize_fact_pack_for_case_study(fact_pack)
+    serialized = json.dumps(anon, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(serialized.encode("utf-8")).hexdigest()[:16]
+
+
 def format_anonymized_chart_summary(signatures: dict[str, Any]) -> str:
     """Format compact, PII-free archival baseline summary from anonymized signatures."""
     parashari = signatures.get("parashari", {})
@@ -577,6 +584,15 @@ class CaseStudyService:
         )
         signatures = anonymize_fact_pack_for_case_study(raw_fact_pack)
         chart_summary = format_anonymized_chart_summary(signatures)
+        fact_pack_digest = compute_anonymized_fact_pack_digest(raw_fact_pack)
+
+        def _scrub(val: Any, *, max_len: int = 240) -> str:
+            return scrub_pii_from_text(
+                str(val or ""),
+                profile_name=profile.name,
+                location_name=profile.place_name,
+                email=developer_email,
+            )[:max_len]
 
         clean_question = scrub_pii_from_text(
             question_raw,
@@ -603,6 +619,49 @@ class CaseStudyService:
                 norm_system = "kp"
             elif first_sys == "gochar_varshaphal":
                 norm_system = "varshaphal"
+
+        verif_meta = (
+            dict(assistant_msg.verification_report_json)
+            if isinstance(assistant_msg.verification_report_json, dict)
+            else {}
+        )
+        raw_cited = assistant_msg.cited_rules_json or []
+        retrieved_rule_codes = [
+            _scrub(item.get("rule_code"), max_len=96)
+            for item in raw_cited
+            if isinstance(item, dict) and str(item.get("rule_code") or "").strip()
+        ][:12]
+        specialist_stances = {
+            _scrub(op.get("system"), max_len=48): _scrub(op.get("stance") or "neutral", max_len=32)
+            for op in specs
+            if isinstance(op, dict) and str(op.get("system") or "").strip()
+        }
+        raw_digest = str(verif_meta.get("fact_pack_digest") or "").strip().lower()
+        safe_digest = (
+            raw_digest if re.fullmatch(r"[0-9a-f]{8,32}", raw_digest) else fact_pack_digest
+        )
+        signatures["error_trace"] = {
+            "trace_version": "1.0",
+            "fact_pack_digest": safe_digest,
+            "model_used": _scrub(verif_meta.get("model_used") or "unknown", max_len=96),
+            "domain": norm_domain,
+            "emotion_state": _scrub(assistant_msg.emotion_state or "calm_curious", max_len=48),
+            "convergence_score": (
+                round(float(assistant_msg.convergence_score), 4)
+                if assistant_msg.convergence_score is not None
+                else None
+            ),
+            "retrieved_rule_codes": retrieved_rule_codes,
+            "specialist_stances": specialist_stances,
+            "verifier_passed": bool(verif_meta.get("passed", True)),
+            "verifier_violations": [
+                _scrub(v, max_len=160)
+                for v in (verif_meta.get("violations") or [])[:12]
+                if str(v).strip()
+            ],
+            "repaired": bool(verif_meta.get("repaired", False)),
+            "retry_count": int(verif_meta.get("retry_count") or 0),
+        }
 
         lagna = signatures.get("parashari", {}).get("lagna_rashi") or "Chart"
         short_hash = hashlib.sha1(
