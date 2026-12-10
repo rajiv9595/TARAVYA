@@ -157,7 +157,7 @@ async def generate_kundli_pdf_task(
         envelope = await chart_service.compute_vedic(
             profile_id=profile_id,
             config=vedic_req.to_vedic_config(),
-            vimshottari_max_level=vedic_req.vimshottari_max_level,
+            vimshottari_max_level=max(3, vedic_req.vimshottari_max_level),
         )
 
         pdf_bytes = await asyncio.to_thread(

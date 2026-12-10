@@ -408,8 +408,8 @@ async def test_muhurta_search_and_multi_script_patrika_pdf(
         )
         assert r_explicit.status_code == 200
         explicit_body = r_explicit.json()
-        assert ENGINE_VERSION == "1.8.0"
-        assert explicit_body["engine_version"] == "1.8.0"
+        assert ENGINE_VERSION == "1.8.1"
+        assert explicit_body["engine_version"] == "1.8.1"
         assert explicit_body["methodology_id"] == "telugu_amanta_purohita_v1"
         assert explicit_body["mode"] == "find_best"
         assert explicit_body["primary_profile"] is None

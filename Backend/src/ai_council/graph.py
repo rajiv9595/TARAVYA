@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from dataclasses import dataclass, field
 from typing import Any
 from uuid import UUID
@@ -11,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.ai_council.nodes import make_council_nodes
 from src.ai_council.state import AstroDomain, ConvergenceLabel, CouncilState, EmotionTone
+from src.core.exceptions import ExternalServiceError
 from src.integrations.gemini_client import LLMProvider
 from src.services.rag_service import HybridRAGService
 
@@ -94,7 +96,9 @@ class NeuroSymbolicCouncilService:
         llm_provider: LLMProvider,
         rag_service: HybridRAGService,
         router_llm_provider: LLMProvider | None = None,
+        total_timeout_seconds: float = 120.0,
     ) -> None:
+        self._total_timeout_seconds = total_timeout_seconds
         self._session = session
         self._llm_provider = llm_provider
         self._router_llm_provider = router_llm_provider or llm_provider
@@ -125,7 +129,16 @@ class NeuroSymbolicCouncilService:
             "kp_horary_number": kp_horary_number,
             "fact_pack": fact_pack,
         }
-        final_state: dict[str, Any] = await app_graph.ainvoke(initial_state)
+        try:
+            async with asyncio.timeout(self._total_timeout_seconds):
+                final_state: dict[str, Any] = await app_graph.ainvoke(initial_state)
+        except TimeoutError as exc:
+            raise ExternalServiceError(
+                "The consultation took too long. Please try again with a narrower question.",
+                code="CONSULTATION_TIMEOUT",
+                status_code=504,
+                is_transient=True,
+            ) from exc
 
         return CouncilExecutionResult(
             response_text=str(

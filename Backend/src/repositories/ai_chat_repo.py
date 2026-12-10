@@ -92,16 +92,16 @@ class AiChatRepository:
         chat_session_id: UUID,
         limit: int = 100,
     ) -> list[AiChatMessage]:
-        """Return ordered chronological messages inside an authorized session."""
+        """Return the newest bounded window, arranged chronologically for prompts and UI."""
         stmt = (
             select(AiChatMessage)
             .where(AiChatMessage.session_id == chat_session_id)
             .options(raiseload("*"))
-            .order_by(AiChatMessage.created_at.asc(), AiChatMessage.id.asc())
+            .order_by(AiChatMessage.created_at.desc(), AiChatMessage.id.desc())
             .limit(limit)
         )
         res = await self._session.execute(stmt)
-        return list(res.scalars().all())
+        return list(reversed(res.scalars().all()))
 
     async def append_message(
         self,

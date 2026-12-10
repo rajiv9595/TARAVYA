@@ -295,8 +295,8 @@ def require_admin(
 
 
 def is_developer_user(user: User, settings: Settings) -> bool:
-    """Return True only when user carries ``developer`` role or allowlisted email."""
-    return user.role == "developer" or user.email.strip().lower() in set(settings.dev_emails)
+    """Return True only for an explicitly provisioned developer role."""
+    return user.is_active and user.role == "developer"
 
 
 def get_current_developer(

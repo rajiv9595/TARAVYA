@@ -518,8 +518,8 @@ async def test_offline_journal_benchmark_harness_targets() -> None:
     node0 = report["node0_routing_and_safety"]
     convergence = report["convergence_testbed"]
 
-    assert verifier["checks_per_audit"] == 6
-    assert verifier["adversarial_total"] >= 16
+    assert verifier["checks_per_audit"] == 12
+    assert verifier["adversarial_total"] >= 25
     assert verifier["antardasha_adversarial_total"] >= 3
     assert verifier["antardasha_detected_count"] == verifier["antardasha_adversarial_total"]
     assert verifier["detection_rate_pct"] == 100.0

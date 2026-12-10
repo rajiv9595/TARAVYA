@@ -174,16 +174,33 @@ def _copy_parashari_allowlist(parashari: Any) -> dict[str, Any]:
                 "is_combust": bool(pdata.get("is_combust", False)),
                 "dignity": pdata.get("dignity"),
                 "d9_sign": pdata.get("d9_sign"),
+                "d9_house": pdata.get("d9_house"),
+                "d10_sign": pdata.get("d10_sign"),
+                "d10_house": pdata.get("d10_house"),
                 "is_vargottama": bool(pdata.get("is_vargottama", False)),
+                "neecha_bhanga": (
+                    dict(pdata["neecha_bhanga"])
+                    if isinstance(pdata.get("neecha_bhanga"), dict)
+                    else {"is_cancelled": False, "reasons": []}
+                ),
+                **(
+                    {"shadbala": dict(pdata["shadbala"])}
+                    if isinstance(pdata.get("shadbala"), dict)
+                    else {}
+                ),
             }
 
     dasha_in = parashari.get("active_dasha")
     dasha_out: dict[str, Any] = {}
     if isinstance(dasha_in, dict):
+        next_ad_in = dasha_in.get("next_antardasha")
         dasha_out = {
             "mahadasha": dasha_in.get("mahadasha"),
             "antardasha": dasha_in.get("antardasha"),
             "pratyantardasha": dasha_in.get("pratyantardasha"),
+            "next_antardasha_lord": (
+                next_ad_in.get("lord") if isinstance(next_ad_in, dict) else None
+            ),
         }
 
     yogas_in = parashari.get("key_yogas")
@@ -211,7 +228,16 @@ def _copy_parashari_allowlist(parashari: Any) -> dict[str, Any]:
         "lagna_rashi": parashari.get("lagna_rashi"),
         "moon_rashi": parashari.get("moon_rashi"),
         "d9_lagna_rashi": parashari.get("d9_lagna_rashi"),
+        "d10_lagna_rashi": parashari.get("d10_lagna_rashi"),
+        "birth_panchang": (
+            dict(parashari["birth_panchang"])
+            if isinstance(parashari.get("birth_panchang"), dict)
+            else {}
+        ),
         "planets": planets_out,
+        "aspects": (
+            dict(parashari["aspects"]) if isinstance(parashari.get("aspects"), dict) else {}
+        ),
         "active_dasha": dasha_out,
         "key_yogas": yogas_out,
         "ashtakavarga": av_out,
@@ -245,6 +271,9 @@ def _copy_jaimini_allowlist(jaimini: Any) -> dict[str, Any]:
         "karakamsha_rashi": jaimini.get("karakamsha_rashi"),
         "arudha_lagna_rashi": jaimini.get("arudha_lagna_rashi"),
         "upapada_lagna_rashi": jaimini.get("upapada_lagna_rashi"),
+        "rashi_aspects": (
+            dict(jaimini["rashi_aspects"]) if isinstance(jaimini.get("rashi_aspects"), dict) else {}
+        ),
         "active_chara_dasha": chara_out,
     }
 

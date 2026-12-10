@@ -848,6 +848,7 @@ def _evaluate_candidate_slice(
         evaluate_partner_compatibility(
             natal=partner,
             muhurta_moon_longitude=moon_lon,
+            paksha=tithi_info.paksha,
             muhurta_lagna_rashi=lagna_rashi,
             jupiter_longitude=jup_lon,
             sun_longitude=sun_lon,

@@ -152,14 +152,14 @@ def _to_case_study_response(row: CaseStudy) -> CaseStudyResponse:
     "/access",
     response_model=DevAccessResponse,
     status_code=status.HTTP_200_OK,
-    summary="Verify caller developer role / allowlist status for /dev route guard",
+    summary="Verify explicitly provisioned developer role for /dev route guard",
     dependencies=[Depends(enforce_read_rate_limit)],
 )
 async def check_dev_access(
     developer: Annotated[User, Depends(get_current_developer)],
 ) -> DevAccessResponse:
     """Confirm developer access cleanly for frontend UI routing."""
-    reason = "developer_role" if developer.role == "developer" else "allowlisted_email"
+    reason = "developer_role"
     return DevAccessResponse(
         authorized=True,
         user_id=developer.id,

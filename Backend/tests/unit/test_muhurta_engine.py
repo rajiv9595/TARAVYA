@@ -155,7 +155,7 @@ def test_event_registry_covers_all_7_profiles_and_27_nakshatras() -> None:
 
     general = get_event_rule(MuhurtaEventType.GENERAL_AUSPICIOUS)
     assert TithiClass.RIKTA in general.blocked_tithi_classes
-    assert ENGINE_VERSION == "1.8.0"
+    assert ENGINE_VERSION == "1.8.1"
 
 
 @pytest.mark.unit

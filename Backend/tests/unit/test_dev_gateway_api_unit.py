@@ -89,7 +89,7 @@ class _FakeArqPool:
 @pytest.mark.unit
 @pytest.mark.asyncio
 async def test_dev_rbac_enforcement_roles_and_allowlist() -> None:
-    """Only developer role or allowlisted email may enter /api/v1/dev/* (403 otherwise)."""
+    """Only explicitly provisioned developers may enter /api/v1/dev/*."""
     settings = _dev_settings(dev_emails=["Curator@Taravya.Local"])
     app = create_app(settings)
 
@@ -134,14 +134,12 @@ async def test_dev_rbac_enforcement_roles_and_allowlist() -> None:
         assert dev_res.json()["authorized"] is True
         assert dev_res.json()["auth_reason"] == "developer_role"
 
-        # Case-insensitive email allowlist -> 200 allowlisted_email
+        # Unverified allowlisted email cannot grant privileges
         app.dependency_overrides[get_current_user] = lambda: _make_user(
             role="user", email="curator@taravya.local"
         )
         allow_res = await client.get("/api/v1/dev/access")
-        assert allow_res.status_code == 200
-        assert allow_res.json()["authorized"] is True
-        assert allow_res.json()["auth_reason"] == "allowlisted_email"
+        assert allow_res.status_code == 403
 
 
 @pytest.mark.unit

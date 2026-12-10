@@ -393,7 +393,9 @@ async def test_council_distress_bypass_deep_rethink_and_verifier_retry(
         "jaimini",
         "gochar_varshaphal",
     }
-    assert rethink_res.verification_report["passed"] is True
+    assert rethink_res.verification_report["passed"] is True, str(
+        rethink_res.verification_report["violations"]
+    )
 
     # 3. Verifier catches unsafe Yellow Sapphire on draft 1, retries judge once, & blocks it cleanly
     class _UnsafeDraftOnceLLM(DeterministicStubLLMProvider):

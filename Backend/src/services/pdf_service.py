@@ -10,6 +10,11 @@ from fpdf import FPDF
 from fpdf.enums import XPos, YPos
 
 from src.models.birth_profile import BirthProfile
+from src.services.detailed_kundli_pdf import (
+    DetailedKundliPdfGenerator as VedicKundliPdfGenerator,
+)
+
+__all__ = ["VedicKundliPdfGenerator"]
 
 _RASHI_NAMES: Final[tuple[str, ...]] = (
     "Aries",
@@ -68,7 +73,7 @@ def _format_deg(deg: Any) -> str:
     return "-"
 
 
-class VedicKundliPdfGenerator:
+class CompactVedicKundliPdfGenerator:
     """Renders structured Vedic Parashari Kundli reports cleanly across Windows and Linux."""
 
     def render(

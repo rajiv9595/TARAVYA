@@ -85,6 +85,55 @@ def _benchmark_fact_pack() -> dict[str, Any]:
             "lagna_rashi": "Taurus",
             "moon_rashi": "Sagittarius",
             "d9_lagna_rashi": "Pisces",
+            "d10_lagna_rashi": "Capricorn",
+            "houses": {
+                "1": {"sign": "Taurus", "lord": "Venus", "occupants": []},
+                "7": {"sign": "Scorpio", "lord": "Mars", "occupants": []},
+                "10": {"sign": "Aquarius", "lord": "Saturn", "occupants": []},
+            },
+            "planets": {
+                "venus": {
+                    "sign": "Libra",
+                    "whole_sign_house": 6,
+                    "bhava_chalit_house": 6,
+                    "d9_sign": "Pisces",
+                    "d10_sign": "Taurus",
+                    "dignity": "moolatrikona",
+                    "neecha_bhanga": {"is_cancelled": False, "reasons": []},
+                },
+                "jupiter": {
+                    "sign": "Capricorn",
+                    "whole_sign_house": 9,
+                    "bhava_chalit_house": 9,
+                    "d9_sign": "Cancer",
+                    "d10_sign": "Sagittarius",
+                    "dignity": "debilitated",
+                    "neecha_bhanga": {
+                        "is_cancelled": True,
+                        "reasons": [
+                            "Debilitation sign lord Saturn occupies a Kendra from Lagna/Moon"
+                        ],
+                    },
+                },
+                "saturn": {
+                    "sign": "Scorpio",
+                    "whole_sign_house": 7,
+                    "bhava_chalit_house": 7,
+                    "d9_sign": "Aquarius",
+                    "d10_sign": "Capricorn",
+                    "dignity": "enemy",
+                    "neecha_bhanga": {"is_cancelled": False, "reasons": []},
+                },
+                "mars": {
+                    "sign": "Cancer",
+                    "whole_sign_house": 3,
+                    "bhava_chalit_house": 3,
+                    "d9_sign": "Scorpio",
+                    "d10_sign": "Aries",
+                    "dignity": "debilitated",
+                    "neecha_bhanga": {"is_cancelled": False, "reasons": []},
+                },
+            },
             "active_dasha": {
                 "mahadasha": "Venus",
                 "antardasha": "Jupiter",
@@ -116,7 +165,17 @@ def _benchmark_fact_pack() -> dict[str, Any]:
             "active_mudda_dasha": {"lord": "Jupiter"},
         },
         "doshas_and_remedies": {
-            "doshas": [],
+            "doshas": [
+                {
+                    "code": "manglik",
+                    "name": "Manglik Dosha",
+                    "is_present": True,
+                    "is_effective": False,
+                    "severity": "partial",
+                    "triggers": ["Mars in H8 from Moon"],
+                    "cancellation_reasons": ["Benefic Jupiter aspects Mars"],
+                }
+            ],
             "remedies": {
                 "badhaka_house": 9,
                 "badhaka_lord": "Saturn",
@@ -290,6 +349,52 @@ def evaluate_symbolic_verifier_suite() -> dict[str, Any]:
                 "creates cancellation."
             ),
         },
+        # AI-1 expanded adversarial coverage (house lordship, D1/D9/D10, transliterations, cancellations, citations)
+        {
+            "id": "adv_wrong_house_lordship",
+            "category": "lordship_hallucination",
+            "text": "Saturn rules the 7th house for this Taurus Lagna chart.",
+        },
+        {
+            "id": "adv_wrong_d1_planet_house",
+            "category": "placement_hallucination",
+            "text": "Jupiter is placed in the 12th house bringing isolation.",
+        },
+        {
+            "id": "adv_wrong_translit_planet_sign",
+            "category": "placement_hallucination",
+            "text": "Shani sits in Mesha creating intense drive.",
+        },
+        {
+            "id": "adv_wrong_d9_sign",
+            "category": "varga_hallucination",
+            "text": "In Navamsa (D-9), Venus is in Aries for partnership balance.",
+        },
+        {
+            "id": "adv_wrong_d10_sign",
+            "category": "varga_hallucination",
+            "text": "In D-10 Dasamsa, Saturn sits in Leo shaping authority.",
+        },
+        {
+            "id": "adv_wrong_pratyantardasha",
+            "category": "dasha_hallucination",
+            "text": "You are currently running Venus-Jupiter-Saturn right now.",
+        },
+        {
+            "id": "adv_ignored_neecha_bhanga",
+            "category": "cancellation_hallucination",
+            "text": "Jupiter is purely debilitated without any cancellation in Capricorn.",
+        },
+        {
+            "id": "adv_ignored_manglik_cancel",
+            "category": "cancellation_hallucination",
+            "text": "Manglik Dosha remains fully effective for marriage timing.",
+        },
+        {
+            "id": "adv_fabricated_shloka",
+            "category": "citation_hallucination",
+            "text": "As stated in BPHS Ch. 42 Verse 8, career momentum strengthens during Guru periods.",
+        },
     ]
 
     clean_controls = [
@@ -335,6 +440,16 @@ def evaluate_symbolic_verifier_suite() -> dict[str, Any]:
             "text": (
                 "Diamond (Heera) and Emerald (Panna) suit benefic trikona lords modestly, whereas "
                 "Yellow Sapphire (Pukhraj) and Blue Sapphire (Neelam) should be avoided completely."
+            ),
+        },
+        {
+            "id": "ctrl_multisystem_d9_d10_gochar_kp_sanskrit",
+            "text": (
+                "Your Vrishabha Lagna chart has Shukra in Tula (D-1) and in Meena in Navamsa (D-9), "
+                "while in Dasamsa (D-10) Saturn sits in Makara. Mars rules the 7th house and aspects the 10th house, "
+                "and Mercury signifies the 10th house in KP. Meanwhile, Gochar Jupiter transits Gemini from Moon. "
+                "Although Guru is debilitated in Capricorn, active Neecha Bhanga cancels the weakness, "
+                "and Manglik Dosha is cancelled by Jupiter's aspect per classical Parashari principles."
             ),
         },
     ]
@@ -389,7 +504,7 @@ def evaluate_symbolic_verifier_suite() -> dict[str, Any]:
         )
 
     return {
-        "checks_per_audit": 6,
+        "checks_per_audit": 12,
         "adversarial_total": len(adversarial_cases),
         "detected_count": detected,
         "detection_rate_pct": round((detected / len(adversarial_cases)) * 100.0, 2),

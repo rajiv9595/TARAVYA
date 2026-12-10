@@ -15,7 +15,7 @@ from redis.exceptions import RedisError
 
 from src.api.dependencies import get_app_settings, get_current_user, get_redis_client
 from src.core.config import Settings
-from src.core.exceptions import RateLimitExceededError
+from src.core.exceptions import ExternalServiceError, RateLimitExceededError
 from src.models.user import User
 
 logger = logging.getLogger("taravya.rate_limit")
@@ -175,6 +175,13 @@ async def _enforce_tier(
         limit=limit,
         window_seconds=settings.rate_limit_window_seconds,
     )
+    if result.degraded and settings.env in {"production", "staging"} and tier in {"auth", "write"}:
+        raise ExternalServiceError(
+            "Request protection is temporarily unavailable. Please try again shortly.",
+            code="RATE_LIMIT_UNAVAILABLE",
+            status_code=503,
+            is_transient=True,
+        )
     headers = result.to_headers()
     request.state.rate_limit_headers = headers
 

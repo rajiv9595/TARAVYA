@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import uuid
 from datetime import UTC, date, datetime, time
 from pathlib import Path
@@ -115,15 +116,27 @@ async def test_fact_pack_builder_enforces_idor_and_builds_all_sections(
         kp_horary_number=108,
     )
 
-    assert pack["engine_version"] == "1.8.0"
+    assert pack["engine_version"] == "1.8.1"
     assert pack["parashari"]["lagna_rashi"] == "Taurus"
     assert pack["parashari"]["moon_rashi"] == "Sagittarius"
+    assert pack["parashari"]["d10_lagna_rashi"] is not None
+    assert {"vara", "tithi", "nakshatra", "yoga"}.issubset(
+        pack["parashari"]["birth_panchang"].keys()
+    )
     assert len(pack["parashari"]["houses"]) == 12
     assert pack["parashari"]["houses"]["1"]["sign"] == "Taurus"
     assert pack["parashari"]["houses"]["1"]["lord"] == "Venus"
     assert pack["parashari"]["houses"]["10"]["sign"] == "Aquarius"
     assert pack["parashari"]["houses"]["10"]["lord"] == "Saturn"
-    assert "mahadasha" in pack["parashari"]["active_dasha"]
+    sun_pack = pack["parashari"]["planets"]["sun"]
+    assert sun_pack["d9_house"] is not None
+    assert sun_pack["d10_sign"] is not None
+    assert sun_pack["d10_house"] is not None
+    assert "neecha_bhanga" in sun_pack
+    assert sun_pack["shadbala"]["total_rupas"] > 0
+    assert "houses" in pack["parashari"]["aspects"]["jupiter"]
+    assert "mahadasha_start_utc" in pack["parashari"]["active_dasha"]
+    assert pack["parashari"]["active_dasha"]["next_antardasha"] is not None
     assert "10" in pack["kp"]["cusp_sub_lords"]
     assert "10" in pack["kp"]["house_significator_tiers"]
     tiers_10 = pack["kp"]["house_significator_tiers"]["10"]
@@ -132,10 +145,18 @@ async def test_fact_pack_builder_enforces_idor_and_builds_all_sections(
     )
     assert pack["prashna"]["kp_horary_number"] == 108
     assert pack["jaimini"]["atmakaraka"] is not None
+    assert len(pack["jaimini"]["rashi_aspects"]) >= 1
     assert "sade_sati" in pack["gochar"]
     assert "varsheshwar" in pack["varshaphal"]
     assert len(pack["doshas_and_remedies"]["remedies"]["trikona_gemstones"]) == 3
+    dosha_codes = {d["code"] for d in pack["doshas_and_remedies"]["doshas"]}
+    assert "manglik" in dosha_codes
+
+    # Safeguard #1: Redis L1 v2 key bump and <= 24_576 byte compact FactPack budget
+    serialized_bytes = len(json.dumps(pack, separators=(",", ":")).encode("utf-8"))
+    assert serialized_bytes <= 24_576
     assert len(fake_redis.store) == 1
+    assert next(iter(fake_redis.store)).startswith("taravya:ai:factpack:v2:")
 
     # Second call within same minute hits Redis cleanly; Redis failure still fails open.
     cached_pack = await builder.build(
@@ -296,7 +317,7 @@ def test_symbolic_verifier_check_6_active_antardasha_and_repair() -> None:
         fact_pack,
         apply_repair=False,
     )
-    assert bad_ad_pair.checks_run == 6
+    assert bad_ad_pair.checks_run == 12
     assert bad_ad_pair.passed is False
     assert "ACTIVE_ANTARDASHA_MISMATCH:claimed=Saturn:expected=Jupiter" in bad_ad_pair.violations
 
@@ -319,15 +340,151 @@ def test_symbolic_verifier_check_6_active_antardasha_and_repair() -> None:
         fact_pack,
         apply_repair=True,
     )
-    assert repaired.passed is True
-    assert repaired.repaired is True
-    assert "Active Vimshottari: Venus-Jupiter" in repaired.verified_text
+    assert repaired.passed is False
+    assert repaired.repaired is False
+    assert "Antardasha lord is Mars" not in repaired.verified_text
 
     clean = verify_and_repair_response(
         "Your Ascendant is Taurus and you are currently in Venus-Jupiter Dasha period.",
         fact_pack,
         apply_repair=False,
     )
-    assert clean.checks_run == 6
+    assert clean.checks_run == 12
     assert clean.passed is True
     assert clean.violations == []
+
+
+@pytest.mark.unit
+def test_ai1_verifier_hardening_context_scoping_transliterations_and_repair_hints() -> None:
+    """AI-1 verifier checks catch D1/D9/D10/lordship/cancellations/shlokas with 0% false positives."""
+    fact_pack: dict[str, Any] = {
+        "engine_version": "1.8.1",
+        "parashari": {
+            "lagna_rashi": "Taurus",
+            "moon_rashi": "Sagittarius",
+            "d9_lagna_rashi": "Pisces",
+            "d10_lagna_rashi": "Capricorn",
+            "houses": {
+                "1": {"sign": "Taurus", "lord": "Venus", "occupants": []},
+                "7": {"sign": "Scorpio", "lord": "Mars", "occupants": ["Saturn"]},
+                "10": {"sign": "Aquarius", "lord": "Saturn", "occupants": []},
+            },
+            "planets": {
+                "venus": {
+                    "sign": "Libra",
+                    "whole_sign_house": 6,
+                    "bhava_chalit_house": 6,
+                    "d9_sign": "Pisces",
+                    "d10_sign": "Taurus",
+                    "dignity": "moolatrikona",
+                    "neecha_bhanga": {"is_cancelled": False, "reasons": []},
+                },
+                "jupiter": {
+                    "sign": "Capricorn",
+                    "whole_sign_house": 9,
+                    "bhava_chalit_house": 9,
+                    "d9_sign": "Cancer",
+                    "d10_sign": "Sagittarius",
+                    "dignity": "debilitated",
+                    "neecha_bhanga": {
+                        "is_cancelled": True,
+                        "reasons": [
+                            "Debilitation sign lord Saturn occupies a Kendra from Lagna/Moon"
+                        ],
+                    },
+                },
+                "saturn": {
+                    "sign": "Scorpio",
+                    "whole_sign_house": 7,
+                    "bhava_chalit_house": 7,
+                    "d9_sign": "Aquarius",
+                    "d10_sign": "Capricorn",
+                    "dignity": "enemy",
+                    "neecha_bhanga": {"is_cancelled": False, "reasons": []},
+                },
+            },
+            "active_dasha": {
+                "mahadasha": "Venus",
+                "antardasha": "Jupiter",
+                "pratyantardasha": "Mercury",
+            },
+        },
+        "gochar": {"sade_sati": {"is_active": False, "phase": "none"}},
+        "doshas_and_remedies": {
+            "doshas": [
+                {
+                    "code": "manglik",
+                    "name": "Manglik Dosha",
+                    "is_present": True,
+                    "is_effective": False,
+                    "severity": "partial",
+                    "cancellation_reasons": ["Benefic Jupiter aspects Mars"],
+                }
+            ],
+            "remedies": {"planet_remedies": {}, "trikona_gemstones": []},
+        },
+    }
+
+    # 1. Adversarial checks + structured repair_hints
+    bad_lord = verify_and_repair_response(
+        "Saturn rules the 7th house and Jupiter sits in Aries in the 12th house.",
+        fact_pack,
+    )
+    assert any("HOUSE_LORDSHIP_MISMATCH:H7" in v for v in bad_lord.violations)
+    assert any("D1_PLANET_SIGN_MISMATCH:jupiter" in v for v in bad_lord.violations)
+    assert any("D1_PLANET_HOUSE_MISMATCH:jupiter" in v for v in bad_lord.violations)
+    assert len(bad_lord.repair_hints) == len(bad_lord.violations)
+
+    bad_translit = verify_and_repair_response(
+        "Under Mesha Lagna, Shani sits in Mesha and active Mahadasha lord is Guru while "
+        "current Pratyantardasha lord is Shani.",
+        fact_pack,
+    )
+    assert any("LAGNA_SIGN_MISMATCH" in v for v in bad_translit.violations)
+    assert any("D1_PLANET_SIGN_MISMATCH:saturn" in v for v in bad_translit.violations)
+    assert any("ACTIVE_MAHADASHA_MISMATCH" in v for v in bad_translit.violations)
+    assert any("ACTIVE_PRATYANTARDASHA_MISMATCH" in v for v in bad_translit.violations)
+
+    bad_varga = verify_and_repair_response(
+        "In Navamsa (D-9), Venus is in Aries and Navamsa Lagna is Leo. "
+        "In Dasamsa (D-10), Saturn sits in Leo.",
+        fact_pack,
+    )
+    assert any("D9_PLANET_SIGN_MISMATCH:venus" in v for v in bad_varga.violations)
+    assert any("D9_LAGNA_SIGN_MISMATCH" in v for v in bad_varga.violations)
+    assert any("D10_PLANET_SIGN_MISMATCH:saturn" in v for v in bad_varga.violations)
+
+    bad_cancel = verify_and_repair_response(
+        "Jupiter is purely debilitated without any cancellation and Manglik Dosha remains fully effective.",
+        fact_pack,
+    )
+    assert "NEECHA_BHANGA_IGNORED:jupiter" in bad_cancel.violations
+    assert "DOSHA_CANCELLATION_IGNORED:manglik" in bad_cancel.violations
+
+    bad_cite = verify_and_repair_response(
+        "According to BPHS Ch. 42 Verse 8 and Phaladeepika 12.4, career rises sharply.",
+        fact_pack,
+        allowed_citations={"Saravali Ch. 10"},
+    )
+    assert sum("UNVERIFIED_CLASSICAL_CITATION" in v for v in bad_cite.violations) == 2
+
+    grounded_cite = verify_and_repair_response(
+        "According to BPHS Ch. 42 Verse 8, career steadies.",
+        fact_pack,
+        allowed_citations={"Brihat Parashara Hora Shastra Ch. 42 Verse 8"},
+    )
+    assert grounded_cite.passed is True
+
+    # 2. Realistic multi-system clean control: Gochar, D-9, D-10, KP, Sanskrit, cancellations -> 0% FP
+    clean_multi = verify_and_repair_response(
+        "Your Vrishabha Lagna chart places Shukra in Tula (6th house) in D-1, moving to Meena in Navamsa (D-9) "
+        "and Taurus in Dasamsa (D-10). The D-10 career lagna is Capricorn. "
+        "Saturn occupies the 7th house and rules the 10th house, while Mars "
+        "rules the 7th house and aspects the 10th house. Mercury signifies the 7th house in KP. "
+        "Meanwhile, Gochar Jupiter transits Gemini from Moon and transit Saturn moves through Pisces from Moon. "
+        "Although Jupiter is debilitated in Capricorn, active Neecha Bhanga cancels the weakness, "
+        "and Manglik Dosha is cancelled by Jupiter's aspect per classical Parashari principles.",
+        fact_pack,
+    )
+    assert clean_multi.passed is True
+    assert clean_multi.violations == []

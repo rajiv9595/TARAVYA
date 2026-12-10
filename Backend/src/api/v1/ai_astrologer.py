@@ -283,11 +283,15 @@ async def consult_ai_astrologer(
     prior_rows = await repo.list_messages(chat_session_id=chat_session.id, limit=40)
     history = [{"role": row.role, "content": row.content[:1000]} for row in prior_rows[-10:]]
 
+    import json
+    import logging
+
     fact_pack = await fact_pack_builder.build(
         profile_id=chat_session.profile_id,
         owner_user_id=current_user.id,
         kp_horary_number=payload.kp_horary_number,
     )
+    fact_pack_bytes = len(json.dumps(fact_pack, separators=(",", ":")).encode("utf-8"))
 
     user_msg = await repo.append_message(
         chat_session_id=chat_session.id,
@@ -302,6 +306,18 @@ async def consult_ai_astrologer(
         fact_pack=fact_pack,
         conversation_history=history,
         kp_horary_number=payload.kp_horary_number,
+    )
+
+    logging.getLogger("taravya.ai.consult").info(
+        "ai_consult_telemetry fact_pack_bytes=%s passed=%s violations=%s",
+        fact_pack_bytes,
+        bool(result.verification_report.get("passed", True)),
+        len(result.verification_report.get("violations") or []),
+        extra={
+            "fact_pack_bytes": fact_pack_bytes,
+            "verifier_passed": bool(result.verification_report.get("passed", True)),
+            "verifier_violations": list(result.verification_report.get("violations") or []),
+        },
     )
 
     stored_verif_meta = {

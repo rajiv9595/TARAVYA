@@ -26,9 +26,9 @@ from src.astro_engine.kp.config import KPConfig
 from src.astro_engine.transits import compute_transit_snapshot
 from src.astro_engine.vedic.chart import compute_vedic_chart
 from src.astro_engine.vedic.config import VedicConfig
-from src.astro_engine.vedic.constants import SIGN_LORDS, Rashi
+from src.astro_engine.vedic.constants import SIGN_LORDS, Rashi, planet_aspects_rashi
 from src.astro_engine.vedic.dashas import active_vimshottari_chain
-from src.astro_engine.vedic.doshas import evaluate_doshas_for_chart
+from src.astro_engine.vedic.doshas import detect_neecha_bhanga_reasons, evaluate_doshas_for_chart
 from src.astro_engine.vedic.prashna import compute_prashna_chart_from_utc
 from src.astro_engine.vedic.remedies import evaluate_remedies_for_chart
 from src.astro_engine.vedic.vargas import VargaDivision
@@ -82,20 +82,66 @@ def _build_fact_pack_sync(
         vimshottari_max_level=3,
     )
     d9 = natal_vedic.vargas[VargaDivision.D9]
+    d10 = natal_vedic.vargas[VargaDivision.D10]
     chain = active_vimshottari_chain(natal_vedic.vimshottari, now_jd_ut)
+    next_ad_block: dict[str, Any] | None = None
+    if len(chain) >= 2:
+        active_md = chain[0]
+        active_ad = chain[1]
+        md_subs = active_md.sub_periods
+        for idx, sub in enumerate(md_subs):
+            if sub is active_ad or (
+                sub.lord == active_ad.lord and sub.start_utc == active_ad.start_utc
+            ):
+                if idx + 1 < len(md_subs):
+                    nxt = md_subs[idx + 1]
+                    next_ad_block = {
+                        "lord": _body_title(nxt.lord),
+                        "start_utc": nxt.start_utc.isoformat(),
+                        "end_utc": nxt.end_utc.isoformat(),
+                    }
+                else:
+                    for md_idx, md_item in enumerate(natal_vedic.vimshottari.mahadashas):
+                        if md_item.lord == active_md.lord and md_idx + 1 < len(
+                            natal_vedic.vimshottari.mahadashas
+                        ):
+                            next_md = natal_vedic.vimshottari.mahadashas[md_idx + 1]
+                            if next_md.sub_periods:
+                                nxt = next_md.sub_periods[0]
+                                next_ad_block = {
+                                    "lord": _body_title(nxt.lord),
+                                    "start_utc": nxt.start_utc.isoformat(),
+                                    "end_utc": nxt.end_utc.isoformat(),
+                                }
+                            break
+                break
+
     active_dasha: dict[str, Any] = {
         "mahadasha": _body_title(chain[0].lord) if len(chain) >= 1 else "Unknown",
+        "mahadasha_start_utc": chain[0].start_utc.isoformat() if len(chain) >= 1 else None,
         "mahadasha_end_utc": chain[0].end_utc.isoformat() if len(chain) >= 1 else None,
         "antardasha": _body_title(chain[1].lord) if len(chain) >= 2 else "Unknown",
+        "antardasha_start_utc": chain[1].start_utc.isoformat() if len(chain) >= 2 else None,
         "antardasha_end_utc": chain[1].end_utc.isoformat() if len(chain) >= 2 else None,
         "pratyantardasha": _body_title(chain[2].lord) if len(chain) >= 3 else "Unknown",
+        "pratyantardasha_start_utc": chain[2].start_utc.isoformat() if len(chain) >= 3 else None,
         "pratyantardasha_end_utc": chain[2].end_utc.isoformat() if len(chain) >= 3 else None,
+        "next_antardasha": next_ad_block,
     }
 
     parashari_planets: dict[str, Any] = {}
+    parashari_aspects: dict[str, Any] = {}
     for body, state in natal_vedic.planets.items():
         d9_pos = d9.planets.get(body)
-        parashari_planets[body.value] = {
+        d10_pos = d10.planets.get(body)
+        nb_reasons = detect_neecha_bhanga_reasons(
+            body,
+            lagna_rashi=natal_vedic.lagna_rashi,
+            planet_states=natal_vedic.planets,
+            dignities=natal_vedic.dignities,
+        )
+        sb = natal_vedic.shadbala.planets.get(body)
+        planet_entry: dict[str, Any] = {
             "sign": _rashi_title(state.rashi),
             "whole_sign_house": state.whole_sign_house,
             "bhava_chalit_house": state.bhava_chalit_house,
@@ -106,7 +152,35 @@ def _build_fact_pack_sync(
             "is_combust": state.is_combust,
             "dignity": natal_vedic.dignities[body].dignity.value,
             "d9_sign": _rashi_title(d9_pos.rashi) if d9_pos is not None else None,
+            "d9_house": d9_pos.whole_sign_house if d9_pos is not None else None,
+            "d10_sign": _rashi_title(d10_pos.rashi) if d10_pos is not None else None,
+            "d10_house": d10_pos.whole_sign_house if d10_pos is not None else None,
             "is_vargottama": bool(d9_pos.is_vargottama) if d9_pos is not None else False,
+            "neecha_bhanga": {
+                "is_cancelled": bool(nb_reasons),
+                "reasons": list(nb_reasons),
+            },
+        }
+        if sb is not None:
+            planet_entry["shadbala"] = {
+                "total_rupas": round(sb.total_rupas, 2),
+                "is_strong": bool(sb.meets_minimum),
+            }
+        parashari_planets[body.value] = planet_entry
+
+        aspected_houses: list[int] = []
+        for h_num in range(1, 13):
+            h_rashi = Rashi(((natal_vedic.lagna_rashi.value - 1 + h_num - 1) % 12) + 1)
+            if planet_aspects_rashi(body, state.rashi, h_rashi):
+                aspected_houses.append(h_num)
+        aspected_planets = [
+            _body_title(target_body)
+            for target_body, target_state in natal_vedic.planets.items()
+            if target_body != body and planet_aspects_rashi(body, state.rashi, target_state.rashi)
+        ]
+        parashari_aspects[body.value] = {
+            "houses": aspected_houses,
+            "planets": aspected_planets,
         }
 
     houses_map: dict[str, list[str]] = {str(h): [] for h in range(1, 13)}
@@ -125,8 +199,21 @@ def _build_fact_pack_sync(
         "lagna_rashi": _rashi_title(natal_vedic.lagna_rashi),
         "moon_rashi": _rashi_title(natal_vedic.planets[PlanetBody.MOON].rashi),
         "d9_lagna_rashi": _rashi_title(d9.lagna.rashi),
+        "d10_lagna_rashi": _rashi_title(d10.lagna.rashi),
+        "birth_panchang": {
+            "vara": natal_vedic.panchang.vara.value.title(),
+            "tithi": (
+                f"{natal_vedic.panchang.tithi.paksha.value.title()} "
+                f"{natal_vedic.panchang.tithi.name}"
+            ),
+            "nakshatra": (
+                f"{natal_vedic.panchang.nakshatra.name} P{natal_vedic.panchang.nakshatra_pada}"
+            ),
+            "yoga": natal_vedic.panchang.yoga.name,
+        },
         "houses": parashari_houses,
         "planets": parashari_planets,
+        "aspects": parashari_aspects,
         "active_dasha": active_dasha,
         "key_yogas": [
             {
@@ -270,19 +357,34 @@ def _build_fact_pack_sync(
         else None
     )
     by_role = jaimini_chart.chara_karakas.by_role
+    ak_body = jaimini_chart.chara_karakas.atmakaraka
+    amk_body = by_role[CharaKarakaRole.AMK].body if CharaKarakaRole.AMK in by_role else None
+    dk_body = by_role[CharaKarakaRole.DK].body if CharaKarakaRole.DK in by_role else None
+    key_jaimini_rashis: list[Rashi] = []
+    for candidate_rashi in (
+        jaimini_chart.planet_rashis.get(ak_body),
+        jaimini_chart.planet_rashis.get(amk_body) if amk_body is not None else None,
+        jaimini_chart.planet_rashis.get(dk_body) if dk_body is not None else None,
+        jaimini_chart.chara_karakas.karakamsha_rashi,
+        jaimini_chart.arudha_padas.arudha_lagna.pada_rashi,
+        jaimini_chart.arudha_padas.upapada_lagna.pada_rashi,
+    ):
+        if candidate_rashi is not None and candidate_rashi not in key_jaimini_rashis:
+            key_jaimini_rashis.append(candidate_rashi)
+
     jaimini_block: dict[str, Any] = {
-        "atmakaraka": _body_title(jaimini_chart.chara_karakas.atmakaraka),
-        "amatyakaraka": (
-            _body_title(by_role[CharaKarakaRole.AMK].body)
-            if CharaKarakaRole.AMK in by_role
-            else None
-        ),
-        "darakaraka": (
-            _body_title(by_role[CharaKarakaRole.DK].body) if CharaKarakaRole.DK in by_role else None
-        ),
+        "atmakaraka": _body_title(ak_body),
+        "amatyakaraka": _body_title(amk_body) if amk_body is not None else None,
+        "darakaraka": _body_title(dk_body) if dk_body is not None else None,
         "karakamsha_rashi": _rashi_title(jaimini_chart.chara_karakas.karakamsha_rashi),
         "arudha_lagna_rashi": _rashi_title(jaimini_chart.arudha_padas.arudha_lagna.pada_rashi),
         "upapada_lagna_rashi": _rashi_title(jaimini_chart.arudha_padas.upapada_lagna.pada_rashi),
+        "rashi_aspects": {
+            _rashi_title(r_src): [
+                _rashi_title(r_tgt) for r_tgt in jaimini_chart.rashi_drishti.get(r_src, ())
+            ]
+            for r_src in key_jaimini_rashis
+        },
         "active_chara_dasha": {
             "mahadasha_rashi": (
                 _rashi_title(active_chara_md.rashi) if active_chara_md is not None else None
@@ -396,18 +498,42 @@ def _build_fact_pack_sync(
         doshas.guru_chandal,
         doshas.kemadruma,
     ]
+    manglik = natal_vedic.manglik
+    manglik_triggers: list[str] = []
+    if manglik.is_manglik_from_lagna:
+        manglik_triggers.append(f"Mars in H{manglik.mars_house_from_lagna} from Lagna")
+    if manglik.is_manglik_from_moon and manglik.mars_house_from_moon is not None:
+        manglik_triggers.append(f"Mars in H{manglik.mars_house_from_moon} from Moon")
+    if manglik.is_manglik_from_venus and manglik.mars_house_from_venus is not None:
+        manglik_triggers.append(f"Mars in H{manglik.mars_house_from_venus} from Venus")
+
     doshas_remedies_block: dict[str, Any] = {
         "doshas": [
+            *[
+                {
+                    "code": d.code,
+                    "name": d.name,
+                    "is_present": d.is_present,
+                    "is_effective": d.is_effective,
+                    "severity": d.severity,
+                    "triggers": list(d.triggers),
+                    "cancellation_reasons": list(d.cancellation_reasons),
+                }
+                for d in dosha_list
+            ],
             {
-                "code": d.code,
-                "name": d.name,
-                "is_present": d.is_present,
-                "is_effective": d.is_effective,
-                "severity": d.severity,
-                "triggers": list(d.triggers),
-                "cancellation_reasons": list(d.cancellation_reasons),
-            }
-            for d in dosha_list
+                "code": "manglik",
+                "name": "Manglik Dosha",
+                "is_present": manglik.is_manglik_raw,
+                "is_effective": manglik.is_manglik_effective,
+                "severity": (
+                    "none"
+                    if not manglik.is_manglik_raw
+                    else ("full" if manglik.is_manglik_effective else "partial")
+                ),
+                "triggers": manglik_triggers,
+                "cancellation_reasons": list(manglik.cancellation_reasons),
+            },
         ],
         "vulnerabilities": {
             "64th_navamsha_lagna": {
@@ -563,7 +689,7 @@ class AiFactPackBuilder:
             },
         )
         digest = hashlib.sha256(fp.encode()).hexdigest()[:24]
-        cache_key = f"taravya:ai:factpack:v1:{ENGINE_VERSION}:{digest}"
+        cache_key = f"taravya:ai:factpack:v2:{ENGINE_VERSION}:{digest}"
         cached = await self._safe_redis_get(cache_key)
         if cached is not None:
             return cached

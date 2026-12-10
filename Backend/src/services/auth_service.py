@@ -122,7 +122,7 @@ def decode_access_token(token: str, settings: Settings) -> AccessTokenClaims:
         )
 
     role = payload.get("role")
-    if role not in ("user", "admin"):
+    if role not in ("user", "admin", "developer"):
         raise AuthenticationError(
             "Invalid role claim in access token.", code="INVALID_ACCESS_TOKEN"
         )

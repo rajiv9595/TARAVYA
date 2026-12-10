@@ -6,7 +6,8 @@ import hashlib
 import json
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from datetime import date, time
+from datetime import date, datetime, time
+from io import BytesIO
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
@@ -14,6 +15,7 @@ from uuid import uuid4
 import httpx
 import pytest
 from arq import Retry
+from pypdf import PdfReader
 from sqlalchemy.ext.asyncio import AsyncSession
 from src.api.schemas.charts import VedicChartRequest
 from src.astro_engine.core.ephemeris import EphemerisEngine
@@ -252,7 +254,7 @@ def test_vedic_kundli_pdf_generator_renders_valid_pdf_with_unicode_safety(
 ) -> None:
     """Render a real Vedic chart into non-empty %PDF- bytes including Unicode sanitization."""
     profile_id = uuid4()
-    config = VedicChartRequest(profile_id=profile_id, vimshottari_max_level=2).to_vedic_config()
+    config = VedicChartRequest(profile_id=profile_id, vimshottari_max_level=3).to_vedic_config()
     ctx = compute_vedic_chart(
         local_date=date(2005, 8, 17),
         local_time=time(0, 2, 0),
@@ -260,7 +262,7 @@ def test_vedic_kundli_pdf_generator_renders_valid_pdf_with_unicode_safety(
         config=config,
         engine=ephemeris_engine,
         iana_timezone="Asia/Kolkata",
-        vimshottari_max_level=2,
+        vimshottari_max_level=3,
     )
     chart_payload = serialize_astro_payload(ctx)
     profile = BirthProfile(
@@ -287,6 +289,25 @@ def test_vedic_kundli_pdf_generator_renders_valid_pdf_with_unicode_safety(
     assert pdf_bytes.startswith(b"%PDF-")
     assert len(pdf_bytes) > 1500
     assert b"%%EOF" in pdf_bytes[-128:]
+    reader = PdfReader(BytesIO(pdf_bytes))
+    assert len(reader.pages) >= 50
+    pages = [page.extract_text() for page in reader.pages]
+    report_text = " ".join(" ".join(pages).split())
+    assert profile.name in report_text
+    for division in (1, 2, 3, 4, 7, 9, 10, 12, 16, 20, 24, 27, 30, 40, 45, 60):
+        chart_page = next(p for p in pages if f"D{division} - divisional chart" in p)
+        assert all(point in chart_page for point in ("Asc", "Sun", "Moon"[:3], "Ket"))
+        assert "Same as D1" in chart_page
+    for maha in chart_payload["vimshottari"]["mahadashas"]:
+        for antara in maha["sub_periods"]:
+            for pratyantara in antara["sub_periods"]:
+                chain = "/".join(p["lord"][:3].title() for p in (maha, antara, pratyantara))
+                times = [
+                    datetime.fromisoformat(pratyantara[k]).strftime("%Y-%m-%d %H:%M:%S")
+                    for k in ("start_utc", "end_utc")
+                ]
+                assert f"{chain} {' '.join(times)}" in report_text
+    assert len(reader.outline) >= 50
 
 
 @pytest.mark.unit

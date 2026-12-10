@@ -76,6 +76,17 @@ _ANALOG_PRECEDENT_GUARD: Final[str] = (
     "Dashas, or gemstone permissions from an analog case or let them override the current native's fact_pack."
 )
 
+_CONFLICT_SYNTHESIS_RULE: Final[str] = (
+    "CLASSICAL CONFLICT & CANCELLATION POLICY: Reconcile opposing signals explicitly rather than giving one-sided verdicts. "
+    "(1) If a planet is debilitated in D-1 yet carries neecha_bhanga.is_cancelled=true or gains strength in D-9/D-10/Shadbala, "
+    "state BOTH the initial challenge AND the active cancellation/Varga uplift. "
+    "(2) If a Dosha (e.g. Manglik, Kaal Sarp) has is_present=true and is_effective=false, state clearly that it is cancelled "
+    "and cite its cancellation_reasons. "
+    "(3) If Mahadasha vs. Antardasha/Gochar/Sade Sati differ in tone, present Mahadasha as the baseline backdrop, "
+    "Antardasha/Gochar as the active tactical shift, and cite active_dasha.next_antardasha when discussing upcoming transitions. "
+    "(4) NEVER cite specific chapter/verse/shloka numbers unless they appear verbatim in cited_rules; otherwise use non-numbered classical phrasing."
+)
+
 _SCHOLAR_STYLE_RULES: Final[str] = (
     "VOICE & ANALYTICAL STYLE: Speak as a warm, wise, deeply learned classical Jyotish scholar—"
     "clear, natural, insightful, and empathetic. Connect planetary placements, house lordships, "
@@ -212,6 +223,8 @@ def _slice_fact_pack_for_specialist(system_key: str, fact_pack: dict[str, Any]) 
         "parashari_baseline": {
             "lagna_rashi": parashari.get("lagna_rashi"),
             "moon_rashi": parashari.get("moon_rashi"),
+            "d9_lagna_rashi": parashari.get("d9_lagna_rashi"),
+            "d10_lagna_rashi": parashari.get("d10_lagna_rashi"),
             "active_dasha": parashari.get("active_dasha"),
             "houses": parashari.get("houses", {}),
         },
@@ -240,7 +253,7 @@ def _slice_fact_pack_for_specialist(system_key: str, fact_pack: dict[str, Any]) 
         **common,
         "gochar": fact_pack.get("gochar", {}),
         "varshaphal": fact_pack.get("varshaphal", {}),
-        "doshas_and_remedies": fact_pack.get("doshas_and_remedies", {}),
+        "doshas": fact_pack.get("doshas_and_remedies", {}).get("doshas", []),
     }
 
 
@@ -545,9 +558,10 @@ def make_council_nodes(
         }
         sys_prompt = (
             f"{role_tag}: You are TARAVYA's classical {system_key.replace('_', ' ')} Jyotish scholar. "
-            f"{_CALC_LOCK_GUARD} {_ANALOG_PRECEDENT_GUARD} {_SCHOLAR_STYLE_RULES} "
+            f"{_CALC_LOCK_GUARD} {_ANALOG_PRECEDENT_GUARD} {_CONFLICT_SYNTHESIS_RULE} {_SCHOLAR_STYLE_RULES} "
             "Explain the astrological reasoning thoroughly—connect house lordships (parashari_baseline.houses), "
-            "dignity, KP sub-lords/significator tiers, active Dasha/Antardasha/Pratyantardasha/Mudda windows, "
+            "D-1/D-9/D-10 placements, Shadbala, Neecha Bhanga, Parashari/Jaimini aspects, KP sub-lords/significator tiers, "
+            "active Dasha/Antardasha/Pratyantardasha/next_antardasha/Mudda windows, "
             "and relevant cited_rules (checking condition_json + effect_text) into a clear insight rather than "
             "a dry field listing. Return a strict JSON object with keys: "
             "'system' (string), 'stance' ('favorable'|'mixed'|'challenging'|'neutral'), "
@@ -604,7 +618,9 @@ def make_council_nodes(
         fact_pack = state["fact_pack"]
         deep_rethink = bool(state.get("deep_rethink_mode", False))
         compassionate = bool(state.get("compassionate_remedy_mode", False))
-        prior_violations = state.get("verification_report", {}).get("violations", [])
+        prior_verif = state.get("verification_report", {})
+        prior_violations = prior_verif.get("violations", [])
+        prior_hints = prior_verif.get("repair_hints", [])
         is_retry = int(state.get("retry_count", 0)) > 0
 
         deep_rethink_notes: str | None = state.get("deep_rethink_notes")
@@ -650,7 +666,7 @@ def make_council_nodes(
         if deep_rethink_notes:
             judge_payload["deep_rethink_notes"] = deep_rethink_notes
         if is_retry and prior_violations:
-            judge_payload["fix_verifier_violations"] = prior_violations
+            judge_payload["fix_verifier_violations"] = prior_hints or prior_violations
 
         tone_instruction = (
             "Adopt a warm, reassuring, grounded Jyotish tone: acknowledge what feels heavy first, trace "
@@ -666,7 +682,7 @@ def make_council_nodes(
             )
         )
         retry_instruction = (
-            f" PREVIOUS DRAFT FAILED VERIFICATION ({prior_violations}); FIX EVERY VIOLATION STRICTLY."
+            f" PREVIOUS DRAFT FAILED VERIFICATION ({prior_hints or prior_violations}); FIX EVERY VIOLATION STRICTLY."
             if is_retry and prior_violations
             else ""
         )
@@ -677,17 +693,17 @@ def make_council_nodes(
             "1. **Direct Verdict First**: Open immediately (do NOT output a one-word greeting) with 2-3 clear sentences "
             "directly answering the user's exact question and time horizon.\n"
             "2. **Multi-System Proof** (`###` subheadings / concise bullets): Synthesize converged proof across Parashari "
-            "(house lords in fact_pack.parashari.houses, planetary placements, yogas, Ashtakavarga, Dashas), KP "
-            "(cusp sub-lords and house_significator_tiers levels A-D), Jaimini (Atmakaraka, Karakamsha, Chara Dasha), "
+            "(house lords in fact_pack.parashari.houses, D-1/D-9/D-10 placements, Shadbala, Neecha Bhanga, aspects, yogas, Ashtakavarga, Dashas), KP "
+            "(cusp sub-lords and house_significator_tiers levels A-D), Jaimini (Atmakaraka, Karakamsha, rashi_aspects, Chara Dasha), "
             "and Gochar/Varshaphal (transit placements, Vedha, Sade Sati, Varsheshwar, Mudda Dasha), weaving in "
             "cited_rules (`condition_json` + `effect_text`) and cited_case_studies where applicable.\n"
             "3. **Actionable Timing Windows**: Give concrete date/window guidance citing active Mahadasha, Antardasha, "
-            "Pratyantardasha, Mudda Dasha end dates, or Gochar periods from fact_pack.\n"
+            "Pratyantardasha, next_antardasha, Mudda Dasha end dates, or Gochar periods from fact_pack.\n"
             "4. **Safe Guidance & Remedies** (when helpful or requested): Offer practical steps plus safe Mantra (in a `>` "
             "blockquote) and Daan, calmly noting any excluded gemstones without recommending unsafe gemstones.\n"
             "Keep headings cleanly structured, bold key astrological factors, never repeat identical phrasing, and "
             "ensure a complete multi-paragraph answer.\n"
-            f"{_CALC_LOCK_GUARD} {_ANALOG_PRECEDENT_GUARD} {_SCHOLAR_STYLE_RULES} {tone_instruction}{retry_instruction}"
+            f"{_CALC_LOCK_GUARD} {_ANALOG_PRECEDENT_GUARD} {_CONFLICT_SYNTHESIS_RULE} {_SCHOLAR_STYLE_RULES} {tone_instruction}{retry_instruction}"
         )
         draft_text = await _call_provider_with_optional_kwargs(
             llm_provider.generate_text,
@@ -714,10 +730,39 @@ def make_council_nodes(
 
         # First pass rejects on violations so Convergence Judge retries once; second pass applies safe repair.
         apply_repair = retry_count >= 1
+        cited_rules = state.get("cited_rules", [])
+        allowed_citations = {
+            f"{rule.get('source_book', '')} {rule.get('source_reference', '')}".strip()
+            for rule in cited_rules
+            if isinstance(rule, dict) and (rule.get("source_book") or rule.get("source_reference"))
+        }
         outcome = verify_and_repair_response(
             draft_text,
             fact_pack,
             apply_repair=apply_repair,
+            allowed_source_ids={
+                str(rule[key])
+                for rule in cited_rules
+                for key in ("rule_id", "rule_code")
+                if rule.get(key)
+            },
+            allowed_citations=allowed_citations,
+        )
+
+        logger.info(
+            "ai_council_verification passed=%s checks=%s violations=%s retry_count=%s repaired=%s",
+            outcome.passed,
+            outcome.checks_run,
+            len(outcome.violations),
+            retry_count,
+            outcome.repaired,
+            extra={
+                "passed": outcome.passed,
+                "checks_run": outcome.checks_run,
+                "violations": list(outcome.violations),
+                "retry_count": retry_count,
+                "repaired": outcome.repaired,
+            },
         )
 
         if outcome.violations and retry_count == 0:
@@ -728,6 +773,7 @@ def make_council_nodes(
                     "passed": False,
                     "checks_run": outcome.checks_run,
                     "violations": outcome.violations,
+                    "repair_hints": outcome.repair_hints,
                     "repaired": False,
                     "safety_bypass": False,
                 },
@@ -740,6 +786,7 @@ def make_council_nodes(
                 "passed": outcome.passed,
                 "checks_run": outcome.checks_run,
                 "violations": outcome.violations,
+                "repair_hints": outcome.repair_hints,
                 "repaired": outcome.repaired,
                 "safety_bypass": False,
             },

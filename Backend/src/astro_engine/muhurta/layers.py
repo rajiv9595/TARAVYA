@@ -1289,6 +1289,7 @@ def evaluate_partner_compatibility(
     *,
     natal: NatalCompatibilityInput,
     muhurta_moon_longitude: float,
+    paksha: Paksha | None = None,
     muhurta_lagna_rashi: Rashi | None = None,
     jupiter_longitude: float | None = None,
     sun_longitude: float | None = None,
@@ -1373,9 +1374,31 @@ def evaluate_partner_compatibility(
 
     moon_house = whole_sign_house(muhurta_moon_rashi, natal_moon_rashi)
     chandra_status: Literal["good", "neutral", "caution", "rejected"]
+    use_paksha_extension = (
+        (
+            methodology_id == "telugu_amanta_purohita_v1"
+            or (eff_policy is not None and eff_policy.demote_secondary_to_stage4)
+        )
+        and not chandra_strict
+        and paksha is not None
+    )
     if moon_house == 8:
         chandra_status = "rejected"
         fatal.append(f"Chandrashtama (Moon in 8th from natal Moon) for {natal.label}")
+    elif use_paksha_extension:
+        paksha_good_houses = (
+            _CHANDRABALA_GOOD | {2, 5, 9}
+            if paksha == Paksha.SHUKLA
+            else _CHANDRABALA_GOOD | {4, 12}
+        )
+        if moon_house in paksha_good_houses:
+            chandra_status = "good"
+        else:
+            chandra_status = "caution"
+            paksha_label = paksha.value if paksha is not None else "current"
+            caution.append(
+                f"Chandrabala caution (Moon in {moon_house}th house during {paksha_label} paksha) for {natal.label}"
+            )
     elif moon_house in _CHANDRABALA_CAUTION and chandra_strict:
         chandra_status = "rejected"
         fatal.append(
