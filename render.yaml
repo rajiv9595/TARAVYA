@@ -22,6 +22,12 @@ services:
         sync: false
       - key: GEMINI_API_KEY
         sync: false
+      - key: TARAVYA_GEOAPIFY_API_KEY
+        sync: false
+      - key: TARAVYA_GEOAPIFY_TIMEOUT_SECONDS
+        value: "4.0"
+      - key: TARAVYA_GEOAPIFY_CACHE_TTL_SECONDS
+        value: "604800"
       - key: TARAVYA_FALLBACK_LLM_BASE_URL
         sync: false
       - key: TARAVYA_FALLBACK_LLM_API_KEY
