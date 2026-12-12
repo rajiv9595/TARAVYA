@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import AsyncIterator
-from datetime import date
+from datetime import UTC, date, datetime
 from pathlib import Path
 from uuid import UUID, uuid4
 
@@ -25,6 +25,7 @@ from src.models.birth_profile import BirthProfile
 from src.models.chart_snapshot import ChartSnapshot
 from src.repositories.user_repo import UserRepository
 from src.services.chart_service import ChartService
+from src.workers.settings import ARQ_HEARTBEAT_PREFIX
 
 BACKEND_ROOT = Path(__file__).resolve().parents[2]
 
@@ -88,7 +89,7 @@ async def test_health_live_and_ready_endpoints(
     live_api_client: tuple[httpx.AsyncClient, Settings],
 ) -> None:
     """`/health/live` and `/health/ready` report healthy live Postgres, Redis, and Ephemeris."""
-    client, _settings = live_api_client
+    client, settings = live_api_client
 
     live = await client.get("/health/live", headers={"X-Request-ID": "health-live-1"})
     assert live.status_code == 200
@@ -102,6 +103,45 @@ async def test_health_live_and_ready_endpoints(
     assert body["dependencies"]["postgres"]["status"] == "up"
     assert body["dependencies"]["redis"]["status"] == "up"
     assert body["dependencies"]["ephemeris"]["status"] == "up"
+
+    redis = create_redis_client(settings)
+    try:
+        async for existing_key in redis.scan_iter(match=f"{ARQ_HEARTBEAT_PREFIX}*"):
+            await redis.delete(existing_key)
+
+        await redis.set(
+            f"{ARQ_HEARTBEAT_PREFIX}worker-a",
+            datetime.now(UTC).isoformat(),
+            ex=120,
+        )
+        await redis.set(
+            f"{ARQ_HEARTBEAT_PREFIX}worker-b",
+            datetime.now(UTC).isoformat(),
+            ex=120,
+        )
+        worker = await client.get("/health/worker")
+        assert worker.status_code == 200
+        worker_body = worker.json()
+        assert worker_body["status"] == "up"
+        assert isinstance(worker_body["engine_version"], str)
+
+        await redis.delete(f"{ARQ_HEARTBEAT_PREFIX}worker-a")
+        worker_one_stopped = await client.get("/health/worker")
+        assert worker_one_stopped.status_code == 200
+        assert worker_one_stopped.json()["status"] == "up"
+
+        await redis.delete(f"{ARQ_HEARTBEAT_PREFIX}worker-b")
+        await redis.set(
+            f"{ARQ_HEARTBEAT_PREFIX}worker-expiring",
+            datetime.now(UTC).isoformat(),
+            ex=1,
+        )
+        await asyncio.sleep(1.2)
+        worker_down = await client.get("/health/worker")
+        assert worker_down.status_code == 503
+        assert worker_down.json()["status"] == "down"
+    finally:
+        await close_redis_client(redis)
 
 
 @pytest.mark.integration

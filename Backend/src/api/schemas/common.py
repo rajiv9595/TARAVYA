@@ -55,3 +55,12 @@ class HealthReadyResponse(BaseModel):
     engine_version: str
     min_mobile_version: str = "1.0.0"
     dependencies: dict[str, DependencyHealth]
+
+
+class WorkerHealthResponse(BaseModel):
+    """Safe worker heartbeat response with no infrastructure details."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    status: Literal["up", "down"]
+    engine_version: str

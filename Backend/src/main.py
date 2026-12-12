@@ -26,8 +26,8 @@ from src.core.config import Settings, get_settings
 from src.core.database import create_async_db_engine, create_session_factory
 from src.core.logging import configure_logging
 from src.core.redis import close_redis_client, create_redis_client
-from src.services.storage import LocalArtifactStorage
-from src.workers.settings import build_arq_redis_settings
+from src.services.storage import create_artifact_storage
+from src.workers.settings import ARQ_QUEUE_NAME, build_arq_redis_settings
 
 logger = logging.getLogger("taravya.api")
 
@@ -48,7 +48,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         session_factory = create_session_factory(db_engine)
         redis = create_redis_client(runtime_settings)
         compute_semaphore = asyncio.Semaphore(runtime_settings.astro_compute_max_concurrency)
-        artifact_storage = LocalArtifactStorage(runtime_settings.artifacts_dir)
+        artifact_storage = create_artifact_storage(runtime_settings)
         geoapify_http_client = httpx.AsyncClient(
             timeout=httpx.Timeout(runtime_settings.geoapify_timeout_seconds),
             follow_redirects=False,
@@ -62,7 +62,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
         arq_pool: ArqRedis | None = None
         try:
-            arq_pool = await create_pool(build_arq_redis_settings(runtime_settings.redis_url))
+            arq_pool = await create_pool(
+                build_arq_redis_settings(runtime_settings.redis_url),
+                default_queue_name=ARQ_QUEUE_NAME,
+            )
         except (RedisError, OSError) as exc:
             logger.warning("ARQ Redis pool unavailable during API startup: %s", exc)
 
@@ -88,6 +91,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 await arq_pool.aclose()
             await close_redis_client(redis)
             await db_engine.dispose()
+            await artifact_storage.close()
 
     app = FastAPI(
         title="TARAVYA Astrology Engine API",
