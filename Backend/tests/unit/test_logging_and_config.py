@@ -58,7 +58,9 @@ def test_settings_loads_standard_render_environment_variable_names(
     )
     monkeypatch.setenv("REDIS_URL", "rediss://default:pass@redis.example:6379")
     monkeypatch.setenv("GEMINI_API_KEY", "test-gemini-key")
-    monkeypatch.setenv("TARAVYA_JWT_SECRET_KEY", "test-only-render-settings-secret-at-least-32-chars")
+    monkeypatch.setenv(
+        "TARAVYA_JWT_SECRET_KEY", "test-only-render-settings-secret-at-least-32-chars"
+    )
     monkeypatch.setenv("TARAVYA_FALLBACK_LLM_BASE_URL", "https://llm.example/v1")
     monkeypatch.setenv("TARAVYA_FALLBACK_LLM_API_KEY", "test-fallback-key")
 
