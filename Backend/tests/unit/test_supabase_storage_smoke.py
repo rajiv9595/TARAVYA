@@ -7,9 +7,8 @@ from io import BytesIO
 
 import pytest
 from pypdf import PdfReader
-from src.services.storage import StoredArtifact
-
 from scripts.smoke_test_supabase_storage import minimal_pdf, run_smoke
+from src.services.storage import StoredArtifact
 
 
 class FakeStorage:
