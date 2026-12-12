@@ -52,12 +52,19 @@ def test_settings_loads_standard_render_environment_variable_names(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Render's standard database, Redis, and Gemini variables map to TARAVYA settings."""
+    # CI sets TARAVYA_* variables; remove them so the test isolates standard Render aliases.
+    monkeypatch.delenv("TARAVYA_DATABASE_URL", raising=False)
+    monkeypatch.delenv("TARAVYA_REDIS_URL", raising=False)
+    monkeypatch.delenv("TARAVYA_GEMINI_API_KEY", raising=False)
     monkeypatch.setenv(
         "DATABASE_URL",
         "postgresql://user:pass@db.example:5432/taravya?sslmode=require",
     )
     monkeypatch.setenv("REDIS_URL", "rediss://default:pass@redis.example:6379")
     monkeypatch.setenv("GEMINI_API_KEY", "test-gemini-key")
+    monkeypatch.setenv(
+        "TARAVYA_JWT_SECRET_KEY", "test-only-render-settings-secret-at-least-32-chars"
+    )
     monkeypatch.setenv("TARAVYA_FALLBACK_LLM_BASE_URL", "https://llm.example/v1")
     monkeypatch.setenv("TARAVYA_FALLBACK_LLM_API_KEY", "test-fallback-key")
 
