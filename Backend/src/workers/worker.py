@@ -19,7 +19,7 @@ from src.core.database import check_database_health, create_async_db_engine, cre
 from src.core.logging import configure_logging
 from src.core.redis import check_redis_health, close_redis_client, create_redis_client
 from src.services.pdf_service import VedicKundliPdfGenerator
-from src.services.storage import LocalArtifactStorage
+from src.services.storage import ArtifactStorage, create_artifact_storage
 from src.workers.settings import (
     ARQ_HEARTBEAT_KEY,
     ARQ_HEARTBEAT_TTL_SECONDS,
@@ -55,7 +55,7 @@ async def startup(ctx: dict[str, Any], *, settings: Settings | None = None) -> N
         datetime.now(UTC).isoformat(),
         ex=ARQ_HEARTBEAT_TTL_SECONDS,
     )
-    storage = LocalArtifactStorage(runtime_settings.artifacts_dir)
+    storage = create_artifact_storage(runtime_settings)
     pdf_generator = VedicKundliPdfGenerator()
     compute_semaphore = asyncio.Semaphore(runtime_settings.astro_compute_max_concurrency)
     gemini_http_client = httpx.AsyncClient(
@@ -86,6 +86,9 @@ async def shutdown(ctx: dict[str, Any]) -> None:
     db_engine = ctx.get("db_engine")
     if isinstance(db_engine, AsyncEngine):
         await db_engine.dispose()
+    storage = cast(ArtifactStorage | None, ctx.get("storage"))
+    if storage is not None:
+        await storage.close()
 
 
 class WorkerSettings:

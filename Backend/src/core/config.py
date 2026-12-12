@@ -55,6 +55,32 @@ class Settings(BaseSettings):
     astro_compute_max_concurrency: int = Field(default=16, ge=1, le=256)
 
     artifacts_dir: Path = Field(default=Path("./artifacts"))
+    artifact_store: Literal["local", "supabase"] = "local"
+    supabase_url: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("TARAVYA_SUPABASE_URL", "SUPABASE_URL"),
+    )
+    supabase_service_role_key: SecretStr | None = Field(
+        default=None,
+        validation_alias=AliasChoices(
+            "TARAVYA_SUPABASE_SERVICE_ROLE_KEY",
+            "SUPABASE_SERVICE_ROLE_KEY",
+            "TARAVYA_SUPABASE_SECRET_KEY",
+            "SUPABASE_SECRET_KEY",
+        ),
+    )
+    artifact_bucket: str = Field(
+        default="taravya-artifacts",
+        pattern=r"^[A-Za-z0-9_-]{1,63}$",
+        validation_alias=AliasChoices(
+            "TARAVYA_ARTIFACT_BUCKET",
+            "SUPABASE_ARTIFACT_BUCKET",
+        ),
+    )
+    supabase_storage_timeout_seconds: float = Field(default=10.0, gt=0.2, le=60.0)
+    supabase_storage_max_retries: int = Field(default=3, ge=0, le=5)
+    artifact_max_pdf_bytes: int = Field(default=10 * 1024 * 1024, ge=1, le=10 * 1024 * 1024)
+    supabase_signed_url_ttl_seconds: int = Field(default=300, ge=30, le=3600)
     arq_job_timeout_seconds: int = Field(default=120, ge=5, le=3600)
     arq_ingestion_timeout_seconds: int = Field(default=900, ge=30, le=3600)
     arq_max_tries: int = Field(default=3, ge=1, le=10)
@@ -282,6 +308,27 @@ class Settings(BaseSettings):
             and "gemini_chat_model" not in self.model_fields_set
         ):
             self.gemini_chat_model = self.gemini_council_model
+        return self
+
+    @model_validator(mode="after")
+    def _validate_supabase_storage(self) -> Self:
+        if self.artifact_store != "supabase":
+            return self
+
+        url = (self.supabase_url or "").strip().rstrip("/")
+        if not url:
+            raise ValueError("TARAVYA_SUPABASE_URL is required when artifact storage is supabase")
+        if not url.startswith(("http://", "https://")):
+            raise ValueError("TARAVYA_SUPABASE_URL must begin with http:// or https://")
+        if self.env in ("production", "staging") and not url.startswith("https://"):
+            raise ValueError("Production Supabase Storage requires an HTTPS TARAVYA_SUPABASE_URL")
+        if self.supabase_service_role_key is None:
+            raise ValueError(
+                "TARAVYA_SUPABASE_SERVICE_ROLE_KEY is required when artifact storage is supabase"
+            )
+        if not self.supabase_service_role_key.get_secret_value().strip():
+            raise ValueError("TARAVYA_SUPABASE_SERVICE_ROLE_KEY must not be empty")
+        self.supabase_url = url
         return self
 
     @model_validator(mode="after")
