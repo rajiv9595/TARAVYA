@@ -42,9 +42,7 @@ class FakeStorage:
     async def delete(self, *, key: str) -> bool:
         return self.objects.pop(key, None) is not None
 
-    async def create_signed_url(
-        self, *, key: str, expires_seconds: int = 300
-    ) -> str | None:
+    async def create_signed_url(self, *, key: str, expires_seconds: int = 300) -> str | None:
         _ = (key, expires_seconds)
         return None
 
