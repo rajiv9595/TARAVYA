@@ -49,12 +49,31 @@ Use the same Supabase `DATABASE_URL` and external Redis `REDIS_URL` as the web s
 
 Generated Kundli PDFs currently use `LocalArtifactStorage`. Render web and worker instances have
 separate local filesystems, so a worker that writes `/artifacts` on its own instance cannot make
-that file available to the web instance. Production requires shared object storage (for example
-S3/R2/Supabase Storage) implementing `ArtifactStorage`, or a persistent/shared volume architecture
-that is actually shared by both services.
+that file available to the web instance.
 
 Do not use Render local disk as a cross-service shared PDF store unless the Render storage topology
 guarantees both services can read it. This remains a release blocker for reliable report downloads.
+
+### Preferred Supabase Storage Migration
+
+1. Create a private Supabase Storage bucket, for example `taravya-artifacts`, with no public access.
+2. Add explicit configuration names: `TARAVYA_ARTIFACT_STORE=supabase`,
+   `TARAVYA_SUPABASE_URL`, `TARAVYA_SUPABASE_SERVICE_ROLE_KEY`, and
+   `TARAVYA_ARTIFACT_BUCKET=taravya-artifacts`.
+   Keep the service-role key server-side only; never add it to `EXPO_PUBLIC_*`, Frontend, or Git.
+3. Implement `SupabaseArtifactStorage` behind the existing `ArtifactStorage` protocol. It must support
+   atomic-enough upload, read, exists, delete, and private signed download operations.
+4. Initialize the same storage implementation in both the FastAPI app and ARQ worker using the same
+   bucket and server-only credentials.
+5. Keep the report download API authenticated and owner-scoped. Generate short-lived signed URLs or
+   proxy bytes through the existing FastAPI endpoint; do not make the bucket public.
+6. Migrate with dual-write: retain local writes during rollout, write each new PDF to object storage,
+   and backfill or lazy-migrate existing jobs before removing local read fallback.
+7. Store only the object key and SHA-256 metadata in `background_jobs.result_metadata`; do not store
+   PDF bytes in PostgreSQL.
+
+S3/R2 remains a valid alternative, but Supabase Storage is preferred because the repository already
+uses Supabase PostgreSQL and the private bucket can be governed alongside the existing backend.
 
 ## Resource Guidance
 

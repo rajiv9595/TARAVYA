@@ -31,7 +31,12 @@ from src.models.idempotency import IdempotencyKey
 from src.models.webhook_event import WebhookEvent
 from src.repositories.job_repo import JobRepository
 from src.services.storage import LocalArtifactStorage
-from src.workers.settings import ARQ_QUEUE_NAME, build_arq_redis_settings
+from src.workers.settings import (
+    ARQ_HEARTBEAT_KEY,
+    ARQ_HEARTBEAT_PREFIX,
+    ARQ_QUEUE_NAME,
+    build_arq_redis_settings,
+)
 from src.workers.tasks import (
     _run_with_dlq,
     generate_kundli_pdf_task,
@@ -375,12 +380,25 @@ async def test_real_arq_worker_consumes_enqueued_webhook_job(
             await worker.async_run()
             result = await job.result(timeout=10)
             assert result == {"processed_count": 1}
+            await pool.set(
+                f"{ARQ_HEARTBEAT_PREFIX}worker-other",
+                "healthy",
+                ex=120,
+            )
         finally:
             if not hasattr(signal, "SIGUSR1"):
                 signal_name = "SIGUSR1"
                 setattr(signal, signal_name, signal.SIGTERM)
             await worker.close()
             await pool.aclose()
+
+        heartbeat_redis = create_redis_client(runtime_settings)
+        try:
+            assert await heartbeat_redis.get(ARQ_HEARTBEAT_KEY) is None
+            assert await heartbeat_redis.get(f"{ARQ_HEARTBEAT_PREFIX}worker-other") == "healthy"
+        finally:
+            await heartbeat_redis.delete(f"{ARQ_HEARTBEAT_PREFIX}worker-other")
+            await close_redis_client(heartbeat_redis)
 
         async with session_factory() as verify_session:
             row = await verify_session.get(WebhookEvent, event_id)

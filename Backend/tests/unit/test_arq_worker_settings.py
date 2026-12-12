@@ -4,6 +4,9 @@ from __future__ import annotations
 
 import pytest
 from src.workers.settings import (
+    ARQ_HEARTBEAT_KEY,
+    ARQ_HEARTBEAT_PREFIX,
+    ARQ_HEARTBEAT_TTL_SECONDS,
     ARQ_QUEUE_NAME,
     default_worker_redis_settings,
 )
@@ -42,3 +45,18 @@ def test_arq_worker_registers_all_tasks_cron_jobs_and_queue_name() -> None:
         "process_meta_webhook_task",
     }.issubset(function_names)
     assert len(WorkerSettings.cron_jobs) == 3
+
+
+@pytest.mark.unit
+def test_worker_heartbeat_is_per_instance_120s_and_refreshes_at_30s() -> None:
+    assert ARQ_HEARTBEAT_TTL_SECONDS == 120
+    assert ARQ_HEARTBEAT_KEY.startswith(ARQ_HEARTBEAT_PREFIX)
+
+    heartbeat_cron = next(
+        cron_job
+        for cron_job in WorkerSettings.cron_jobs
+        if "worker_heartbeat_cron" in cron_job.name
+    )
+    assert heartbeat_cron.run_at_startup is True
+    assert heartbeat_cron.second == {0, 30}
+    assert heartbeat_cron.unique is False

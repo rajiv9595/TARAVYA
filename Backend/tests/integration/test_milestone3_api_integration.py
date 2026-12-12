@@ -25,7 +25,7 @@ from src.models.birth_profile import BirthProfile
 from src.models.chart_snapshot import ChartSnapshot
 from src.repositories.user_repo import UserRepository
 from src.services.chart_service import ChartService
-from src.workers.settings import ARQ_HEARTBEAT_KEY
+from src.workers.settings import ARQ_HEARTBEAT_PREFIX
 
 BACKEND_ROOT = Path(__file__).resolve().parents[2]
 
@@ -106,10 +106,18 @@ async def test_health_live_and_ready_endpoints(
 
     redis = create_redis_client(settings)
     try:
+        async for existing_key in redis.scan_iter(match=f"{ARQ_HEARTBEAT_PREFIX}*"):
+            await redis.delete(existing_key)
+
         await redis.set(
-            ARQ_HEARTBEAT_KEY,
+            f"{ARQ_HEARTBEAT_PREFIX}worker-a",
             datetime.now(UTC).isoformat(),
-            ex=180,
+            ex=120,
+        )
+        await redis.set(
+            f"{ARQ_HEARTBEAT_PREFIX}worker-b",
+            datetime.now(UTC).isoformat(),
+            ex=120,
         )
         worker = await client.get("/health/worker")
         assert worker.status_code == 200
@@ -117,7 +125,18 @@ async def test_health_live_and_ready_endpoints(
         assert worker_body["status"] == "up"
         assert isinstance(worker_body["engine_version"], str)
 
-        await redis.delete(ARQ_HEARTBEAT_KEY)
+        await redis.delete(f"{ARQ_HEARTBEAT_PREFIX}worker-a")
+        worker_one_stopped = await client.get("/health/worker")
+        assert worker_one_stopped.status_code == 200
+        assert worker_one_stopped.json()["status"] == "up"
+
+        await redis.delete(f"{ARQ_HEARTBEAT_PREFIX}worker-b")
+        await redis.set(
+            f"{ARQ_HEARTBEAT_PREFIX}worker-expiring",
+            datetime.now(UTC).isoformat(),
+            ex=1,
+        )
+        await asyncio.sleep(1.2)
         worker_down = await client.get("/health/worker")
         assert worker_down.status_code == 503
         assert worker_down.json()["status"] == "down"

@@ -7,6 +7,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, status
 from fastapi.responses import JSONResponse
 from redis.asyncio import Redis
+from redis.exceptions import RedisError
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from src.api.dependencies import (
@@ -28,7 +29,7 @@ from src.core.config import Settings
 from src.core.database import check_database_health
 from src.core.exceptions import CacheConnectionError, DatabaseConnectionError
 from src.core.redis import check_redis_health
-from src.workers.settings import ARQ_HEARTBEAT_KEY
+from src.workers.settings import ARQ_HEARTBEAT_PREFIX
 
 router = APIRouter(tags=["health"])
 
@@ -106,14 +107,15 @@ async def health_ready(
 )
 async def health_worker(
     redis: Annotated[Redis, Depends(get_redis_client)],
-    settings: Annotated[Settings, Depends(get_app_settings)],
 ) -> JSONResponse:
     """Report whether a live ARQ worker heartbeat is present in Redis."""
     try:
         await check_redis_health(redis)
-        heartbeat = await redis.get(ARQ_HEARTBEAT_KEY)
-        worker_up = heartbeat is not None
-    except CacheConnectionError:
+        worker_up = False
+        async for _heartbeat_key in redis.scan_iter(match=f"{ARQ_HEARTBEAT_PREFIX}*"):
+            worker_up = True
+            break
+    except (CacheConnectionError, RedisError):
         worker_up = False
 
     body = WorkerHealthResponse(

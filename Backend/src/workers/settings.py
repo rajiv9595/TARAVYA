@@ -4,12 +4,26 @@ from __future__ import annotations
 
 import os
 from datetime import timedelta
+from uuid import uuid4
 
 from arq.connections import RedisSettings
 
 ARQ_QUEUE_NAME: str = "arq:queue"
-ARQ_HEARTBEAT_KEY: str = "taravya:worker:heartbeat:v1"
-ARQ_HEARTBEAT_TTL_SECONDS: int = 180
+ARQ_HEARTBEAT_PREFIX: str = "taravya:worker:heartbeat:v2:"
+ARQ_HEARTBEAT_TTL_SECONDS: int = 120
+
+
+def resolve_worker_id() -> str:
+    """Resolve a stable, non-secret worker identity for this process instance."""
+    for variable in ("TARAVYA_WORKER_ID", "RENDER_INSTANCE_ID", "HOSTNAME"):
+        value = os.environ.get(variable, "").strip()
+        if value:
+            return value
+    return uuid4().hex
+
+
+ARQ_WORKER_ID: str = resolve_worker_id()
+ARQ_HEARTBEAT_KEY: str = f"{ARQ_HEARTBEAT_PREFIX}{ARQ_WORKER_ID}"
 
 
 def build_arq_redis_settings(redis_url: str) -> RedisSettings:

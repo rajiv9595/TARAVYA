@@ -100,7 +100,13 @@ class WorkerSettings:
         process_meta_webhook_task,
     ]
     cron_jobs: ClassVar[list[CronJob]] = [
-        cron(worker_heartbeat_cron, minute={0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55}),
+        cron(
+            worker_heartbeat_cron,
+            minute=set(range(60)),
+            second={0, 30},
+            run_at_startup=True,
+            unique=False,
+        ),
         cron(purge_expired_idempotency_keys_cron, minute={0, 15, 30, 45}),
         cron(purge_expired_refresh_tokens_cron, minute={5, 35}),
     ]
