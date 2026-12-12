@@ -8,10 +8,60 @@ import os
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Protocol
+from typing import TYPE_CHECKING, Protocol
 from uuid import uuid4
 
 from src.core.exceptions import ArtifactNotFoundError, ValidationDomainError
+
+if TYPE_CHECKING:
+    from httpx import AsyncClient
+
+    from src.core.config import Settings
+
+PDF_MIME_TYPE = "application/pdf"
+DEFAULT_MAX_PDF_BYTES = 10 * 1024 * 1024
+
+
+def validate_artifact_key(key: str) -> str:
+    """Normalize and validate a server-generated storage object key."""
+    if not isinstance(key, str):
+        raise ValidationDomainError(
+            "Artifact storage key must be text.", code="INVALID_ARTIFACT_KEY"
+        )
+    normalized = key.replace("\\", "/").strip("/")
+    if not normalized or len(normalized) > 1024:
+        raise ValidationDomainError(
+            "Artifact storage key is empty or too long.", code="INVALID_ARTIFACT_KEY"
+        )
+    parts = normalized.split("/")
+    if any(part in ("", ".", "..") for part in parts):
+        raise ValidationDomainError(
+            "Artifact storage key contains unsafe path segments.", code="INVALID_ARTIFACT_KEY"
+        )
+    if any(ord(character) < 32 for character in normalized):
+        raise ValidationDomainError(
+            "Artifact storage key contains control characters.", code="INVALID_ARTIFACT_KEY"
+        )
+    return normalized
+
+
+def validate_pdf_payload(
+    *,
+    data: bytes,
+    content_type: str,
+    max_pdf_bytes: int = DEFAULT_MAX_PDF_BYTES,
+) -> None:
+    """Reject non-PDF or oversized artifact payloads before storage I/O."""
+    if content_type != PDF_MIME_TYPE:
+        raise ValidationDomainError(
+            "Artifact content type must be application/pdf.",
+            code="INVALID_ARTIFACT_MIME",
+        )
+    if len(data) > max_pdf_bytes:
+        raise ValidationDomainError(
+            "PDF artifact exceeds the configured maximum size.",
+            code="ARTIFACT_TOO_LARGE",
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -49,6 +99,19 @@ class ArtifactStorage(Protocol):
         """Delete artifact at ``key``, returning True if removed."""
         ...
 
+    async def create_signed_url(
+        self,
+        *,
+        key: str,
+        expires_seconds: int = 300,
+    ) -> str | None:
+        """Create a short-lived private download URL when supported."""
+        ...
+
+    async def close(self) -> None:
+        """Release resources owned by this storage implementation."""
+        ...
+
 
 class LocalArtifactStorage:
     """Path-traversal-safe local filesystem implementation of ``ArtifactStorage``."""
@@ -63,12 +126,7 @@ class LocalArtifactStorage:
         return self._base_dir
 
     def _resolve_safe_path(self, key: str) -> Path:
-        normalized = key.replace("\\", "/").lstrip("/")
-        if not normalized or ".." in Path(normalized).parts:
-            raise ValidationDomainError(
-                f"Invalid artifact storage key: {key!r}",
-                code="INVALID_ARTIFACT_KEY",
-            )
+        normalized = validate_artifact_key(key)
         candidate = (self._base_dir / normalized).resolve()
         try:
             candidate.relative_to(self._base_dir)
@@ -98,6 +156,7 @@ class LocalArtifactStorage:
         content_type: str = "application/pdf",
     ) -> StoredArtifact:
         """Atomically persist bytes under ``base_dir / key``."""
+        validate_pdf_payload(data=data, content_type=content_type)
         target = self._resolve_safe_path(key)
         await asyncio.to_thread(self._write_sync, target, data)
         return StoredArtifact(
@@ -129,3 +188,56 @@ class LocalArtifactStorage:
             return False
         await asyncio.to_thread(target.unlink)
         return True
+
+    async def create_signed_url(
+        self,
+        *,
+        key: str,
+        expires_seconds: int = 300,
+    ) -> str | None:
+        """Local storage has no private remote URL."""
+        _ = validate_artifact_key(key)
+        _ = expires_seconds
+        return None
+
+    async def close(self) -> None:
+        """Local filesystem storage owns no persistent resources."""
+        return None
+
+
+def create_artifact_storage(
+    settings: Settings,
+    *,
+    http_client: AsyncClient | None = None,
+) -> ArtifactStorage:
+    """Select local or Supabase Storage consistently for API and worker processes."""
+    if settings.artifact_store == "local":
+        if settings.env in ("production", "staging"):
+            raise ValidationDomainError(
+                "Production and staging require TARAVYA_ARTIFACT_STORE=supabase.",
+                code="ARTIFACT_STORAGE_CONFIG_INVALID",
+            )
+        return LocalArtifactStorage(settings.artifacts_dir)
+
+    if not settings.supabase_url:
+        raise ValidationDomainError(
+            "TARAVYA_SUPABASE_URL is required for Supabase Storage.",
+            code="ARTIFACT_STORAGE_CONFIG_INVALID",
+        )
+    if settings.supabase_service_role_key is None:
+        raise ValidationDomainError(
+            "TARAVYA_SUPABASE_SERVICE_ROLE_KEY is required for Supabase Storage.",
+            code="ARTIFACT_STORAGE_CONFIG_INVALID",
+        )
+
+    from src.services.supabase_storage import SupabaseArtifactStorage
+
+    return SupabaseArtifactStorage(
+        base_url=settings.supabase_url,
+        service_role_key=settings.supabase_service_role_key.get_secret_value(),
+        bucket=settings.artifact_bucket,
+        timeout_seconds=settings.supabase_storage_timeout_seconds,
+        max_retries=settings.supabase_storage_max_retries,
+        max_pdf_bytes=settings.artifact_max_pdf_bytes,
+        http_client=http_client,
+    )

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import os
-from typing import Any, ClassVar
+from typing import Any, ClassVar, cast
 
 import httpx
 from arq import func
@@ -17,7 +17,7 @@ from src.core.database import create_async_db_engine, create_session_factory
 from src.core.logging import configure_logging
 from src.core.redis import close_redis_client, create_redis_client
 from src.services.pdf_service import VedicKundliPdfGenerator
-from src.services.storage import LocalArtifactStorage
+from src.services.storage import ArtifactStorage, create_artifact_storage
 from src.workers.settings import default_worker_redis_settings
 from src.workers.tasks import (
     generate_kundli_pdf_task,
@@ -39,7 +39,7 @@ async def startup(ctx: dict[str, Any], *, settings: Settings | None = None) -> N
     db_engine = create_async_db_engine(runtime_settings)
     session_factory = create_session_factory(db_engine)
     redis = create_redis_client(runtime_settings)
-    storage = LocalArtifactStorage(runtime_settings.artifacts_dir)
+    storage = create_artifact_storage(runtime_settings)
     pdf_generator = VedicKundliPdfGenerator()
     compute_semaphore = asyncio.Semaphore(runtime_settings.astro_compute_max_concurrency)
     gemini_http_client = httpx.AsyncClient(
@@ -69,6 +69,9 @@ async def shutdown(ctx: dict[str, Any]) -> None:
     db_engine = ctx.get("db_engine")
     if isinstance(db_engine, AsyncEngine):
         await db_engine.dispose()
+    storage = cast(ArtifactStorage | None, ctx.get("storage"))
+    if storage is not None:
+        await storage.close()
 
 
 class WorkerSettings:

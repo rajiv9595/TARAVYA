@@ -167,6 +167,15 @@ async def test_kundli_report_idempotency_worker_and_pdf_download_e2e(
         early_dl = await client.get(f"/api/v1/reports/{job_id}/download")
         assert early_dl.status_code == 409
 
+        saved_authorization = client.headers.pop("Authorization", None)
+        missing_token = await client.get(f"/api/v1/reports/{job_id}/download")
+        assert missing_token.status_code == 401
+        client.headers["Authorization"] = "Bearer invalid-token"
+        invalid_token = await client.get(f"/api/v1/reports/{job_id}/download")
+        assert invalid_token.status_code == 401
+        if saved_authorization is not None:
+            client.headers["Authorization"] = saved_authorization
+
         # Execute real ARQ worker task against live Postgres + Redis + Swiss Ephemeris + artifacts
         ctx: dict[str, Any] = {"job_try": 1}
         await worker_startup(ctx, settings=settings)
@@ -199,6 +208,28 @@ async def test_kundli_report_idempotency_worker_and_pdf_download_e2e(
         assert f"taravya-kundli-{job_id}.pdf" in dl_resp.headers["content-disposition"]
         assert dl_resp.content.startswith(b"%PDF-")
         assert dl_resp.headers["x-artifact-sha256"] == task_meta["sha256_hex"]
+
+        missing_engine = create_async_db_engine(settings)
+        missing_factory = create_session_factory(missing_engine)
+        try:
+            async with missing_factory() as missing_session:
+                missing_job = await missing_session.get(BackgroundJob, job_id)
+                assert missing_job is not None
+                missing_job.result_metadata = {
+                    **(missing_job.result_metadata or {}),
+                    "storage_key": "kundli/missing/missing.pdf",
+                }
+                await missing_session.commit()
+            missing_dl = await client.get(f"/api/v1/reports/{job_id}/download")
+            assert missing_dl.status_code == 404
+            assert missing_dl.json()["error"]["code"] == "ARTIFACT_NOT_FOUND"
+            async with missing_factory() as restore_session:
+                restore_job = await restore_session.get(BackgroundJob, job_id)
+                assert restore_job is not None
+                restore_job.result_metadata = task_meta
+                await restore_session.commit()
+        finally:
+            await missing_engine.dispose()
 
         # Verify persisted local filesystem artifact matches downloaded payload
         storage = LocalArtifactStorage(settings.artifacts_dir)
