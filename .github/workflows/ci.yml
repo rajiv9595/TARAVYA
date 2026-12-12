@@ -17,6 +17,8 @@ jobs:
           cache: npm
       - name: Install locked workspace dependencies
         run: npm ci
+      - name: Ensure Tailwind Linux native binding is installed
+        run: npm install --no-save --package-lock=false --ignore-scripts @tailwindcss/oxide-linux-x64-gnu@4.3.3
       - name: Shared contracts
         run: |
           npm run test:shared
@@ -66,6 +68,7 @@ jobs:
 
     env:
       TARAVYA_ENV: test
+      TARAVYA_JWT_SECRET_KEY: taravya-ci-only-test-secret-not-for-production-2026
       TARAVYA_DATABASE_URL: postgresql+asyncpg://taravya:taravya_test_password@localhost:5432/taravya_test
       TARAVYA_REDIS_URL: redis://localhost:6379/0
       TARAVYA_EPHE_DIR: ./ephe
