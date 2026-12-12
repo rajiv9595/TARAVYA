@@ -6,7 +6,7 @@ import asyncio
 import hashlib
 import re
 from typing import Any
-from urllib.parse import quote
+from urllib.parse import quote, urlparse
 
 import httpx
 
@@ -44,6 +44,12 @@ class SupabaseArtifactStorage:
         if not normalized_url.startswith(("http://", "https://")):
             raise ValidationDomainError(
                 "Supabase URL must begin with http:// or https://.",
+                code="ARTIFACT_STORAGE_CONFIG_INVALID",
+            )
+        parsed_url = urlparse(normalized_url)
+        if parsed_url.username or parsed_url.password or parsed_url.query or parsed_url.fragment:
+            raise ValidationDomainError(
+                "Supabase URL must not contain credentials, query parameters, or fragments.",
                 code="ARTIFACT_STORAGE_CONFIG_INVALID",
             )
         if not service_role_key.strip():
@@ -99,6 +105,7 @@ class SupabaseArtifactStorage:
                     headers=headers,
                     content=content,
                     json=json,
+                    follow_redirects=False,
                 )
             except (httpx.TimeoutException, httpx.RequestError) as exc:
                 if attempt < self._max_retries:
@@ -128,13 +135,6 @@ class SupabaseArtifactStorage:
                     "Supabase Storage rejected the server credential.",
                     code="ARTIFACT_STORAGE_PERMISSION_DENIED",
                     status_code=502,
-                    is_transient=False,
-                )
-            if response.status_code in (400, 413):
-                raise ExternalServiceError(
-                    "Supabase Storage rejected the artifact upload.",
-                    code="ARTIFACT_STORAGE_REJECTED",
-                    status_code=422,
                     is_transient=False,
                 )
             return response
@@ -169,6 +169,14 @@ class SupabaseArtifactStorage:
             content=data,
         )
         if response.status_code not in (200, 201):
+            if response.status_code in (400, 413):
+                raise ExternalServiceError(
+                    "Supabase Storage rejected the artifact upload.",
+                    code="ARTIFACT_STORAGE_REJECTED",
+                    status_code=409 if response.status_code == 400 else 422,
+                    is_transient=False,
+                    details={"status": response.status_code},
+                )
             raise ExternalServiceError(
                 "Supabase Storage did not confirm the PDF upload.",
                 code="ARTIFACT_STORAGE_UPLOAD_FAILED",
@@ -227,6 +235,8 @@ class SupabaseArtifactStorage:
         )
         if response.status_code == 404:
             return False
+        if response.status_code == 400:
+            return False
         if response.status_code == 405:
             get_response = await self._request(
                 "GET",
@@ -255,7 +265,24 @@ class SupabaseArtifactStorage:
                 is_transient=response.status_code >= 500,
                 details={"status": response.status_code},
             )
-        return True
+        if response.status_code == 204:
+            return True
+        try:
+            deleted = response.json()
+        except ValueError:
+            return False
+        if not isinstance(deleted, list):
+            return False
+        for item in deleted:
+            if isinstance(item, dict):
+                name = item.get("name")
+                if isinstance(name, str) and (
+                    name == normalized
+                    or name.endswith(f"/{normalized}")
+                    or name == normalized.rsplit("/", 1)[-1]
+                ):
+                    return True
+        return False
 
     async def create_signed_url(
         self,
@@ -272,9 +299,9 @@ class SupabaseArtifactStorage:
             )
         response = await self._request(
             "POST",
-            f"{self._base_url}/storage/v1/object/sign/{quote(self._bucket, safe='')}",
+            f"{self._base_url}/storage/v1/object/sign/{quote(self._bucket, safe='')}/{'/'.join(quote(segment, safe='') for segment in normalized.split('/'))}",
             headers=self._headers(content_type="application/json"),
-            json={"expiresIn": expires_seconds, "paths": [normalized]},
+            json={"expiresIn": expires_seconds},
         )
         if response.status_code != 200:
             raise ExternalServiceError(

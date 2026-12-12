@@ -47,7 +47,7 @@ async def test_supabase_upload_download_exists_delete_signed_url() -> None:
         if request.method == "HEAD":
             return httpx.Response(200)
         if request.method == "DELETE":
-            return httpx.Response(204)
+            return httpx.Response(200, json=[{"name": "reports/a.pdf"}])
         return httpx.Response(405)
 
     storage = _storage(handler)
@@ -83,6 +83,24 @@ async def test_supabase_missing_object_and_delete_missing() -> None:
         await storage.read_bytes(key="reports/missing.pdf")
     assert await storage.exists(key="reports/missing.pdf") is False
     assert await storage.delete(key="reports/missing.pdf") is False
+
+
+@pytest.mark.unit
+async def test_supabase_redirect_is_not_followed() -> None:
+    requested_urls: list[str] = []
+
+    async def redirect_handler(request: httpx.Request) -> httpx.Response:
+        requested_urls.append(str(request.url))
+        return httpx.Response(
+            302,
+            headers={"Location": "https://untrusted.example/collect"},
+        )
+
+    storage = _storage(redirect_handler)
+    with pytest.raises(ExternalServiceError):
+        await storage.save_bytes(key="reports/a.pdf", data=PDF_BYTES)
+    assert len(requested_urls) == 1
+    assert requested_urls[0].startswith("https://project.supabase.co/")
 
 
 @pytest.mark.unit
@@ -149,6 +167,14 @@ async def test_supabase_rejects_invalid_payload_path_and_timeout() -> None:
     with pytest.raises(ValidationDomainError):
         await storage.save_bytes(key="../reports/a.pdf", data=PDF_BYTES)
     with pytest.raises(ValidationDomainError):
+        await storage.save_bytes(key="/reports/a.pdf", data=PDF_BYTES)
+    with pytest.raises(ValidationDomainError):
+        await storage.save_bytes(key="C:/reports/a.pdf", data=PDF_BYTES)
+    with pytest.raises(ValidationDomainError):
+        await storage.save_bytes(key="reports//a.pdf", data=PDF_BYTES)
+    with pytest.raises(ValidationDomainError):
+        await storage.save_bytes(key="reports/\x00a.pdf", data=PDF_BYTES)
+    with pytest.raises(ValidationDomainError):
         await storage.save_bytes(key="reports/a.pdf", data=PDF_BYTES, content_type="text/plain")
     with pytest.raises(ValidationDomainError):
         await storage.save_bytes(
@@ -168,6 +194,19 @@ def test_artifact_storage_factory_local_and_supabase(tmp_path: Path) -> None:
         artifact_store="local",
     )
     assert isinstance(create_artifact_storage(local_settings), LocalArtifactStorage)
+
+    production_local_settings = Settings(
+        env="production",
+        database_url="postgresql+asyncpg://postgres:postgres@127.0.0.1:5432/test",
+        redis_url="redis://127.0.0.1:6379/0",
+        jwt_secret_key="test-only-production-secret-at-least-32-characters",
+        artifacts_dir=tmp_path,
+        artifact_store="local",
+    )
+    assert isinstance(
+        create_artifact_storage(production_local_settings),
+        LocalArtifactStorage,
+    )
 
     supabase_settings = Settings(
         env="test",

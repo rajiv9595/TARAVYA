@@ -28,21 +28,36 @@ def validate_artifact_key(key: str) -> str:
         raise ValidationDomainError(
             "Artifact storage key must be text.", code="INVALID_ARTIFACT_KEY"
         )
-    normalized = key.replace("\\", "/").strip("/")
-    if not normalized or len(normalized) > 1024:
+    if "\\" in key or key.startswith("/") or key.startswith("\\"):
+        raise ValidationDomainError(
+            "Artifact storage key must be relative and must not contain backslashes.",
+            code="INVALID_ARTIFACT_KEY",
+        )
+    if len(key) > 1024:
         raise ValidationDomainError(
             "Artifact storage key is empty or too long.", code="INVALID_ARTIFACT_KEY"
         )
-    parts = normalized.split("/")
+    parts = key.split("/")
     if any(part in ("", ".", "..") for part in parts):
         raise ValidationDomainError(
             "Artifact storage key contains unsafe path segments.", code="INVALID_ARTIFACT_KEY"
         )
-    if any(ord(character) < 32 for character in normalized):
+    if any(ord(character) < 32 for character in key):
         raise ValidationDomainError(
             "Artifact storage key contains control characters.", code="INVALID_ARTIFACT_KEY"
         )
-    return normalized
+    if key[:1].isalpha() and key.startswith(f"{key[:1]}:"):
+        raise ValidationDomainError(
+            "Artifact storage key must not be an absolute drive path.",
+            code="INVALID_ARTIFACT_KEY",
+        )
+    lowered = key.lower()
+    if "%2f" in lowered or "%5c" in lowered or "%2e%2e" in lowered:
+        raise ValidationDomainError(
+            "Artifact storage key contains unsafe encoded path segments.",
+            code="INVALID_ARTIFACT_KEY",
+        )
+    return key
 
 
 def validate_pdf_payload(
@@ -212,11 +227,6 @@ def create_artifact_storage(
 ) -> ArtifactStorage:
     """Select local or Supabase Storage consistently for API and worker processes."""
     if settings.artifact_store == "local":
-        if settings.env in ("production", "staging"):
-            raise ValidationDomainError(
-                "Production and staging require TARAVYA_ARTIFACT_STORE=supabase.",
-                code="ARTIFACT_STORAGE_CONFIG_INVALID",
-            )
         return LocalArtifactStorage(settings.artifacts_dir)
 
     if not settings.supabase_url:

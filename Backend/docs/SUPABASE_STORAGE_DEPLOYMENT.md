@@ -65,6 +65,13 @@ missing or invalid.
 
 ## Local Development
 
+Local storage remains the default when `TARAVYA_ARTIFACT_STORE` is omitted.
+This preserves existing Render startup behavior during rollout. Local storage is
+temporary and is not safe for independently deployed web and worker instances.
+Set `TARAVYA_ARTIFACT_STORE=supabase` explicitly to enable shared Storage; once
+explicitly selected, missing Supabase URL, credential, or bucket settings fail
+startup rather than silently falling back.
+
 Use:
 
 ```text
@@ -110,3 +117,28 @@ server-generated key. A missing object returns `ARTIFACT_NOT_FOUND`.
 - Eventual removal of old local files must be delayed until report ownership
   and object existence are confirmed.
 - Signed URLs, if used, must remain short-lived and private.
+
+## PR #3 ARQ Integration Boundary
+
+PR #3 introduces standalone worker startup, Redis/heartbeat lifecycle, and worker
+resource cleanup. It does not include this storage implementation. When PR #3
+and this PR are both approved, integrate them without merging PR #3 automatically:
+
+1. Preserve the ARQ worker startup context in PR #3.
+2. Replace worker local `LocalArtifactStorage` initialization with
+   `create_artifact_storage(settings)`.
+3. Initialize the same artifact implementation in FastAPI lifespan.
+4. Add `await artifact_storage.close()` to worker shutdown and web lifespan cleanup.
+5. Set identical Supabase Storage variables on the web and worker services.
+6. Keep the worker heartbeat and queue configuration independent of Storage.
+7. Do not use separate buckets or separate credential names for web and worker.
+
+## API Compatibility Evidence
+
+- Upload: https://supabase.com/docs/reference/javascript/storage-from-upload
+- Download: https://supabase.com/docs/reference/javascript/storage-from-download
+- Existence: https://supabase.com/docs/reference/javascript/storage-from-exists
+- Delete: https://supabase.com/docs/reference/javascript/storage-from-remove
+- Signed URL: https://supabase.com/docs/reference/javascript/storage-from-createSignedUrl
+- Official storage-js HTTP implementation:
+  https://raw.githubusercontent.com/supabase/storage-js/master/src/packages/StorageFileApi.ts
