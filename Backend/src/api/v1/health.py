@@ -7,6 +7,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, status
 from fastapi.responses import JSONResponse
 from redis.asyncio import Redis
+from redis.exceptions import RedisError
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from src.api.dependencies import (
@@ -19,6 +20,7 @@ from src.api.schemas.common import (
     DependencyHealth,
     HealthLiveResponse,
     HealthReadyResponse,
+    WorkerHealthResponse,
 )
 from src.astro_engine.core.ephemeris import EphemerisEngine
 from src.astro_engine.core.exceptions import EphemerisFileError
@@ -27,6 +29,7 @@ from src.core.config import Settings
 from src.core.database import check_database_health
 from src.core.exceptions import CacheConnectionError, DatabaseConnectionError
 from src.core.redis import check_redis_health
+from src.workers.settings import ARQ_HEARTBEAT_PREFIX
 
 router = APIRouter(tags=["health"])
 
@@ -94,4 +97,30 @@ async def health_ready(
         dependencies=deps,
     )
     http_status = status.HTTP_200_OK if all_up else status.HTTP_503_SERVICE_UNAVAILABLE
+    return JSONResponse(status_code=http_status, content=body.model_dump(mode="json"))
+
+
+@router.get(
+    "/health/worker",
+    response_model=WorkerHealthResponse,
+    summary="ARQ worker heartbeat (credential-free infrastructure status)",
+)
+async def health_worker(
+    redis: Annotated[Redis, Depends(get_redis_client)],
+) -> JSONResponse:
+    """Report whether a live ARQ worker heartbeat is present in Redis."""
+    try:
+        await check_redis_health(redis)
+        worker_up = False
+        async for _heartbeat_key in redis.scan_iter(match=f"{ARQ_HEARTBEAT_PREFIX}*"):
+            worker_up = True
+            break
+    except (CacheConnectionError, RedisError):
+        worker_up = False
+
+    body = WorkerHealthResponse(
+        status="up" if worker_up else "down",
+        engine_version=ENGINE_VERSION,
+    )
+    http_status = status.HTTP_200_OK if worker_up else status.HTTP_503_SERVICE_UNAVAILABLE
     return JSONResponse(status_code=http_status, content=body.model_dump(mode="json"))

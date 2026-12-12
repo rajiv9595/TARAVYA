@@ -27,7 +27,7 @@ from src.core.database import create_async_db_engine, create_session_factory
 from src.core.logging import configure_logging
 from src.core.redis import close_redis_client, create_redis_client
 from src.services.storage import LocalArtifactStorage
-from src.workers.settings import build_arq_redis_settings
+from src.workers.settings import ARQ_QUEUE_NAME, build_arq_redis_settings
 
 logger = logging.getLogger("taravya.api")
 
@@ -62,7 +62,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
         arq_pool: ArqRedis | None = None
         try:
-            arq_pool = await create_pool(build_arq_redis_settings(runtime_settings.redis_url))
+            arq_pool = await create_pool(
+                build_arq_redis_settings(runtime_settings.redis_url),
+                default_queue_name=ARQ_QUEUE_NAME,
+            )
         except (RedisError, OSError) as exc:
             logger.warning("ARQ Redis pool unavailable during API startup: %s", exc)
 

@@ -6,6 +6,7 @@ import asyncio
 import logging
 import traceback
 from collections.abc import Awaitable, Callable
+from datetime import UTC, datetime
 from typing import Any, cast
 from uuid import UUID, uuid4
 
@@ -30,7 +31,7 @@ from src.services.chart_service import ChartService
 from src.services.ingestion_service import DevKnowledgeService
 from src.services.pdf_service import VedicKundliPdfGenerator
 from src.services.storage import ArtifactStorage
-from src.workers.settings import compute_backoff_defer
+from src.workers.settings import ARQ_HEARTBEAT_KEY, ARQ_HEARTBEAT_TTL_SECONDS, compute_backoff_defer
 
 logger = logging.getLogger("taravya.worker.tasks")
 
@@ -200,19 +201,52 @@ async def process_meta_webhook_task(
 ) -> dict[str, int]:
     """Process deduplicated inbound Meta webhook events asynchronously."""
     session_factory = cast(async_sessionmaker[AsyncSession], ctx["session_factory"])
+    settings = cast(Settings, ctx["settings"])
+    job_try = int(ctx.get("job_try", 1))
     processed_count = 0
 
     with correlation_context(correlation_id):
-        async with session_factory() as session:
-            repo = WebhookEventRepository(session)
-            for raw_id in webhook_event_ids:
-                event_id = UUID(raw_id)
-                await repo.mark_processed(event_id)
-                processed_count += 1
-            await session.commit()
+        try:
+            async with session_factory() as session:
+                repo = WebhookEventRepository(session)
+                for raw_id in webhook_event_ids:
+                    event_id = UUID(raw_id)
+                    await repo.mark_processed(event_id)
+                    processed_count += 1
+                await session.commit()
+        except Exception as exc:
+            if job_try < settings.arq_max_tries:
+                defer = compute_backoff_defer(
+                    job_try,
+                    base_seconds=settings.arq_retry_base_seconds,
+                )
+                raise Retry(defer=defer) from exc
+
+            async with session_factory() as failed_session:
+                repo = WebhookEventRepository(failed_session)
+                for raw_id in webhook_event_ids:
+                    await repo.mark_failed(UUID(raw_id))
+                await failed_session.commit()
+            logger.error(
+                "Meta webhook task exhausted %d attempts",
+                settings.arq_max_tries,
+            )
+            raise
 
         logger.info("Processed %d Meta webhook event(s)", processed_count)
     return {"processed_count": processed_count}
+
+
+async def worker_heartbeat_cron(ctx: dict[str, Any]) -> dict[str, str]:
+    """Refresh the private worker heartbeat key consumed only by the health endpoint."""
+    redis = cast(Redis, ctx["redis"])
+    heartbeat = datetime.now(UTC).isoformat()
+    await redis.set(
+        ARQ_HEARTBEAT_KEY,
+        heartbeat,
+        ex=ARQ_HEARTBEAT_TTL_SECONDS,
+    )
+    return {"heartbeat": heartbeat}
 
 
 async def purge_expired_idempotency_keys_cron(ctx: dict[str, Any]) -> dict[str, int]:

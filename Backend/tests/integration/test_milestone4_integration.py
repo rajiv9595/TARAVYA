@@ -5,17 +5,19 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import signal
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 from uuid import UUID, uuid4
 
 import httpx
 import pytest
 from alembic import command
 from alembic.config import Config
-from arq import Retry
+from arq import Retry, create_pool
+from arq.worker import create_worker
 from sqlalchemy import delete, func, select, text
 from src.core.config import Settings
 from src.core.database import create_async_db_engine, create_session_factory
@@ -29,12 +31,19 @@ from src.models.idempotency import IdempotencyKey
 from src.models.webhook_event import WebhookEvent
 from src.repositories.job_repo import JobRepository
 from src.services.storage import LocalArtifactStorage
+from src.workers.settings import (
+    ARQ_HEARTBEAT_KEY,
+    ARQ_HEARTBEAT_PREFIX,
+    ARQ_QUEUE_NAME,
+    build_arq_redis_settings,
+)
 from src.workers.tasks import (
     _run_with_dlq,
     generate_kundli_pdf_task,
     process_meta_webhook_task,
     purge_expired_idempotency_keys_cron,
 )
+from src.workers.worker import WorkerSettings
 from src.workers.worker import shutdown as worker_shutdown
 from src.workers.worker import startup as worker_startup
 
@@ -310,6 +319,95 @@ async def test_dlq_routing_after_max_attempts_against_real_postgres(
         async with session_factory() as cleanup:
             await cleanup.execute(delete(DeadLetterJob).where(DeadLetterJob.job_id == job_id))
             await cleanup.execute(delete(BackgroundJob).where(BackgroundJob.id == job_id))
+            await cleanup.commit()
+        await engine.dispose()
+
+
+@pytest.mark.integration
+async def test_real_arq_worker_consumes_enqueued_webhook_job(
+    integration_settings: Settings,
+    ephe_dir: Path,
+    tmp_path: Path,
+) -> None:
+    """Enqueue through Redis and prove a real ARQ WorkerSettings worker consumes and completes it."""
+    await asyncio.to_thread(_upgrade_to_head, integration_settings.database_url)
+    runtime_settings = integration_settings.model_copy(
+        update={
+            "ephe_dir": ephe_dir,
+            "artifacts_dir": tmp_path / "worker_e2e",
+            "log_json": False,
+        }
+    )
+
+    engine = create_async_db_engine(runtime_settings)
+    session_factory = create_session_factory(engine)
+    event_id = uuid4()
+
+    try:
+        async with session_factory() as session:
+            session.add(
+                WebhookEvent(
+                    id=event_id,
+                    provider="meta",
+                    external_event_id=f"worker-e2e-{uuid4().hex}",
+                    payload_hash="a" * 64,
+                    status="received",
+                    payload={"object": "page"},
+                )
+            )
+            await session.commit()
+
+        pool = await create_pool(
+            build_arq_redis_settings(runtime_settings.redis_url),
+            default_queue_name=ARQ_QUEUE_NAME,
+        )
+        worker = create_worker(
+            cast(Any, WorkerSettings),
+            redis_pool=pool,
+            burst=True,
+            handle_signals=False,
+            max_jobs=1,
+            ctx={"settings": runtime_settings},
+        )
+
+        try:
+            job = await pool.enqueue_job(
+                "process_meta_webhook_task",
+                [str(event_id)],
+                "worker-e2e-correlation",
+            )
+            assert job is not None
+            await worker.async_run()
+            result = await job.result(timeout=10)
+            assert result == {"processed_count": 1}
+            await pool.set(
+                f"{ARQ_HEARTBEAT_PREFIX}worker-other",
+                "healthy",
+                ex=120,
+            )
+        finally:
+            if not hasattr(signal, "SIGUSR1"):
+                signal_name = "SIGUSR1"
+                setattr(signal, signal_name, signal.SIGTERM)
+            await worker.close()
+            await pool.aclose()
+
+        heartbeat_redis = create_redis_client(runtime_settings)
+        try:
+            assert await heartbeat_redis.get(ARQ_HEARTBEAT_KEY) is None
+            assert await heartbeat_redis.get(f"{ARQ_HEARTBEAT_PREFIX}worker-other") == "healthy"
+        finally:
+            await heartbeat_redis.delete(f"{ARQ_HEARTBEAT_PREFIX}worker-other")
+            await close_redis_client(heartbeat_redis)
+
+        async with session_factory() as verify_session:
+            row = await verify_session.get(WebhookEvent, event_id)
+            assert row is not None
+            assert row.status == "processed"
+            assert row.processed_at is not None
+    finally:
+        async with session_factory() as cleanup:
+            await cleanup.execute(delete(WebhookEvent).where(WebhookEvent.id == event_id))
             await cleanup.commit()
         await engine.dispose()
 
