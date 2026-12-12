@@ -7,6 +7,10 @@ from datetime import timedelta
 
 from arq.connections import RedisSettings
 
+ARQ_QUEUE_NAME: str = "arq:queue"
+ARQ_HEARTBEAT_KEY: str = "taravya:worker:heartbeat:v1"
+ARQ_HEARTBEAT_TTL_SECONDS: int = 180
+
 
 def build_arq_redis_settings(redis_url: str) -> RedisSettings:
     """Parse ``redis://`` or ``rediss://`` DSN into ``arq.connections.RedisSettings``."""
@@ -15,7 +19,10 @@ def build_arq_redis_settings(redis_url: str) -> RedisSettings:
 
 def default_worker_redis_settings() -> RedisSettings:
     """Resolve RedisSettings safely at import time for ``arq`` CLI startup."""
-    dsn = os.environ.get("TARAVYA_REDIS_URL", "redis://localhost:6379/0")
+    dsn = os.environ.get("TARAVYA_REDIS_URL") or os.environ.get(
+        "REDIS_URL",
+        "redis://localhost:6379/0",
+    )
     return build_arq_redis_settings(dsn)
 
 

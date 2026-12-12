@@ -19,6 +19,7 @@ from src.api.schemas.common import (
     DependencyHealth,
     HealthLiveResponse,
     HealthReadyResponse,
+    WorkerHealthResponse,
 )
 from src.astro_engine.core.ephemeris import EphemerisEngine
 from src.astro_engine.core.exceptions import EphemerisFileError
@@ -27,6 +28,7 @@ from src.core.config import Settings
 from src.core.database import check_database_health
 from src.core.exceptions import CacheConnectionError, DatabaseConnectionError
 from src.core.redis import check_redis_health
+from src.workers.settings import ARQ_HEARTBEAT_KEY
 
 router = APIRouter(tags=["health"])
 
@@ -94,4 +96,29 @@ async def health_ready(
         dependencies=deps,
     )
     http_status = status.HTTP_200_OK if all_up else status.HTTP_503_SERVICE_UNAVAILABLE
+    return JSONResponse(status_code=http_status, content=body.model_dump(mode="json"))
+
+
+@router.get(
+    "/health/worker",
+    response_model=WorkerHealthResponse,
+    summary="ARQ worker heartbeat (credential-free infrastructure status)",
+)
+async def health_worker(
+    redis: Annotated[Redis, Depends(get_redis_client)],
+    settings: Annotated[Settings, Depends(get_app_settings)],
+) -> JSONResponse:
+    """Report whether a live ARQ worker heartbeat is present in Redis."""
+    try:
+        await check_redis_health(redis)
+        heartbeat = await redis.get(ARQ_HEARTBEAT_KEY)
+        worker_up = heartbeat is not None
+    except CacheConnectionError:
+        worker_up = False
+
+    body = WorkerHealthResponse(
+        status="up" if worker_up else "down",
+        engine_version=ENGINE_VERSION,
+    )
+    http_status = status.HTTP_200_OK if worker_up else status.HTTP_503_SERVICE_UNAVAILABLE
     return JSONResponse(status_code=http_status, content=body.model_dump(mode="json"))
