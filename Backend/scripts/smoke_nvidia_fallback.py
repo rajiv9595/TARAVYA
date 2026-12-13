@@ -17,7 +17,10 @@ import sys
 from time import perf_counter
 
 from src.core.exceptions import ExternalServiceError
-from src.integrations.openai_compat_client import OpenAICompatibleLLMProvider
+from src.integrations.openai_compat_client import (
+    OpenAICompatibleLLMProvider,
+    sanitize_error_text,
+)
 
 DEFAULT_BASE_URL = "https://integrate.api.nvidia.com/v1"
 DEFAULT_MODEL = "nvidia/nemotron-3.5-bolt-e4b"
@@ -66,10 +69,15 @@ async def _smoke(*, json_mode: bool, model_override: str | None = None) -> int:
         # bodies, credentials, prompts, or headers.
         upstream_status = exc.details.get("upstream_status")
         safe_status = upstream_status if isinstance(upstream_status, int) else "unknown"
+        # The request uses synthetic prompts only. The library already scrubs
+        # provider credentials; sanitize once more before displaying details.
+        reason = sanitize_error_text(exc.message, api_key=api_key, max_len=240)
         print(
             f"FAIL: model={model} code={exc.code} "
             f"upstream_http={safe_status} duration_s={perf_counter() - started:.1f}"
         )
+        if safe_status in (400, 404, 422):
+            print(f"UPSTREAM_REASON: {reason}")
         return 1
     except Exception as exc:
         # Deliberately avoid exception messages: upstream errors can contain credentials.
