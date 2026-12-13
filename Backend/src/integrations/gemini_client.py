@@ -18,6 +18,7 @@ import httpx
 
 from src.core.config import Settings
 from src.core.exceptions import ExternalServiceError, ValidationDomainError
+from src.integrations.llm_usage import record_http_attempt, record_http_failure, record_http_response
 from src.models.ai_knowledge import ASTRO_DOMAINS, ASTRO_SYSTEMS, EMBEDDING_VECTOR_DIM
 from src.services.kb_rule_schema import (
     VALID_SUB_SYSTEMS,
@@ -449,6 +450,11 @@ async def _post_gemini_json(
                     continue
             url = build_gemini_endpoint_url(model_name, action)
             request_payload = payload(model_name) if callable(payload) else payload
+            # Only actual Council chat calls use the per-turn LLM budget;
+            # embeddings and knowledge ingestion are separate workloads.
+            council_chat = operation == "council" and action == "generateContent"
+            if council_chat:
+                await record_http_attempt("gemini")
             try:
                 if http_client is not None:
                     response = await http_client.post(
@@ -464,8 +470,10 @@ async def _post_gemini_json(
                     ) as client:
                         response = await client.post(url, json=request_payload, headers=headers)
             except httpx.TimeoutException:
+                if council_chat:
+                    await record_http_failure(timeout=True)
                 logger.warning(
-                    "Gemini %s request timed out for model=%s (round=%d/%d).",
+                    "Gemini %s request timed out for model=%s (round=%d/%d).
                     operation,
                     model_name,
                     round_idx + 1,
@@ -481,8 +489,10 @@ async def _post_gemini_json(
                 round_saw_transient = True
                 continue
             except httpx.RequestError:
+                if council_chat:
+                    await record_http_failure(timeout=False)
                 logger.warning(
-                    "Gemini %s network error for model=%s (round=%d/%d).",
+                    "Gemini %s network error for model=%s (round=%d/%d).
                     operation,
                     model_name,
                     round_idx + 1,
@@ -497,6 +507,13 @@ async def _post_gemini_json(
                 )
                 round_saw_transient = True
                 continue
+
+            if council_chat:
+                try:
+                    usage_body = response.json()
+                except (ValueError, UnicodeDecodeError):
+                    usage_body = None
+                await record_http_response("gemini", status=response.status_code, body=usage_body)
 
             if response.status_code >= 400:
                 if response.status_code == 429 and chat_quota_cooldown_seconds > 0:
