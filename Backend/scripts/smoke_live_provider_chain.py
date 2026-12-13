@@ -38,6 +38,14 @@ logging.getLogger("httpx").setLevel(logging.ERROR)
 logging.getLogger("httpcore").setLevel(logging.ERROR)
 
 
+def _branch_runtime_available() -> bool:
+    """A piped script must not silently import stale backend code from main."""
+    return (
+        "llm_council_chain_timeout_seconds" in Settings.model_fields
+        and hasattr(ChainedLLMProvider, "last_used_model")
+    )
+
+
 @dataclass(slots=True)
 class GatewayCounts:
     simulated_gemini_429: int = 0
@@ -74,6 +82,8 @@ async def _run_probes(
     modes: tuple[str, ...] = ("json", "text"),
 ) -> list[tuple[str, float]]:
     """Exercise the actual configured Gemini -> NVIDIA chain through HTTP."""
+    if not _branch_runtime_available():
+        raise RuntimeError("LOCAL_BACKEND_OUTDATED")
     provider = build_council_llm_provider(
         _probe_settings(api_key),
         http_client=http_client,
@@ -180,6 +190,13 @@ def main() -> None:
         help="Run JSON, text, or both NVIDIA tests (default: both).",
     )
     args = parser.parse_args()
+    if not _branch_runtime_available():
+        print(
+            "FAIL: LOCAL_BACKEND_OUTDATED. This script is from TARAVYA PR #9 but "
+            "Python imported src from an older local Backend. Run the test from "
+            "a PR #9 checkout, not by piping the script into an older main checkout."
+        )
+        sys.exit(2)
     key = os.environ.get("TARAVYA_FALLBACK_LLM_API_KEY", "").strip()
     if not key:
         print("FAIL: TARAVYA_FALLBACK_LLM_API_KEY is missing from this shell.")
