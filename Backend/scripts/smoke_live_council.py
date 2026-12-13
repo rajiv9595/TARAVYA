@@ -221,6 +221,71 @@ def _quality_gates(result: ProbeResult, counts: ProbeCounts) -> dict[str, bool]:
     }
 
 
+def _safe_completion_metadata(response: httpx.Response) -> str:
+    """Summarize provider output shape only, never actual completion contents.
+
+    An HTTP 200 is not proof of a usable message. Reasoning-heavy models may
+    spend the token budget before emitting any final `content` text.
+    """
+    if response.status_code != 200:
+        return "shape=http_non_200"
+    try:
+        payload = response.json()
+    except ValueError:
+        return "shape=invalid_json"
+    if not isinstance(payload, dict):
+        return "shape=not_object"
+    choices = payload.get("choices")
+    if not isinstance(choices, list) or not choices:
+        return "shape=no_choices"
+    choice = choices[0]
+    if not isinstance(choice, dict):
+        return "shape=invalid_choice"
+    raw_finish = choice.get("finish_reason")
+    finish = raw_finish if raw_finish in {
+        "stop", "length", "tool_calls", "content_filter", "function_call"
+    } else "other"
+    message = choice.get("message")
+    if not isinstance(message, dict):
+        return f"shape=no_message finish={finish}"
+
+    content = message.get("content")
+    if isinstance(content, str):
+        content_kind = "text"
+        content_chars = len(content)
+    elif isinstance(content, list):
+        content_kind = "parts"
+        content_chars = sum(
+            len(part) if isinstance(part, str) else
+            len(part.get("text", "")) if isinstance(part, dict)
+            and isinstance(part.get("text"), str) else 0
+            for part in content
+        )
+    elif content is None:
+        content_kind = "null"
+        content_chars = 0
+    else:
+        content_kind = "other"
+        content_chars = 0
+
+    reasoning = message.get("reasoning")
+    if not isinstance(reasoning, str):
+        reasoning = message.get("reasoning_content")
+    reasoning_chars = len(reasoning) if isinstance(reasoning, str) else 0
+
+    usage = payload.get("usage")
+    completion_tokens = (
+        usage.get("completion_tokens") if isinstance(usage, dict) else None
+    )
+    if type(completion_tokens) is not int or not 0 <= completion_tokens <= 32768:
+        completion_tokens = -1
+    return (
+        f"shape=message finish={finish} content_kind={content_kind} "
+        f"content_chars={content_chars} reasoning_chars={reasoning_chars} "
+        f"completion_tokens={completion_tokens}"
+    )
+
+
 async def _live_probe(*, api_key: str) -> int:
     counts = ProbeCounts()
     stages = StageTimings()
@@ -300,6 +365,9 @@ async def _live_probe(*, api_key: str) -> int:
                     f"PROVIDER: stage={stage} mode={'json' if 'response_format' in payload else 'text'} "
                     f"http={response.status_code} elapsed_s={perf_counter() - started:.1f} "
                     f"max_tokens={payload['max_tokens']}"
+                )
+                print(
+                    f"PROVIDER_META: stage={stage} {_safe_completion_metadata(response)}"
                 )
                 return response
 
