@@ -185,5 +185,9 @@ class NeuroSymbolicCouncilService:
             cited_rules=list(final_state.get("cited_rules", [])),
             cited_case_studies=list(final_state.get("cited_case_studies", [])),
             verification_report=dict(final_state.get("verification_report", {})),
-            model_name=self._llm_provider.model_name,
+            model_name=(
+                "deterministic-fact-pack"
+                if final_state.get("is_direct_fact")
+                else self._llm_provider.model_name
+            ),
         )
