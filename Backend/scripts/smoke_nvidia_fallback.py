@@ -23,7 +23,7 @@ DEFAULT_BASE_URL = "https://integrate.api.nvidia.com/v1"
 DEFAULT_MODEL = "nvidia/nemotron-3.5-bolt-e4b"
 
 
-async def _smoke(*, json_mode: bool) -> int:
+async def _smoke(*, json_mode: bool, model_override: str | None = None) -> int:
     api_key = os.getenv("TARAVYA_FALLBACK_LLM_API_KEY", "").strip()
     if not api_key:
         print("FAIL: TARAVYA_FALLBACK_LLM_API_KEY is not set in this process.")
@@ -31,7 +31,7 @@ async def _smoke(*, json_mode: bool) -> int:
 
     base_url = os.getenv("TARAVYA_FALLBACK_LLM_BASE_URL", DEFAULT_BASE_URL)
     configured_models = os.getenv("TARAVYA_FALLBACK_LLM_MODELS", DEFAULT_MODEL)
-    model = next(
+    model = model_override or next(
         (model.strip() for model in configured_models.split(",") if model.strip()),
         DEFAULT_MODEL,
     )
@@ -61,8 +61,15 @@ async def _smoke(*, json_mode: bool) -> int:
             )
             success = bool(response.strip())
     except ExternalServiceError as exc:
-        # Only print a stable, credential-free application error code.
-        print(f"FAIL: model={model} code={exc.code} duration_s={perf_counter() - started:.1f}")
+        # The upstream HTTP status is safe to show and distinguishes authentication,
+        # model access, quota and service errors without leaking upstream response
+        # bodies, credentials, prompts, or headers.
+        upstream_status = exc.details.get("upstream_status")
+        safe_status = upstream_status if isinstance(upstream_status, int) else "unknown"
+        print(
+            f"FAIL: model={model} code={exc.code} "
+            f"upstream_http={safe_status} duration_s={perf_counter() - started:.1f}"
+        )
         return 1
     except Exception as exc:
         # Deliberately avoid exception messages: upstream errors can contain credentials.
@@ -84,8 +91,13 @@ def main() -> None:
         description="Test one NVIDIA backup-model request without PII."
     )
     parser.add_argument("--json", action="store_true", help="Check structured JSON generation")
+    parser.add_argument(
+        "--model",
+        default=None,
+        help="Override only the tested model slug (does not change production settings)",
+    )
     args = parser.parse_args()
-    sys.exit(asyncio.run(_smoke(json_mode=args.json)))
+    sys.exit(asyncio.run(_smoke(json_mode=args.json, model_override=args.model)))
 
 
 if __name__ == "__main__":
