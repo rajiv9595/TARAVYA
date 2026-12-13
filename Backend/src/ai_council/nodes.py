@@ -444,11 +444,11 @@ def _build_greeting_response(*, kind: str, fact_pack: dict[str, Any]) -> str:
 
 
 _DIRECT_CHART_FACT_RE: Final[re.Pattern[str]] = re.compile(
-    r"^\\s*(?:(?:hi|hello)[,!]?\\s+)?"
-    r"(?:(?:what(?:'s| is)|which is|tell me|please tell me|show me)\\s+)"
-    r"(?:(?:my|the)\\s+)?"
+    r"^\s*(?:(?:hi|hello)[,!]?\s+)?"
+    r"(?:(?:what(?:'s| is)|which is|tell me|please tell me|show me)\s+)"
+    r"(?:(?:my|the)\s+)?"
     r"(?P<fact>moon sign|janma rashi|lagna|ascendant|rising sign)"
-    r"[\\s?.!]*$",
+    r"[\s?.!]*$",
     re.IGNORECASE,
 )
 
