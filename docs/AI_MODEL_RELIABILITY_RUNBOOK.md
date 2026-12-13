@@ -50,6 +50,29 @@ mean this is **not** a real-chart or production workload validation.
 - Model cooldown after 503, concurrent-request limits, token cost accounting
   and per-consultation request caps still need staged design and tests.
 
+### 3. Per-consultation logical call and requested-output budgets
+
+- `TARAVYA_LLM_CONSULTATION_MAX_LOGICAL_CALLS` defaults to **unset/None**
+  (allowed range **1–64**) and limits total logical `generate_json` /
+  `generate_text` invocations across the router and all specialist/judge stages
+  for **one consultation turn**, including parallel specialist calls.
+- `TARAVYA_LLM_CONSULTATION_MAX_REQUESTED_OUTPUT_TOKENS` defaults to
+  **unset/None** (range **1,024–262,144**) and caps the sum of requested output
+  budgets reserved **before** calling models. Missing per-call token limits
+  fail clearly rather than bypassing an explicitly enabled token cap.
+- Reservations remain charged when a model request fails, since it may already
+  have consumed provider resources. A new `ConsultationLLMBudget` instance is
+  created for each turn and uses an async lock to protect concurrent agents.
+- The budget **does not** meter actual provider-billed usage, internal retries,
+  number of physical HTTP calls within a logical chain, or prompt/input tokens.
+  Use provider metrics, additional physical attempt limits and load tests to
+  complete cost governance.
+- Disabled defaults preserve existing behavior, including detailed multi-system
+  consultations, while allowing staged caps informed by measured load.
+- Tests: `Backend/tests/unit/test_consultation_llm_budget_unit.py`.
+  **Do not enable a low arbitrary cap on production; it would truncate the
+  architecture's legitimate deep-analysis workflow.**
+
 ## How to validate without using real API credits
 
 In the feature branch's `Backend` directory:
@@ -60,6 +83,7 @@ uv run ruff format --check .
 uv run mypy src tests scripts
 uv run pytest tests/unit/test_fallback_reasoning_budget_unit.py -q
 uv run pytest tests/unit/test_gemini_chat_quota_cooldown_unit.py -q
+uv run pytest tests/unit/test_consultation_llm_budget_unit.py -q
 uv run pytest tests/unit tests/golden -q
 ~~~
 
@@ -71,9 +95,10 @@ on code commits.
 
 1. Finish CI and ensure the feature defaults are disabled by default; verify
    no production or customer credential changes.
-2. Add **bounded provider-attempt and consultation resource budgets** while
-   preserving high-quality deep-analysis paths. Verify timeout, quota and
-   both-providers-failed cases with mocks.
+2. **Implemented opt-in per-consultation logical-call and requested-output
+   budgets.** Verify under staging loads, then add separate low-level physical
+   HTTP attempt and provider-billed token accounting (not yet implemented).
+   Keep deep-analysis capacity and verifier requirements intact.
 3. Run controlled staging consultations using non-production accounts,
    approved knowledge and deterministic engine calculations; compare
    reasoning, relevance, source citations, token requests, response quality
