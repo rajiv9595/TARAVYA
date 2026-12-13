@@ -15,12 +15,14 @@ or replaced by synthetic data. It does not test live RAG or persistent memory.
   in-process synthetic HTTP 429.
 - Only NVIDIA's https://integrate.api.nvidia.com/v1/chat/completions
   is permitted to leave the process.
-- Up to **eight** real NVIDIA HTTP requests, with a cap of 4,096 output tokens
-  per request. The test can therefore consume NVIDIA quota. A short-output
+- Up to **eight** real NVIDIA HTTP requests, with a cap of 2,048 output tokens
+  per request. This diagnostic cap is not a change to the production agent's prompts. The test can therefore consume NVIDIA quota. A short-output
   retry or invalid-output retry can increase request count.
-- Consultation has a 100-second overall graph timeout; individual NVIDIA
-  requests use a 30-second HTTP timeout (the configured provider time budget
-  may be shorter).
+- Consultation has a 115-second overall graph timeout; individual NVIDIA
+  requests use a 40-second HTTP timeout and the Council chain has a 45-second
+  budget. These values are for the probe only, **not** production deployment.
+- Every NVIDIA HTTP call prints a safe stage label, JSON/text mode, elapsed
+  time and HTTP status or timeout, with no prompt, response or credential.
 - Outputs contain **only pass/fail gate names**, stage durations, request
   counts, final response character count and winning model. They never contain
   a prompt, model-generated answer, API key, birth details or response body.
@@ -76,6 +78,9 @@ PASS: direct_fact_from_engine_data
 PASS: direct_fact_zero_provider_calls
 PASS: nvidia_request_budget
 PASS: within_consultation_timeout
+PROVIDER: stage=router mode=json http=200 elapsed_s=... max_tokens=1024
+PROVIDER: stage=specialist mode=json http=200 elapsed_s=... max_tokens=2048
+PROVIDER: stage=judge mode=text http=200 elapsed_s=... max_tokens=2048
 METRICS: consultation_duration_s=... response_chars=... model=nvidia/nemotron-3.5-lightning-30b-a3b
 STAGE: name=node_emotion_intent_router calls=2 total_ms=...
 ROUTING: simulated_gemini_429=... real_nvidia_requests=... json_requests=... text_requests=... mock_rag_searches=...
@@ -84,7 +89,22 @@ ROUTING: simulated_gemini_429=... real_nvidia_requests=... json_requests=... tex
 A FAIL code or FAIL error_type means the run did not pass. A per-gate FAIL
 means real model behavior did not meet that acceptance gate. Do **not** weaken
 a failing gate without examining the cause. Share only the sanitized PASS,
-FAIL, METRICS, STAGE and ROUTING lines.
+FAIL, PROVIDER, METRICS, STAGE and ROUTING lines.
+
+## Failure observed in the first live full-Council probe (2026-12-13)
+
+The user's first full-Council test stopped with FALLBACK_LLM_TIMEOUT.
+The router had succeeded through the NVIDIA fallback, then the focused
+Parashari specialist's structured JSON request hit the probe's 30-second HTTP
+limit. Observed: two simulated Gemini 429s, two real NVIDIA JSON requests,
+zero text requests, and four mocked RAG searches. This is not evidence of
+invalid credentials, failed Gemini simulation, or answer-quality failure.
+
+The follow-up diagnostic probe caps generated tokens at 2,048 (previously
+4,096), extends the per-request limit to 40s within an overall 115s deadline,
+and always shows sanitized per-stage durations even on failure. Do not treat a
+longer timeout as a production performance fix: acceptance still requires
+verified results at sustainable latency and cost.
 
 ## Release gates still outstanding
 
