@@ -70,6 +70,33 @@ This is a **delivery programme**, not a claim that statistical/astrological pred
 - The successful response is consistent with (but alone does not prove) the theory that bounding the NVIDIA model's reasoning budget prevents empty/invalid final content. **The 512-token reasoning budget is injected in the test gateway only**; production model adapter and Render environment have not been changed.
 - **Next technical priority:** build staging quality and performance evaluation, and determine production-safe provider settings before deployment. Keep PR #9 draft/unmerged and seek explicit release approval.
 
+## Sprint 1 reliability implementation checkpoint — 2026-12-13
+
+**Original agreed next action:** model reliability & quota management, then
+consultation budgets, then intelligence/performance benchmarking and staging.
+Do not silently replace this sequence with a new benchmark count or roadmap.
+
+- [x] Synthetic real-NVIDIA full Council: **11/11 PASS**, 22.0s,
+  `--reasoning-budget 512` passed only in the diagnostic gateway.
+- [x] Added **opt-in** `fallback_llm_reasoning_budget_tokens` to the actual
+  fallback provider builder and only the verified NVIDIA Lightning model.
+  Default is None, preserving production behavior.
+- [x] Added an **opt-in** process-local Gemini chat 429 cooldown keyed by
+  model + API-key digest, bounded numeric `Retry-After`, and new mocked tests.
+  Default is 0, preserving production behavior. This does **not** coordinate
+  across workers or enforce project-level limits.
+- [ ] Confirm latest PR #9 CI for the new provider and cooldown tests.
+- [ ] Add bounded, configurable **per-consultation** request/token and stage
+  budgets. Existing consultation-wide timeout remains unchanged.
+- [ ] Test 429/503/timeouts, provider-unavailable paths, multiple model
+  quotas, latency, response correctness and costs under staged workloads.
+- [ ] Continue intelligence benchmarking and staging consultation
+  validation **after** the reliability changes have passed their tests.
+- [ ] Merge/deploy only with explicit release approval; keep PR #9 draft.
+  Neither Render env nor production database has been changed.
+
+Detailed notes: `docs/AI_MODEL_RELIABILITY_RUNBOOK.md`.
+
 ## Phase 1 — Reliability and controllable spend (current; PR #9)
 
 - [x] Deterministic short path for direct chart-fact questions.
