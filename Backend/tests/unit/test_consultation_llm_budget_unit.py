@@ -129,5 +129,6 @@ def test_consultation_budget_config_ranges() -> None:
         {"llm_consultation_max_requested_output_tokens": 100},
         {"llm_consultation_max_requested_output_tokens": 262145},
     ):
-        with pytest.raises(ValidationError):
+        with pytest.raises(ValidationError) as exc:
             Settings.model_validate(setting)
+        assert any(error["loc"] and error["loc"][0] in setting for error in exc.value.errors())
