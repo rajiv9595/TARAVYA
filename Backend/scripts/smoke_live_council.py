@@ -45,8 +45,9 @@ from scripts.smoke_live_provider_chain import (
 )
 
 MAX_NVIDIA_REQUESTS = 8
-MAX_OUTPUT_TOKENS = 4096
-COUNCIL_TIMEOUT_SECONDS = 100.0
+MAX_OUTPUT_TOKENS = 2048
+NVIDIA_HTTP_TIMEOUT_SECONDS = 40.0
+COUNCIL_TIMEOUT_SECONDS = 115.0
 QUESTION = "Explain how my Moon placement influences my career."
 TIMING_RE = re.compile(r"^ai_council_stage_duration stage=(\w+) elapsed_ms=([\d.]+)$")
 
@@ -62,6 +63,8 @@ class ProbeCounts:
     nvidia_text: int = 0
     rag_searches: int = 0
     case_searches: int = 0
+    completed_requests: int = 0
+    timed_out_requests: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -130,7 +133,15 @@ async def _run_council(
     if not _branch_runtime_available():
         raise RuntimeError("LOCAL_BACKEND_OUTDATED")
 
-    settings = _probe_settings(api_key)
+    # Diagnostic-only settings: give a realistic specialist request a bounded
+    # 40-second window, while keeping the full graph below the 120-second cap.
+    # Do not change production timeout configuration through this smoke script.
+    settings = _probe_settings(api_key).model_copy(
+        update={
+            "fallback_llm_timeout_seconds": NVIDIA_HTTP_TIMEOUT_SECONDS,
+            "llm_council_chain_timeout_seconds": 45.0,
+        }
+    )
     router = build_router_llm_provider(settings, http_client=http_client)
     judge = build_council_llm_provider(settings, http_client=http_client)
     if not isinstance(router, ChainedLLMProvider) or not isinstance(judge, ChainedLLMProvider):
@@ -219,7 +230,7 @@ async def _live_probe(*, api_key: str) -> int:
     council_logger.addHandler(stages)
     try:
         async with httpx.AsyncClient(
-            timeout=30.0, follow_redirects=False, trust_env=False
+            timeout=NVIDIA_HTTP_TIMEOUT_SECONDS, follow_redirects=False, trust_env=False
         ) as nvidia_client:
 
             async def gateway(request: httpx.Request) -> httpx.Response:
@@ -253,20 +264,48 @@ async def _live_probe(*, api_key: str) -> int:
                     counts.nvidia_json += 1
                 else:
                     counts.nvidia_text += 1
-                return await nvidia_client.post(
-                    NVIDIA_ENDPOINT,
-                    json=payload,
-                    headers={
-                        "Authorization": request.headers["authorization"],
-                        "Content-Type": "application/json",
-                        "Accept": "application/json",
-                    },
-                    timeout=30.0,
+                # Only safe request metadata is emitted; prompts/results stay private.
+                system_prompt = str(payload.get("messages", [{}])[0].get("content", ""))
+                stage = (
+                    "router"
+                    if "NODE0_ROUTER" in system_prompt
+                    else "specialist"
+                    if "SPECIALIST_" in system_prompt
+                    else "judge"
+                    if "CONVERGENCE_JUDGE" in system_prompt
+                    else "other"
                 )
+                started = perf_counter()
+                try:
+                    response = await nvidia_client.post(
+                        NVIDIA_ENDPOINT,
+                        json=payload,
+                        headers={
+                            "Authorization": request.headers["authorization"],
+                            "Content-Type": "application/json",
+                            "Accept": "application/json",
+                        },
+                        timeout=NVIDIA_HTTP_TIMEOUT_SECONDS,
+                    )
+                except httpx.TimeoutException:
+                    counts.timed_out_requests += 1
+                    print(
+                        f"PROVIDER: stage={stage} mode={'json' if 'response_format' in payload else 'text'} "
+                        f"status=timeout elapsed_s={perf_counter() - started:.1f} "
+                        f"max_tokens={payload['max_tokens']}"
+                    )
+                    raise
+                counts.completed_requests += 1
+                print(
+                    f"PROVIDER: stage={stage} mode={'json' if 'response_format' in payload else 'text'} "
+                    f"http={response.status_code} elapsed_s={perf_counter() - started:.1f} "
+                    f"max_tokens={payload['max_tokens']}"
+                )
+                return response
 
             async with httpx.AsyncClient(
                 transport=httpx.MockTransport(gateway),
-                timeout=30.0,
+                timeout=NVIDIA_HTTP_TIMEOUT_SECONDS,
                 follow_redirects=False,
                 trust_env=False,
             ) as routed_client:
@@ -290,6 +329,10 @@ async def _live_probe(*, api_key: str) -> int:
             f"response_chars={len(result.consultation.response_text)} "
             f"model={result.consultation.model_name}"
         )
+        return 0 if all(checks.values()) else 1
+    finally:
+        council_logger.removeHandler(stages)
+        council_logger.setLevel(old_level)
         for stage_name, duration_values in stages.durations_ms.items():
             print(
                 "STAGE: "
@@ -297,17 +340,15 @@ async def _live_probe(*, api_key: str) -> int:
                 f"calls={len(duration_values)} "
                 f"total_ms={sum(duration_values):.1f}"
             )
-        return 0 if all(checks.values()) else 1
-    finally:
-        council_logger.removeHandler(stages)
-        council_logger.setLevel(old_level)
         print(
             "ROUTING: "
             f"simulated_gemini_429={counts.gemini_429} "
             f"real_nvidia_requests={counts.nvidia_requests} "
             f"json_requests={counts.nvidia_json} "
             f"text_requests={counts.nvidia_text} "
-            f"mock_rag_searches={counts.rag_searches}"
+            f"mock_rag_searches={counts.rag_searches} "
+            f"completed_nvidia={counts.completed_requests} "
+            f"timed_out_nvidia={counts.timed_out_requests}"
         )
 
 
