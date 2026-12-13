@@ -133,11 +133,10 @@ async def test_exhausted_chain_reports_quota_and_outage_without_extra_requests()
         chain = build_council_llm_provider(
             _probe_settings("test-local-key"), http_client=client
         )
-        with bind_consultation_usage(usage):
-            with pytest.raises(ExternalServiceError):
-                await chain.generate_json(
-                    system_prompt="test", user_prompt="test", max_output_tokens=1024
-                )
+        with bind_consultation_usage(usage), pytest.raises(ExternalServiceError):
+            await chain.generate_json(
+                system_prompt="test", user_prompt="test", max_output_tokens=1024
+            )
     assert len(requests) == 2
     assert usage.physical_requests == 2
     assert usage.http_429 == 1
@@ -160,11 +159,10 @@ async def test_physical_cap_blocks_fallback_before_network() -> None:
         chain = build_council_llm_provider(
             _probe_settings("test-local-key"), http_client=client
         )
-        with bind_consultation_usage(usage):
-            with pytest.raises(ExternalServiceError) as exc:
-                await chain.generate_json(
-                    system_prompt="test", user_prompt="test", max_output_tokens=1024
-                )
+        with bind_consultation_usage(usage), pytest.raises(ExternalServiceError) as exc:
+            await chain.generate_json(
+                system_prompt="test", user_prompt="test", max_output_tokens=1024
+            )
     assert exc.value.code == "CONSULTATION_PHYSICAL_REQUEST_BUDGET_EXCEEDED"
     assert len(requests) == 1
     assert usage.physical_requests == 1
