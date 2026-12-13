@@ -36,6 +36,7 @@ from src.integrations.gemini_client import (
 )
 from src.integrations.openai_compat_client import ChainedLLMProvider
 from src.services.rag_service import HybridRAGService
+
 from scripts.smoke_live_provider_chain import (
     GEMINI_HOST,
     LIGHTNING_MODEL,
