@@ -619,9 +619,7 @@ class ChainedLLMProvider:
             attempt_timeout = self._primary_attempt_timeout_seconds if index == 0 else None
             if remaining is not None:
                 attempt_timeout = (
-                    min(attempt_timeout, remaining)
-                    if attempt_timeout is not None
-                    else remaining
+                    min(attempt_timeout, remaining) if attempt_timeout is not None else remaining
                 )
             try:
                 if attempt_timeout is not None:
