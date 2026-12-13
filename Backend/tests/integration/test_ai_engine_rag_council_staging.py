@@ -146,7 +146,7 @@ async def test_real_database_approved_rule_fusion_reaches_computed_council(
             codes = {hit.rule.rule_code for hit in output.hits}
             assert fixture_codes <= codes
             assert all(hit.rule.status == "approved" for hit in output.hits)
-            assert not any("pending_review" == hit.rule.status for hit in output.hits)
+            assert not any(hit.rule.status == "pending_review" for hit in output.hits)
             assert output.dense_candidate_count >= 2
             assert output.sparse_candidate_count >= 1
 
