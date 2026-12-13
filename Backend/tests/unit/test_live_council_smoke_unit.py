@@ -18,6 +18,7 @@ from scripts.smoke_live_council import (
     StageTimings,
     _quality_gates,
     _run_council,
+    _safe_completion_metadata,
     _synthetic_fact_pack,
 )
 from scripts.smoke_live_provider_chain import (
@@ -136,3 +137,72 @@ async def test_full_council_probe_refuses_stale_main_runtime(
                 http_client=client,
                 counts=ProbeCounts(),
             )
+
+
+@pytest.mark.unit
+def test_live_council_meta_identifies_reasoning_only_without_exposing_text() -> None:
+    secret = "nvapi-sensitive-never-print-me"
+    response = httpx.Response(
+        200,
+        json={
+            "choices": [
+                {
+                    "finish_reason": "length",
+                    "message": {
+                        "content": None,
+                        "reasoning": f"private reasoning {secret}",
+                    },
+                }
+            ],
+            "usage": {"completion_tokens": 2048},
+        },
+    )
+    meta = _safe_completion_metadata(response)
+    assert (
+        meta == "shape=message finish=length content_kind=null "
+        f"content_chars=0 reasoning_chars={len('private reasoning ' + secret)} "
+        "completion_tokens=2048"
+    )
+    assert secret not in meta
+    assert "private reasoning" not in meta
+
+
+@pytest.mark.unit
+def test_live_council_meta_covers_invalid_response_envelopes() -> None:
+    assert _safe_completion_metadata(httpx.Response(200, text="not-json")) == (
+        "shape=invalid_json"
+    )
+    assert _safe_completion_metadata(httpx.Response(200, json={"choices": []})) == (
+        "shape=no_choices"
+    )
+    assert _safe_completion_metadata(
+        httpx.Response(200, json={"choices": [{"finish_reason": "stop"}]})
+    ) == "shape=no_message finish=stop"
+    assert _safe_completion_metadata(
+        httpx.Response(403, json={"error": {"api_key": "private"}})
+    ) == "shape=http_non_200"
+
+
+@pytest.mark.unit
+def test_live_council_meta_counts_content_without_printing_it() -> None:
+    response = httpx.Response(
+        200,
+        json={
+            "choices": [
+                {
+                    "finish_reason": "stop",
+                    "message": {
+                        "content": [{"text": "secret synthetic output"}],
+                        "reasoning_content": "hidden thinking",
+                    },
+                }
+            ],
+            "usage": {"completion_tokens": 120},
+        },
+    )
+    meta = _safe_completion_metadata(response)
+    assert "content_kind=parts" in meta
+    assert "content_chars=23" in meta
+    assert "reasoning_chars=15" in meta
+    assert "completion_tokens=120" in meta
+    assert "secret" not in meta and "thinking" not in meta
