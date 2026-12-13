@@ -130,4 +130,4 @@ def test_consultation_budget_config_ranges() -> None:
         {"llm_consultation_max_requested_output_tokens": 262145},
     ):
         with pytest.raises(ValidationError):
-            Settings(_env_file=None, **setting)
+            Settings.model_validate(setting)
