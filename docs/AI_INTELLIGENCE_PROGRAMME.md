@@ -90,6 +90,14 @@ Do not silently replace this sequence with a new benchmark count or roadmap.
   output-token reservation cap across router, specialists and judge, including
   async-concurrency tests. Defaults None preserve production behavior. **These
   do not measure actual physical provider HTTP attempts or billed tokens.**
+- [x] **Operator-confirmed actual-provider live pass** (2026-12-13):
+  `--confirm-live --reasoning-budget 512 --quota-cooldown 60 --mode both`
+  returned valid NVIDIA Lightning JSON (3.6s) and text (2.6s);
+  **one** simulated Gemini 429, second Gemini attempt skipped with
+  `GEMINI_QUOTA_COOLDOWN`, **two** real NVIDIA requests and **two**
+  verified serialized reasoning-budget fields. This validates the narrowly
+  scoped actual provider adapter, not real Gemini quota or full production
+  Council/staging integration.
 - [ ] Complete stage-level and physical-provider attempt budgeting, and
   measure actual token usage/cost. Existing consultation-wide timeout remains unchanged.
 - [ ] Test 429/503/timeouts, provider-unavailable paths, multiple model
