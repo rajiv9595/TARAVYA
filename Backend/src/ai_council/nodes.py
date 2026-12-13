@@ -472,7 +472,7 @@ def _direct_chart_fact_response(
     else:
         raw = parashari.get("lagna_rashi")
         prefix = "Your Vedic ascendant (Lagna)"
-    if not isinstance(raw, str) or re.fullmatch(r"[A-Za-z][A-Za-z -]{1,39}", raw) is None:
+    if (\n        not isinstance(raw, str)\n        or raw.strip().lower() in {"unknown", "n/a"}\n        or re.fullmatch(r"[A-Za-z][A-Za-z -]{1,39}", raw) is None\n    ):
         return None
     return f"{prefix} is **{raw.strip()}**."
 
@@ -663,7 +663,7 @@ def make_council_nodes(
                 "final_response": direct_reply,
                 "verification_report": {
                     "passed": True,
-                    "checks_run": 1,
+                    "checks_run": 0,
                     "violations": [],
                     "repaired": False,
                     "is_greeting": False,
