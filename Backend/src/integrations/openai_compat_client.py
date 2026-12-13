@@ -404,6 +404,7 @@ class OpenAICompatibleLLMProvider:
         headers = {
             "Authorization": f"Bearer {self._api_key}",
             "Content-Type": "application/json",
+            "Accept": "application/json",
         }
 
         allow_json_format = use_json_response_format
@@ -415,6 +416,7 @@ class OpenAICompatibleLLMProvider:
                     {"role": "user", "content": user_prompt},
                 ],
                 "temperature": temperature,
+                "stream": False,
             }
             if max_output_tokens is not None and max_output_tokens > 0:
                 payload["max_tokens"] = max_output_tokens
