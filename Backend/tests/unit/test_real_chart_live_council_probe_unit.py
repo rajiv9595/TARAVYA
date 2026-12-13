@@ -68,9 +68,7 @@ async def test_real_computed_chart_and_nonempty_rag_reach_llm_and_verifier(
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
         with caplog.at_level(logging.INFO):
-            result, counters = await _run_probe(
-                api_key="fictional-test-key", nvidia_client=client
-            )
+            result, counters = await _run_probe(api_key="fictional-test-key", nvidia_client=client)
 
     gates = _quality_gates(result, counters)
     assert all(gates.values()), gates
