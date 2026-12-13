@@ -2144,9 +2144,7 @@ async def test_llm_chain_deadline_is_bounded_when_every_provider_hangs() -> None
     async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
         provider = build_council_llm_provider(settings, http_client=client)
         with pytest.raises(ExternalServiceError) as exc_info:
-            await provider.generate_text(
-                system_prompt="PRIVATE_SYSTEM", user_prompt="PRIVATE_USER"
-            )
+            await provider.generate_text(system_prompt="PRIVATE_SYSTEM", user_prompt="PRIVATE_USER")
 
     assert exc_info.value.code == "LLM_CHAIN_TIMEOUT"
     assert exc_info.value.status_code == 504
