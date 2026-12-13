@@ -411,6 +411,7 @@ def get_neuro_symbolic_council_service(
     llm_provider: Annotated[LLMProvider, Depends(get_llm_provider)],
     router_llm_provider: Annotated[LLMProvider, Depends(get_router_llm_provider)],
     rag_service: Annotated[HybridRAGService, Depends(get_hybrid_rag_service)],
+    settings: Annotated[Settings, Depends(get_app_settings)],
 ) -> NeuroSymbolicCouncilService:
     """Build request-scoped ``NeuroSymbolicCouncilService``."""
     return NeuroSymbolicCouncilService(
@@ -418,4 +419,6 @@ def get_neuro_symbolic_council_service(
         llm_provider=llm_provider,
         router_llm_provider=router_llm_provider,
         rag_service=rag_service,
+        max_logical_llm_calls=settings.llm_consultation_max_logical_calls,
+        max_requested_output_tokens=settings.llm_consultation_max_requested_output_tokens,
     )
