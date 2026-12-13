@@ -133,9 +133,7 @@ async def _run_council(
     settings = _probe_settings(api_key)
     router = build_router_llm_provider(settings, http_client=http_client)
     judge = build_council_llm_provider(settings, http_client=http_client)
-    if not isinstance(router, ChainedLLMProvider) or not isinstance(
-        judge, ChainedLLMProvider
-    ):
+    if not isinstance(router, ChainedLLMProvider) or not isinstance(judge, ChainedLLMProvider):
         raise RuntimeError("EXPECTED_CHAINED_PROVIDERS")
 
     async def empty_rules(_self: Any, *_args: Any, **_kwargs: Any) -> Any:
@@ -190,9 +188,8 @@ def _quality_gates(result: ProbeResult, counts: ProbeCounts) -> dict[str, bool]:
     answer = result.consultation
     return {
         "career_intent": answer.domain == "career",
-        "focused_specialist": [
-            item.get("system") for item in answer.specialist_summaries
-        ] == ["parashari"],
+        "focused_specialist": [item.get("system") for item in answer.specialist_summaries]
+        == ["parashari"],
         "substantive_answer": len(answer.response_text.strip()) >= 120,
         "verifier_passed": answer.verification_report.get("passed") is True
         and not answer.verification_report.get("violations"),
@@ -200,8 +197,7 @@ def _quality_gates(result: ProbeResult, counts: ProbeCounts) -> dict[str, bool]:
         "provider_failover": counts.gemini_429 >= 3
         and counts.nvidia_json >= 2
         and counts.nvidia_text >= 1,
-        "rag_stage_executed_without_storage": counts.rag_searches > 0
-        and counts.case_searches > 0,
+        "rag_stage_executed_without_storage": counts.rag_searches > 0 and counts.case_searches > 0,
         "direct_fact_from_engine_data": result.direct_fact.response_text
         == "Your Moon sign (Janma Rashi) is **Sagittarius**."
         and result.direct_fact.model_name == "deterministic-fact-pack"
@@ -246,10 +242,7 @@ async def _live_probe(*, api_key: str) -> int:
                 if counts.nvidia_requests > MAX_NVIDIA_REQUESTS:
                     raise RuntimeError("NVIDIA_REQUEST_BUDGET_EXCEEDED")
                 payload = json.loads(request.content)
-                if (
-                    payload.get("model") != LIGHTNING_MODEL
-                    or payload.get("stream") is not False
-                ):
+                if payload.get("model") != LIGHTNING_MODEL or payload.get("stream") is not False:
                     raise RuntimeError("UNEXPECTED_MODEL_OR_STREAMING")
                 # Cap the max generated tokens in this probe, even on judge retries.
                 payload["max_tokens"] = min(
