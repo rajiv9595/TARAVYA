@@ -742,6 +742,30 @@ async def test_council_greeting_short_circuit_vs_real_question(
         assert "Meera" in res.response_text
         assert "Taurus" in res.response_text
 
+    # Pure chart facts bypass every external LLM and RAG call.
+    llm_calls.clear()
+    moon_res = await council.consult(
+        profile_id=uuid.uuid4(),
+        session_id=uuid.uuid4(),
+        user_message="What is my Moon sign?",
+        fact_pack=fact_pack,
+    )
+    assert moon_res.response_text == "Your Moon sign (Janma Rashi) is **Sagittarius**."
+    assert moon_res.verification_report["passed"] is True
+    assert moon_res.verification_report["is_direct_fact"] is True
+    assert moon_res.specialist_summaries == []
+    assert llm_calls == []
+
+    lagna_res = await council.consult(
+        profile_id=uuid.uuid4(),
+        session_id=uuid.uuid4(),
+        user_message="What is my Lagna?",
+        fact_pack=fact_pack,
+    )
+    assert lagna_res.response_text == "Your Vedic ascendant (Lagna) is **Taurus**."
+    assert lagna_res.verification_report["is_direct_fact"] is True
+    assert llm_calls == []
+
     # Greeting opener WITH a real astrological question MUST run full Multi-Agent Council
     llm_calls.clear()
     career_res = await council.consult(
