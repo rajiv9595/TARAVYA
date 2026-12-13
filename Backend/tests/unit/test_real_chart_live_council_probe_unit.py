@@ -13,11 +13,10 @@ from typing import Any
 
 import httpx
 import pytest
+from scripts.smoke_live_provider_chain import LIGHTNING_MODEL, NVIDIA_ENDPOINT
 from scripts.smoke_real_chart_live_council import (
-    LIGHTNING_MODEL,
     MAX_NVIDIA_OUTPUT_TOKENS,
     MAX_NVIDIA_REQUESTS,
-    NVIDIA_ENDPOINT,
     REASONING_BUDGET,
     SYNTHETIC_SOURCE,
     _qa_rules,
