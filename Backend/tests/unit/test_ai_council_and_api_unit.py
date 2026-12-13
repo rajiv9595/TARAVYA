@@ -1829,6 +1829,16 @@ async def test_openai_compat_provider_response_format_retry_failover_and_redacti
 
 
 @pytest.mark.unit
+def test_nvidia_default_order_prefers_reachable_lightning_model() -> None:
+    settings = _settings()
+    assert settings.fallback_llm_models == [
+        "nvidia/nemotron-3.5-lightning-30b-a3b",
+        "poolside/laguna-xs-2.1",
+        "nvidia/nemotron-3.5-bolt-e4b",
+    ]
+
+
+@pytest.mark.unit
 @pytest.mark.asyncio
 async def test_nvidia_degraded_hosted_function_skips_to_next_model(
     caplog: pytest.LogCaptureFixture,
