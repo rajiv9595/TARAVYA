@@ -37,6 +37,8 @@ from src.services.rag_service import HybridRAGService
 
 from tests.conftest import TEST_JWT_SECRET
 
+EPHE_DIR = Path(__file__).resolve().parents[2] / "ephe"
+
 
 class _OfflineSession:
     """No PostgreSQL connection is created by this staging test."""
@@ -130,7 +132,7 @@ async def test_computed_engine_to_approved_rag_to_full_council(
     pack_builder = AiFactPackBuilder(
         session=offline_session,  # type: ignore[arg-type]
         redis=None,
-        ephemeris=EphemerisEngine(Path(__file__).resolve().parents[2] / "ephe"),
+        ephemeris=EphemerisEngine(EPHE_DIR),
         settings=settings,
         compute_semaphore=asyncio.Semaphore(1),
     )
