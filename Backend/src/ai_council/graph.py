@@ -14,6 +14,7 @@ from langchain_core.runnables import RunnableLambda
 from langgraph.graph import END, START, StateGraph
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.ai_council.budget import BudgetedLLMProvider, ConsultationLLMBudget
 from src.ai_council.nodes import make_council_nodes
 from src.ai_council.state import AstroDomain, ConvergenceLabel, CouncilState, EmotionTone
 from src.core.exceptions import ExternalServiceError
@@ -127,8 +128,12 @@ class NeuroSymbolicCouncilService:
         rag_service: HybridRAGService,
         router_llm_provider: LLMProvider | None = None,
         total_timeout_seconds: float = 120.0,
+        max_logical_llm_calls: int | None = None,
+        max_requested_output_tokens: int | None = None,
     ) -> None:
         self._total_timeout_seconds = total_timeout_seconds
+        self._max_logical_llm_calls = max_logical_llm_calls
+        self._max_requested_output_tokens = max_requested_output_tokens
         self._session = session
         self._llm_provider = llm_provider
         self._router_llm_provider = router_llm_provider or llm_provider
@@ -145,11 +150,23 @@ class NeuroSymbolicCouncilService:
         kp_horary_number: int | None = None,
     ) -> CouncilExecutionResult:
         """Execute the full Multi-Agent Council graph for one user turn."""
+        council_provider: LLMProvider = self._llm_provider
+        router_provider: LLMProvider = self._router_llm_provider
+        if (
+            self._max_logical_llm_calls is not None
+            or self._max_requested_output_tokens is not None
+        ):
+            budget = ConsultationLLMBudget(
+                max_logical_calls=self._max_logical_llm_calls,
+                max_requested_output_tokens=self._max_requested_output_tokens,
+            )
+            council_provider = BudgetedLLMProvider(self._llm_provider, budget)
+            router_provider = BudgetedLLMProvider(self._router_llm_provider, budget)
         app_graph = build_council_graph(
             session=self._session,
-            llm_provider=self._llm_provider,
+            llm_provider=council_provider,
             rag_service=self._rag_service,
-            router_llm_provider=self._router_llm_provider,
+            router_llm_provider=router_provider,
         )
         initial_state: CouncilState = {
             "profile_id": str(profile_id),
