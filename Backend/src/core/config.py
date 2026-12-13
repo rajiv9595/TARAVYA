@@ -149,6 +149,12 @@ class Settings(BaseSettings):
     llm_router_chain_timeout_seconds: float = Field(default=25.0, gt=0.1, le=120.0)
     llm_council_primary_attempt_timeout_seconds: float = Field(default=25.0, gt=0.1, le=120.0)
     llm_council_chain_timeout_seconds: float = Field(default=55.0, gt=0.1, le=120.0)
+    # Optional limits across one consultation; unset preserves existing deep analysis.
+    # These meter logical LLM operations/requested output, not physical retries or billable usage.
+    llm_consultation_max_logical_calls: int | None = Field(default=None, ge=1, le=64)
+    llm_consultation_max_requested_output_tokens: int | None = Field(
+        default=None, ge=1024, le=262144
+    )
     embedding_dimension: int = Field(default=768, ge=64, le=3072)
     dev_emails: Annotated[list[str], NoDecode] = Field(default_factory=list)
 
