@@ -324,6 +324,14 @@ async def test_council_specialization_rubrics_and_zero_extra_calls_on_standard_t
     # Standard turn calls: 1 router + 4 specialists + 1 judge = 6 calls (zero extra LLM call)
     assert len(spy_calls) == 6
 
+    judge_calls = [c for c in spy_calls if c["op"] == "text"]
+    assert len(judge_calls) == 1
+    judge_prompt = judge_calls[0]["system_prompt"]
+    assert "Executive Consultation Format" not in judge_prompt
+    assert "Never use a fixed consultation template" in judge_prompt
+    assert "RESPONSE_PROFILE: depth=balanced, style=conversational." in judge_prompt
+    assert "Do not introduce gemstones, Mantra, Daan" in judge_prompt
+
     spec_calls = [c for c in spy_calls if c["op"] == "json" and "SPECIALIST_" in c["system_prompt"]]
     assert len(spec_calls) == 4
     for call in spec_calls:
