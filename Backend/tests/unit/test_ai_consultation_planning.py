@@ -109,6 +109,23 @@ def test_question_specific_conversation_planning(
 
 
 @pytest.mark.unit
+def test_cross_method_question_selects_both_required_specialists() -> None:
+    manglik_kp = plan_consultation(
+        message="How do Manglik Dosha and KP sub-lords affect marriage?",
+        domain="marriage",
+        emotion="calm_curious",
+    )
+    assert manglik_kp.active_systems == ("parashari", "kp")
+
+    dasha_transit = plan_consultation(
+        message="How do my Dasha and Gochar transits interact?",
+        domain="timing",
+        emotion="calm_curious",
+    )
+    assert dasha_transit.active_systems == ("parashari", "gochar_varshaphal")
+
+
+@pytest.mark.unit
 def test_horary_context_activates_kp_without_unrelated_agents() -> None:
     plan = plan_consultation(
         message="What is my Moon sign?",
