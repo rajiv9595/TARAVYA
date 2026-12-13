@@ -113,8 +113,15 @@ The **credit-free counterpart**
 `Backend/tests/unit/test_real_chart_live_council_probe_unit.py` uses
 `httpx.MockTransport` and deterministic stub-generated provider responses
 against this same pathway. It checks request boundaries, no real-provider
-traffic, no provider secrets in logs, direct Moon zero-LM behavior and
+traffic, no provider secrets in logs, direct Moon zero-LLM behavior and
 synthetic rule provenance.
+
+**CI evidence:** run `49095156946`, code SHA
+`5518a7aba202a555ad4d3a7df4cc3fb8bdb541f3`, **SUCCESS**
+(backend Ruff, mypy, unit/golden, migration/PostgreSQL/Redis integration,
+and web/mobile). This validates the isolated **mocked** model pathway.
+The new optional live script **has not yet received operator-confirmed
+real-model responses**. Its first live run is the next validation gate.
 
 ### Optional isolated Windows PowerShell execution
 
