@@ -1862,7 +1862,7 @@ async def test_chained_llm_provider_immediate_gemini_failover_and_winning_log(
         provider = build_council_llm_provider(settings, http_client=client)
         assert isinstance(provider, ChainedLLMProvider)
         labels = [name for name, _ in provider.providers]
-        assert labels == ["gemini", "fallback"]
+        assert labels == ["gemini", "fallback", "gemini_rescue"]
         primary_gemini = provider.providers[0][1]
         assert isinstance(primary_gemini, GeminiLLMProvider)
         # Chained Gemini must try only 1 fast round (zero transient sleep retries).
@@ -1875,11 +1875,13 @@ async def test_chained_llm_provider_immediate_gemini_failover_and_winning_log(
             )
 
     assert result == {"status": "nim_recovered"}
-    # Primary + 1 Gemini fallback model (1 round each = 2 Gemini calls), then 1 NIM call.
+    # Gemini primary 503 must reach NVIDIA directly before trying Gemini rescue models.
     gemini_calls = [u for u in called_endpoints if "generativelanguage.googleapis.com" in u]
     nim_calls = [u for u in called_endpoints if "integrate.api.nvidia.com" in u]
-    assert len(gemini_calls) == 2
+    assert len(gemini_calls) == 1
     assert len(nim_calls) == 1
+    assert "gemini-3.8-flash" in called_endpoints[0]
+    assert "integrate.api.nvidia.com" in called_endpoints[1]
 
     success_records = [rec for rec in caplog.records if "llm_provider_selected" in rec.getMessage()]
     assert success_records
@@ -1890,6 +1892,67 @@ async def test_chained_llm_provider_immediate_gemini_failover_and_winning_log(
     assert "gemini-live-key" not in caplog.text
     assert "nvapi-live-key" not in caplog.text
     assert "USER_PROMPT_PRIVATE" not in caplog.text
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_llm_fallback_on_gemini_quota_then_rescue_when_nvidia_unavailable(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Quota failure -> NVIDIA immediately -> alternate Gemini if NVIDIA also fails."""
+    settings = _settings(
+        gemini_api_key="gemini-test-secret",
+        gemini_council_model="gemini-3.8-flash",
+        gemini_fallback_models=["gemini-3.8-flash", "gemini-3.5-flash-lite"],
+        fallback_llm_base_url="https://integrate.api.nvidia.com/v1",
+        fallback_llm_api_key=SecretStr("nvidia-test-secret"),
+        fallback_llm_models=["nvidia/nemotron-3.5-bolt-e4b"],
+        llm_provider_order="gemini,fallback",
+    )
+    invoked_models: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        url = str(request.url)
+        if "gemini-3.8-flash" in url:
+            invoked_models.append("gemini-primary")
+            return httpx.Response(
+                429,
+                json={"error": {"status": "RESOURCE_EXHAUSTED", "message": "Quota exceeded"}},
+            )
+        if "integrate.api.nvidia.com" in url:
+            invoked_models.append("nvidia")
+            return httpx.Response(503, json={"error": {"message": "Temporarily unavailable"}})
+        if "gemini-3.5-flash-lite" in url:
+            invoked_models.append("gemini-rescue")
+            return httpx.Response(
+                200,
+                json={
+                    "candidates": [
+                        {"content": {"parts": [{"text": '{"status":"gemini_rescue"}'}]}}
+                    ]
+                },
+            )
+        return httpx.Response(404)
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        provider = build_council_llm_provider(settings, http_client=client)
+        assert isinstance(provider, ChainedLLMProvider)
+        assert [name for name, _ in provider.providers] == [
+            "gemini",
+            "fallback",
+            "gemini_rescue",
+        ]
+        with caplog.at_level(logging.INFO):
+            result = await provider.generate_json(
+                system_prompt="PRIVATE_SYSTEM", user_prompt="PRIVATE_USER"
+            )
+
+    assert result == {"status": "gemini_rescue"}
+    assert invoked_models == ["gemini-primary", "nvidia", "gemini-rescue"]
+    assert "provider=gemini_rescue" in caplog.text
+    assert "gemini-test-secret" not in caplog.text
+    assert "nvidia-test-secret" not in caplog.text
+    assert "PRIVATE_USER" not in caplog.text
 
 
 @pytest.mark.unit
