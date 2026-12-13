@@ -14,6 +14,27 @@ This is a **delivery programme**, not a claim that statistical/astrological pred
 6. **Privacy and consent:** User consultations are private. No case-study harvesting, model training or developer access to identifiable user data without explicit informed consent and an auditable access policy.
 7. **Honesty:** Distinguish verified astrological *facts* (computed chart positions) from interpretive traditions; never promise a particular life event or timing as certain.
 
+## Sprint 1 continuity checkpoint — 2026-12-13
+
+- [x] User ran the isolated PR #9 provider-chain smoke in a temporary clone:
+  **simulated Gemini 429 -> real NVIDIA Lightning** succeeded in both JSON
+  (4.6s) and text (1.5s). Two real NVIDIA requests; no live Gemini call.
+- [x] Added a bounded synthetic **full LangGraph Council** live probe in
+  Backend/scripts/smoke_live_council.py, with an offline HTTP-mocked regression
+  test and docs/AI_LIVE_COUNCIL_VALIDATION_RUNBOOK.md. The runner exercises
+  intent routing, empty/mock RAG, focused Parashari specialist, answer judge,
+  symbolic verifier, winning-model tracking and zero-call direct FactPack lookup.
+  It prevents storage access, simulates Gemini 429, permits only real NVIDIA
+  Lightning traffic, caps requests/tokens and prints sanitized metrics.
+- [ ] Confirm CI on the newest script/test commits.
+- [ ] Have the user run the full-Council probe with their locally held NVIDIA
+  key; a passing standalone chain test does not prove full graph completion.
+- [ ] Conduct answer-quality benchmark and controlled staging consultation API
+  tests, including nonempty source retrieval, real chart computation, concurrency,
+  error handling, latency and rollback.
+- [ ] Explicit release approval. Keep PR #9 **draft/unmerged** and production
+  configuration unchanged until release gates pass.
+
 ## Phase 1 — Reliability and controllable spend (current; PR #9)
 
 - [x] Deterministic short path for direct chart-fact questions.
