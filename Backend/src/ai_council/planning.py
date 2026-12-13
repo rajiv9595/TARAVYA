@@ -27,7 +27,8 @@ _METHOD_MARKERS: Final[tuple[tuple[str, re.Pattern[str]], ...]] = (
         "parashari",
         re.compile(
             r"\b(?:parashari|parashara|d-?1|d-?9|d-?10|navamsa|dashamsa|"
-            r"shadbala|lagna|ascendant|rashi|house lord|nakshatra)\b",
+            r"shadbala|lagna|ascendant|rashi|house lord|nakshatra|"
+            r"manglik|dosha|neecha|bhanga|dasha|vargottama|vipareeta|yoga)\b",
             re.IGNORECASE,
         ),
     ),
@@ -42,7 +43,7 @@ _METHOD_MARKERS: Final[tuple[tuple[str, re.Pattern[str]], ...]] = (
         "jaimini",
         re.compile(
             r"\b(?:jaimini|chara\s+dasha|atma\s*karaka|atmakaraka|"
-            r"amatyakaraka|darakaraka|karakamsha)\b",
+            r"amatyakaraka|darakaraka|karakamsha|upapada)\b",
             re.IGNORECASE,
         ),
     ),
