@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import uuid
@@ -2008,6 +2009,148 @@ async def test_llm_fallback_on_gemini_quota_then_rescue_when_nvidia_unavailable(
     assert "gemini-test-secret" not in caplog.text
     assert "nvidia-test-secret" not in caplog.text
     assert "PRIVATE_USER" not in caplog.text
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_gemini_quota_and_degraded_nvidia_bolt_recover_using_lightning(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Reproduce the actual two observed outages with a mocked healthy Lightning."""
+    settings = _settings(
+        gemini_api_key="gemini-secret-do-not-log",
+        gemini_fallback_models=[],
+        fallback_llm_base_url="https://integrate.api.nvidia.com/v1",
+        fallback_llm_api_key=SecretStr("nvapi-secret-do-not-log"),
+        fallback_llm_models=[
+            "nvidia/nemotron-3.5-bolt-e4b",
+            "nvidia/nemotron-3.5-lightning-30b-a3b",
+        ],
+        llm_provider_order="gemini,fallback",
+    )
+    model_requests: list[tuple[str, dict[str, Any]]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.host == "generativelanguage.googleapis.com":
+            model_requests.append(("gemini", {}))
+            return httpx.Response(429, json={"error": {"message": "RESOURCE_EXHAUSTED"}})
+        payload = json.loads(request.content.decode("utf-8"))
+        model = str(payload["model"])
+        model_requests.append((model, payload))
+        if model == "nvidia/nemotron-3.5-bolt-e4b":
+            return httpx.Response(
+                400,
+                json={"detail": "Function id 'mock': DEGRADED function cannot be invoked"},
+            )
+        return httpx.Response(
+            200,
+            json={"choices": [{"message": {"content": '{"status":"ok"}'}}]},
+        )
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        provider = build_council_llm_provider(settings, http_client=client)
+        with caplog.at_level(logging.INFO):
+            result_json = await provider.generate_json(
+                system_prompt="PRIVATE_SYSTEM", user_prompt="PRIVATE_USER"
+            )
+            result_text = await provider.generate_text(
+                system_prompt="PRIVATE_SYSTEM", user_prompt="PRIVATE_USER"
+            )
+
+    assert result_json == {"status": "ok"}
+    assert result_text == '{"status":"ok"}'
+    assert [model for model, _ in model_requests] == [
+        "gemini",
+        "nvidia/nemotron-3.5-bolt-e4b",
+        "nvidia/nemotron-3.5-lightning-30b-a3b",
+        "gemini",
+        "nvidia/nemotron-3.5-bolt-e4b",
+        "nvidia/nemotron-3.5-lightning-30b-a3b",
+    ]
+    lightning_payloads = [
+        payload for model, payload in model_requests if model.endswith("lightning-30b-a3b")
+    ]
+    assert all(payload["stream"] is False for payload in lightning_payloads)
+    assert "response_format" in lightning_payloads[0]
+    assert "response_format" not in lightning_payloads[1]
+    assert caplog.text.count("provider=fallback") >= 2
+    assert "gemini-secret-do-not-log" not in caplog.text
+    assert "nvapi-secret-do-not-log" not in caplog.text
+    assert "PRIVATE_USER" not in caplog.text
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_router_and_council_time_budgets_handoff_before_outer_timeout() -> None:
+    """A hanging primary must not consume the time reserved for NVIDIA."""
+    settings = _settings(
+        gemini_api_key="gemini-private",
+        gemini_fallback_models=[],
+        fallback_llm_base_url="https://integrate.api.nvidia.com/v1",
+        fallback_llm_api_key=SecretStr("nvapi-private"),
+        fallback_llm_models=["nvidia/nemotron-3.5-lightning-30b-a3b"],
+        llm_provider_order="gemini,fallback",
+        llm_router_primary_attempt_timeout_seconds=0.15,
+        llm_router_chain_timeout_seconds=1.0,
+        llm_council_primary_attempt_timeout_seconds=0.15,
+        llm_council_chain_timeout_seconds=1.0,
+    )
+    visited: list[str] = []
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.host == "generativelanguage.googleapis.com":
+            visited.append("gemini")
+            await asyncio.sleep(0.5)
+            return httpx.Response(200, json={"candidates": []})
+        visited.append("lightning")
+        return httpx.Response(200, json={"choices": [{"message": {"content": "READY"}}]})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        router = build_router_llm_provider(settings, http_client=client)
+        council = build_council_llm_provider(settings, http_client=client)
+        assert isinstance(router, ChainedLLMProvider)
+        assert isinstance(council, ChainedLLMProvider)
+        router_answer = await router.generate_text(
+            system_prompt="PRIVATE_SYSTEM", user_prompt="PRIVATE_USER"
+        )
+        council_answer = await council.generate_text(
+            system_prompt="PRIVATE_SYSTEM", user_prompt="PRIVATE_USER"
+        )
+
+    assert router_answer == "READY"
+    assert council_answer == "READY"
+    assert visited == ["gemini", "lightning", "gemini", "lightning"]
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_llm_chain_deadline_is_bounded_when_every_provider_hangs() -> None:
+    """The total response budget applies across provider attempts, not per provider."""
+    settings = _settings(
+        gemini_api_key="gemini-private",
+        gemini_fallback_models=[],
+        fallback_llm_base_url="https://integrate.api.nvidia.com/v1",
+        fallback_llm_api_key=SecretStr("nvapi-private"),
+        fallback_llm_models=["nvidia/nemotron-3.5-lightning-30b-a3b"],
+        llm_provider_order="gemini,fallback",
+        llm_council_primary_attempt_timeout_seconds=0.15,
+        llm_council_chain_timeout_seconds=0.2,
+    )
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        await asyncio.sleep(0.5)
+        return httpx.Response(503, json={"message": "UNAVAILABLE"})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        provider = build_council_llm_provider(settings, http_client=client)
+        with pytest.raises(ExternalServiceError) as exc_info:
+            await provider.generate_text(
+                system_prompt="PRIVATE_SYSTEM", user_prompt="PRIVATE_USER"
+            )
+
+    assert exc_info.value.code == "LLM_CHAIN_TIMEOUT"
+    assert exc_info.value.status_code == 504
+    assert "PRIVATE_USER" not in exc_info.value.message
 
 
 @pytest.mark.unit
