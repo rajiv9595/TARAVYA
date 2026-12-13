@@ -176,9 +176,7 @@ class NeuroSymbolicCouncilService:
             "kp_horary_number": kp_horary_number,
             "fact_pack": fact_pack,
         }
-        usage = ConsultationProviderUsage(
-            max_physical_requests=self._max_physical_llm_requests
-        )
+        usage = ConsultationProviderUsage(max_physical_requests=self._max_physical_llm_requests)
         try:
             with bind_consultation_usage(usage):
                 async with asyncio.timeout(self._total_timeout_seconds):
