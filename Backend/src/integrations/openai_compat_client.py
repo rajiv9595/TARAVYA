@@ -455,18 +455,18 @@ class OpenAICompatibleLLMProvider:
                     timeout=httpx.Timeout(self._timeout_seconds),
                 )
             except httpx.TimeoutException as exc:
-                await record_http_failure(timeout=True)
+                await record_http_failure(was_timeout=True)
                 raise ExternalServiceError(
-                    f"Fallback LLM request timed out for model '{model}'.
+                    f"Fallback LLM request timed out for model '{model}'.",
                     code="FALLBACK_LLM_TIMEOUT",
                     status_code=504,
                     is_transient=True,
                     details={"model": model},
                 ) from exc
             except httpx.HTTPError as exc:
-                await record_http_failure(timeout=False)
+                await record_http_failure(was_timeout=False)
                 raise ExternalServiceError(
-                    f"Fallback LLM transport failure for model '{model}'.
+                    f"Fallback LLM transport failure for model '{model}'.",
                     code="FALLBACK_LLM_TRANSPORT_ERROR",
                     status_code=503,
                     is_transient=True,
