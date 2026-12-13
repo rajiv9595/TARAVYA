@@ -18,7 +18,11 @@ import httpx
 
 from src.core.config import Settings
 from src.core.exceptions import ExternalServiceError, ValidationDomainError
-from src.integrations.llm_usage import record_http_attempt, record_http_failure, record_http_response
+from src.integrations.llm_usage import (
+    record_http_attempt,
+    record_http_failure,
+    record_http_response,
+)
 from src.models.ai_knowledge import ASTRO_DOMAINS, ASTRO_SYSTEMS, EMBEDDING_VECTOR_DIM
 from src.services.kb_rule_schema import (
     VALID_SUB_SYSTEMS,
