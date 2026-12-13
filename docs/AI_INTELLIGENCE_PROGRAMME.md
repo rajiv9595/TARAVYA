@@ -98,10 +98,20 @@ Do not silently replace this sequence with a new benchmark count or roadmap.
   verified serialized reasoning-budget fields. This validates the narrowly
   scoped actual provider adapter, not real Gemini quota or full production
   Council/staging integration.
-- [ ] Complete stage-level and physical-provider attempt budgeting, and
-  measure actual token usage/cost. Existing consultation-wide timeout remains unchanged.
-- [ ] Test 429/503/timeouts, provider-unavailable paths, multiple model
-  quotas, latency, response correctness and costs under staged workloads.
+- [x] Added privacy-safe **physical HTTP request accounting** in actual
+  Council chat transports across Gemini and OpenAI-compatible fallback.
+  Optional per-turn cap (unset by default) counts actual requests including
+  retries, timeouts, and multi-provider failure; numeric provider-reported
+  usage is collected where available, including Gemini thinking tokens.
+  No prompts, birth data, API keys, or responses are retained by the meter.
+- [x] Added mocked deterministic 429/503/timeout, retries, budget and
+  concurrent-task regression tests. Automated CI verification is still required.
+- [ ] Complete stage-level physical-request budgets, multi-worker distributed
+  quota sharing, and actual billing/usage reconciliation. Upstream token
+  metadata is **not** a reliable invoice or cost estimate.
+- [ ] Verify real staging reliability/concurrency, latency, response
+  correctness and costs before tuning limits or deploying. Existing
+  consultation-wide timeout remains unchanged.
 - [ ] Continue intelligence benchmarking and staging consultation
   validation **after** the reliability changes have passed their tests.
 - [ ] Merge/deploy only with explicit release approval; keep PR #9 draft.
