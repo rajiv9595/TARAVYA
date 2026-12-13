@@ -76,9 +76,9 @@ async def test_chat_quota_cooldown_prevents_repeat_429_and_expires(
             assert len(seen) == 1
 
             now[0] = 1041.0
-            assert await second.generate_json(
-                system_prompt="Test", user_prompt="Test"
-            ) == {"status": "ok"}
+            assert await second.generate_json(system_prompt="Test", user_prompt="Test") == {
+                "status": "ok"
+            }
             assert len(seen) == 2
     finally:
         gemini_client._CHAT_QUOTA_COOLDOWNS.pop(
@@ -107,6 +107,7 @@ async def test_cooldown_isolated_by_model_and_api_key() -> None:
 
     try:
         async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+
             async def call(key: str, model: str) -> dict[str, Any]:
                 provider = GeminiLLMProvider(
                     api_key=key,
