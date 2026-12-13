@@ -621,6 +621,7 @@ class ChainedLLMProvider:
                 attempt_timeout = (
                     min(attempt_timeout, remaining) if attempt_timeout is not None else remaining
                 )
+            attempt_started = loop.time()
             try:
                 if attempt_timeout is not None:
                     result = await asyncio.wait_for(invoker(provider), timeout=attempt_timeout)
@@ -632,11 +633,13 @@ class ChainedLLMProvider:
                     exc.code if isinstance(exc, ExternalServiceError) else type(exc).__name__
                 )
                 logger.warning(
-                    "llm_provider_attempt_failed provider=%s model=%s operation=%s code=%s",
+                    "llm_provider_attempt_failed provider=%s model=%s "
+                    "operation=%s code=%s elapsed_ms=%.1f",
                     provider_name,
                     provider.model_name,
                     operation,
                     error_code,
+                    (loop.time() - attempt_started) * 1000,
                     extra={
                         "provider": provider_name,
                         "model": provider.model_name,
@@ -648,11 +651,13 @@ class ChainedLLMProvider:
 
             winning_model = getattr(provider, "last_used_model", None) or provider.model_name
             logger.info(
-                "llm_provider_selected provider=%s model=%s operation=%s fallback_used=%s",
+                "llm_provider_selected provider=%s model=%s "
+                "operation=%s fallback_used=%s elapsed_ms=%.1f",
                 provider_name,
                 winning_model,
                 operation,
                 index > 0,
+                (loop.time() - attempt_started) * 1000,
                 extra={
                     "provider": provider_name,
                     "model": winning_model,
