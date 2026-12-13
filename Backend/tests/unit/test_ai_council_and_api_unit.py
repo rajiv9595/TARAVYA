@@ -1621,7 +1621,7 @@ async def test_council_tiered_routing_rich_fact_pack_and_greeting_api_flag(
         assert greet_body["specialist_summaries"] == []
         assert greet_body["cited_rules"] == []
 
-        # 2. Substantive career question exercises tiered router (LOW/1024), specialists (MEDIUM/4096), judge (HIGH/8192)
+        # 2. Broad career question preserves specialist coverage while using a balanced judge budget.
         job_res = await client.post(
             f"/api/v1/ai/sessions/{sess_id}/consult",
             json={
@@ -1645,9 +1645,10 @@ async def test_council_tiered_routing_rich_fact_pack_and_greeting_api_flag(
         )
         assert len(judge_calls) == 1
         assert judge_calls[0]["thinking_level"] == "HIGH"
-        assert judge_calls[0]["max_output_tokens"] == 8192
-        assert judge_calls[0]["min_output_chars"] == 150
-        assert "Direct Verdict First" in judge_calls[0]["system"]
+        assert judge_calls[0]["max_output_tokens"] == 4096
+        assert judge_calls[0]["min_output_chars"] == 120
+        assert "Never use a fixed consultation template" in judge_calls[0]["system"]
+        assert "RESPONSE_PROFILE: depth=balanced" in judge_calls[0]["system"]
 
         # Verify untruncated rule effect_text, condition_json, Parashari houses, and KP A-D tiers reached prompts
         assert long_effect in judge_calls[0]["user"]
@@ -1661,6 +1662,17 @@ async def test_council_tiered_routing_rich_fact_pack_and_greeting_api_flag(
         asst_items = [m for m in hist_res.json()["items"] if m["role"] == "assistant"]
         assert asst_items[0]["verification_report"]["is_greeting"] is True
         assert asst_items[1]["verification_report"]["is_greeting"] is False
+
+        # 4. A narrow factual question activates only Parashari and a brief, unfixed response.
+        fact_res = await client.post(
+            f"/api/v1/ai/sessions/{sess_id}/consult",
+            json={"message": "What is my Moon sign?"},
+        )
+        assert fact_res.status_code == 200
+        assert len(fact_res.json()["specialist_summaries"]) == 1
+        fact_judge_calls = [c for c in council_calls if c["kind"] == "text"]
+        assert fact_judge_calls[-1]["max_output_tokens"] == 2048
+        assert "RESPONSE_PROFILE: depth=brief, style=direct" in fact_judge_calls[-1]["system"]
 
 
 @pytest.mark.unit
