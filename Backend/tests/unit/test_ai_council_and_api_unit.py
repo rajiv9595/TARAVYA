@@ -1927,9 +1927,7 @@ async def test_llm_fallback_on_gemini_quota_then_rescue_when_nvidia_unavailable(
             return httpx.Response(
                 200,
                 json={
-                    "candidates": [
-                        {"content": {"parts": [{"text": '{"status":"gemini_rescue"}'}]}}
-                    ]
+                    "candidates": [{"content": {"parts": [{"text": '{"status":"gemini_rescue"}'}]}}]
                 },
             )
         return httpx.Response(404)
