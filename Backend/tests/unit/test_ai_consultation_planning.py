@@ -126,6 +126,20 @@ def test_cross_method_question_selects_both_required_specialists() -> None:
 
 
 @pytest.mark.unit
+def test_multimethod_marriage_timing_retains_kp_crosscheck() -> None:
+    plan = plan_consultation(
+        message=(
+            "I am worried Manglik Dosha may affect marriage. "
+            "How do Navamsha D-9 and Upapada Lagna view timing?"
+        ),
+        domain="marriage",
+        emotion="worried_anxious",
+    )
+    assert plan.active_systems == ("parashari", "kp", "jaimini")
+    assert "marriage_timing_crosscheck" in plan.reason_codes
+
+
+@pytest.mark.unit
 def test_horary_context_activates_kp_without_unrelated_agents() -> None:
     plan = plan_consultation(
         message="What is my Moon sign?",
