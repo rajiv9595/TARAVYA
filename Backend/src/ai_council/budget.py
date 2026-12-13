@@ -44,7 +44,10 @@ class ConsultationLLMBudget:
                         status_code=503,
                         is_transient=False,
                     )
-                if self.requested_output_tokens + max_output_tokens > self.max_requested_output_tokens:
+                if (
+                    self.requested_output_tokens + max_output_tokens
+                    > self.max_requested_output_tokens
+                ):
                     raise ExternalServiceError(
                         "This consultation reached its requested output-token budget.",
                         code="CONSULTATION_LLM_TOKEN_BUDGET_EXCEEDED",
