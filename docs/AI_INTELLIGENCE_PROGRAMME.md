@@ -26,7 +26,7 @@ This is a **delivery programme**, not a claim that statistical/astrological pred
   symbolic verifier, winning-model tracking and zero-call direct FactPack lookup.
   It prevents storage access, simulates Gemini 429, permits only real NVIDIA
   Lightning traffic, caps requests/tokens and prints sanitized metrics.
-- [ ] Confirm CI on the newest script/test commits.
+- [x] CI passed for the first full-Council implementation; latest diagnostic changes pending validation.
 - [ ] Have the user run the full-Council probe with their locally held NVIDIA
   key; a passing standalone chain test does not prove full graph completion.
 - [ ] Conduct answer-quality benchmark and controlled staging consultation API
@@ -34,6 +34,27 @@ This is a **delivery programme**, not a claim that statistical/astrological pred
   error handling, latency and rollback.
 - [ ] Explicit release approval. Keep PR #9 **draft/unmerged** and production
   configuration unchanged until release gates pass.
+
+## Sprint 1 diagnostic checkpoint — second live Council run (2026-12-13)
+
+- [x] Initial real-model Council attempt: simulated Gemini 429 recovered at router
+  but specialist NVIDIA JSON call timed out after 30 seconds.
+- [x] Second real-model Council attempt: router fallback succeeded in 5.5s;
+  NVIDIA specialist returned HTTP 200 in 15.6s but the completion was rejected
+  with `FALLBACK_LLM_INVALID_PAYLOAD`. Two real NVIDIA JSON calls, no text
+  generation, no judge or verifier run. **Full Council live gate remains FAIL.**
+- [x] Added sanitized completion-envelope metadata to distinguish HTTP 200 with
+  null/empty content, reasoning-only output, length-limited output or absent
+  choices. Logs carry only status codes, bounded shape flags and character/token
+  counts; never raw prompt, answer or reasoning text.
+- [x] Added optional `--reasoning-budget 512` **diagnostic-only** switch:
+  official NVIDIA Lightning docs state reasoning shares the total `max_tokens`
+  limit. This tests whether a bounded thinking trace leaves room for final JSON
+  and prose; production provider behavior is not changed.
+- [ ] Verify CI on latest diagnostic commits and run one isolated synthetic
+  full-Council probe with the reasoning-budget option.
+- [ ] Diagnose quality and provenance after successful live completion, then
+  validate staging integration and rollback before merging PR #9.
 
 ## Phase 1 — Reliability and controllable spend (current; PR #9)
 
