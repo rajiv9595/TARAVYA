@@ -129,9 +129,11 @@ class Settings(BaseSettings):
     fallback_llm_api_key: SecretStr | None = Field(default=None)
     fallback_llm_models: Annotated[list[str], NoDecode] = Field(
         default_factory=lambda: [
-            "nvidia/nemotron-3.5-bolt-e4b",
-            "poolside/laguna-xs-2.1",
+            # Confirmed reachable (HTTP 200) in a direct NVIDIA API smoke test.
             "nvidia/nemotron-3.5-lightning-30b-a3b",
+            "poolside/laguna-xs-2.1",
+            # Returned HTTP 400: DEGRADED function cannot be invoked.
+            "nvidia/nemotron-3.5-bolt-e4b",
         ]
     )
     fallback_llm_timeout_seconds: float = Field(default=45.0, gt=0.5, le=180.0)
