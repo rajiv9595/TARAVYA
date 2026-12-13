@@ -12,6 +12,7 @@ from typing import Any, Final
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.ai_council.planning import plan_consultation
 from src.ai_council.state import (
     VALID_ASTRO_DOMAINS,
     VALID_EMOTION_TONES,
@@ -23,7 +24,6 @@ from src.ai_council.state import (
     SpecialistStance,
     normalize_domain_for_rag,
 )
-from src.ai_council.planning import plan_consultation
 from src.ai_council.verifier import compute_convergence_score, verify_and_repair_response
 from src.integrations.gemini_client import LLMProvider
 from src.services.kb_rule_schema import (
