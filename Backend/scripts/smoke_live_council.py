@@ -289,7 +289,7 @@ def _safe_completion_metadata(response: httpx.Response) -> str:
     )
 
 
-async def _live_probe(*, api_key: str) -> int:
+async def _live_probe(*, api_key: str, reasoning_budget: int | None = None) -> int:
     counts = ProbeCounts()
     stages = StageTimings()
     council_logger = logging.getLogger("taravya.ai.council")
@@ -328,6 +328,13 @@ async def _live_probe(*, api_key: str) -> int:
                     max(1, int(payload.get("max_tokens", MAX_OUTPUT_TOKENS))),
                     MAX_OUTPUT_TOKENS,
                 )
+                if reasoning_budget is not None:
+                    # NVIDIA's official Lightning API documents that internal
+                    # reasoning consumes max_tokens; cap it for this synthetic
+                    # diagnostic only. The production provider is unaffected.
+                    payload["reasoning_budget"] = min(
+                        reasoning_budget, payload["max_tokens"] - 1
+                    )
                 if "response_format" in payload:
                     counts.nvidia_json += 1
                 else:
@@ -430,7 +437,16 @@ def main() -> None:
         action="store_true",
         help="Explicitly allow up to 8 short live NVIDIA requests.",
     )
+    parser.add_argument(
+        "--reasoning-budget",
+        type=int,
+        default=None,
+        help="Optional diagnostic-only NVIDIA thinking budget (0..1024).",
+    )
     args = parser.parse_args()
+    if args.reasoning_budget is not None and not 0 <= args.reasoning_budget <= 1024:
+        print("FAIL: INVALID_REASONING_BUDGET (must be 0..1024).")
+        sys.exit(2)
     if not args.confirm_live:
         print("FAIL: LIVE_CONFIRMATION_REQUIRED (use --confirm-live).")
         sys.exit(2)
@@ -442,7 +458,11 @@ def main() -> None:
         print("FAIL: TARAVYA_FALLBACK_LLM_API_KEY is missing.")
         sys.exit(2)
     try:
-        sys.exit(asyncio.run(_live_probe(api_key=key)))
+        sys.exit(
+            asyncio.run(
+                _live_probe(api_key=key, reasoning_budget=args.reasoning_budget)
+            )
+        )
     except Exception as exc:
         print(f"FAIL: unexpected_error_type={type(exc).__name__}")
         sys.exit(1)
