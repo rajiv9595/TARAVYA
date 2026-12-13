@@ -84,6 +84,7 @@ uv run mypy src tests scripts
 uv run pytest tests/unit/test_fallback_reasoning_budget_unit.py -q
 uv run pytest tests/unit/test_gemini_chat_quota_cooldown_unit.py -q
 uv run pytest tests/unit/test_consultation_llm_budget_unit.py -q
+uv run pytest tests/unit/test_llm_physical_usage_unit.py -q
 uv run pytest tests/unit tests/golden -q
 ~~~
 
@@ -194,6 +195,47 @@ project quotas; multi-worker distributed cooldown; physical retries under
 production RAG, staging workload, or stable production performance. No
 further live calls are required solely to repeat this already-passed narrow
 test. PR #9 remains draft/unmerged pending staging and release approval.
+
+## Physical HTTP attempt accounting and outage recovery (offline implementation)
+
+New module: `Backend/src/integrations/llm_usage.py`. The actual Council chat
+transport records every **physical outbound HTTP attempt before it starts**
+across Gemini and OpenAI-compatible fallback providers. It includes nested
+response-format retries, model attempts, and timeouts. A shared, per-turn
+`ContextVar` propagates the same counters across LangGraph concurrent agents.
+The asynchronous lock prevents parallel specialists overspending an enabled
+cap. Gemini embedding and knowledge-ingestion requests are explicitly excluded
+from this **Council chat** budget and require separate governance.
+
+**Optional setting:** `TARAVYA_LLM_CONSULTATION_MAX_PHYSICAL_REQUESTS`
+(default **unset**; range **1–128**). With a cap set, an exhausted turn fails
+**before any additional network call** with
+`CONSULTATION_PHYSICAL_REQUEST_BUDGET_EXCEEDED`; without a cap, normal request
+behavior is unchanged and numeric per-turn metrics are still measured.
+
+At consultation exit (including timeout/error), the Council logs a numeric-only
+`ai_council_provider_usage` summary: requests by provider, HTTP 429/503,
+other HTTP failures, timeouts, transport errors, and whether successful
+responses included provider-reported token usage. Where available, it sums
+OpenAI-compatible `usage.prompt_tokens`, `completion_tokens`, `total_tokens`
+and Gemini `usageMetadata.promptTokenCount`, `candidatesTokenCount`,
+`thoughtsTokenCount`, `totalTokenCount`. Missing usage remains **missing**;
+it is not fabricated from characters or billed as zero. No prompts, personal
+birth details, returned text, API keys or raw provider payloads are stored.
+
+**Accuracy boundary:** These are request counts within one in-process
+consultation, plus available upstream *reported usage*, not an invoice,
+financial-cost estimate, distributed rate limiter or globally accurate Gemini
+project quota. A physically sent request can be billed despite a local
+timeout; reservation is intentionally not refunded. No new call is generated
+by accounting itself. Separate provider billing/observability integration and
+multi-worker shared quota policy remain future stages.
+
+Regression tests are **offline using mocked HTTP**:
+`tests/unit/test_llm_physical_usage_unit.py` covers Gemini 503 -> NVIDIA,
+Gemini transport timeout -> NVIDIA, double provider outage, 429+503, global
+physical cap, NVIDIA structured-output retry, Gemini thought tokens and
+concurrent reservations/context isolation. These tests cannot spend credits.
 
 ## Next engineering checkpoints
 
