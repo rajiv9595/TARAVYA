@@ -73,6 +73,11 @@ _FACT_QUESTION: Final[re.Pattern[str]] = re.compile(
     r"mahadasha|antardasha|planet\s+in\s+my\s+\d{1,2}(?:st|nd|rd|th)\s+house)\b",
     re.IGNORECASE,
 )
+_NATAL_PLACEMENT_FOCUS: Final[re.Pattern[str]] = re.compile(
+    r"\b(?:moon|sun|mars|mercury|venus|jupiter|saturn|rahu|ketu)\s+"
+    r"(?:placement|position)\b",
+    re.IGNORECASE,
+)
 _FOLLOW_UP: Final[re.Pattern[str]] = re.compile(
     r"^(?:and|but|then|so|what about|how about|why is that|can you clarify)\b",
     re.IGNORECASE,
@@ -135,6 +140,13 @@ def plan_consultation(
     elif factual:
         selected = ["parashari"]
         reasons.append("single_chart_fact")
+    elif (
+        _NATAL_PLACEMENT_FOCUS.search(clean)
+        and not deep
+        and domain in ("career", "marriage", "finance", "health", "general")
+    ):
+        selected = ["parashari"]
+        reasons.append("single_natal_placement_focus")
     else:
         # Retain broad coverage unless the user supplies a narrower scope.
         if emotion == "angry_skeptical" or deep:
