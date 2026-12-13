@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import pytest
-
 from src.ai_council.planning import plan_consultation
 from src.ai_council.state import AstroDomain, EmotionTone
 
