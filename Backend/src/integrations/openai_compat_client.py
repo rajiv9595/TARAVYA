@@ -178,6 +178,7 @@ class OpenAICompatibleLLMProvider:
         api_key: str,
         models: Sequence[str],
         timeout_seconds: float = 45.0,
+        reasoning_budget_tokens: int | None = None,
         http_client: httpx.AsyncClient | None = None,
     ) -> None:
         cleaned_url = base_url.strip().rstrip("/")
@@ -200,6 +201,12 @@ class OpenAICompatibleLLMProvider:
         self._api_key = cleaned_key
         self._models = _normalize_models(models)
         self._timeout_seconds = max(1.0, float(timeout_seconds))
+        if reasoning_budget_tokens is not None and not 0 <= reasoning_budget_tokens <= 4096:
+            raise ValidationDomainError(
+                "NVIDIA reasoning budget must be between 0 and 4096.",
+                code="FALLBACK_LLM_REASONING_BUDGET_INVALID",
+            )
+        self._reasoning_budget_tokens = reasoning_budget_tokens
         self._http_client = http_client
         self._last_used_model: str | None = None
 
@@ -421,6 +428,20 @@ class OpenAICompatibleLLMProvider:
             }
             if max_output_tokens is not None and max_output_tokens > 0:
                 payload["max_tokens"] = max_output_tokens
+            # NVIDIA Nemotron Lightning supports reasoning_budget. Never send it
+            # to unrelated OpenAI-compatible providers or NVIDIA models, where
+            # the option may be unsupported. This is opt-in and off by default.
+            if (
+                self._reasoning_budget_tokens is not None
+                and urlparse(self._base_url).hostname == "integrate.api.nvidia.com"
+                and model == "nvidia/nemotron-3.5-lightning-30b-a3b"
+                and (max_output_tokens is None or max_output_tokens > 1)
+            ):
+                payload["reasoning_budget"] = (
+                    min(self._reasoning_budget_tokens, max_output_tokens - 1)
+                    if max_output_tokens is not None
+                    else self._reasoning_budget_tokens
+                )
             if allow_json_format:
                 payload["response_format"] = {"type": "json_object"}
 
