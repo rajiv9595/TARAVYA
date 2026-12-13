@@ -18,6 +18,7 @@ from urllib.parse import urlparse
 import httpx
 
 from src.core.exceptions import ExternalServiceError, ValidationDomainError
+from src.integrations.llm_usage import record_http_attempt, record_http_failure, record_http_response
 
 if TYPE_CHECKING:
     from src.integrations.gemini_client import LLMProvider
@@ -445,6 +446,7 @@ class OpenAICompatibleLLMProvider:
             if allow_json_format:
                 payload["response_format"] = {"type": "json_object"}
 
+            await record_http_attempt("fallback")
             try:
                 response = await client.post(
                     endpoint,
@@ -453,21 +455,33 @@ class OpenAICompatibleLLMProvider:
                     timeout=httpx.Timeout(self._timeout_seconds),
                 )
             except httpx.TimeoutException as exc:
+                await record_http_failure(timeout=True)
                 raise ExternalServiceError(
-                    f"Fallback LLM request timed out for model '{model}'.",
+                    f"Fallback LLM request timed out for model '{model}'.
                     code="FALLBACK_LLM_TIMEOUT",
                     status_code=504,
                     is_transient=True,
                     details={"model": model},
                 ) from exc
             except httpx.HTTPError as exc:
+                await record_http_failure(timeout=False)
                 raise ExternalServiceError(
-                    f"Fallback LLM transport failure for model '{model}'.",
+                    f"Fallback LLM transport failure for model '{model}'.
                     code="FALLBACK_LLM_TRANSPORT_ERROR",
                     status_code=503,
                     is_transient=True,
                     details={"model": model, "reason": type(exc).__name__},
                 ) from exc
+
+            # Do not log or persist provider responses. Only aggregate numeric
+            # usage metadata and HTTP status within the current consultation.
+            try:
+                usage_body = response.json()
+            except (ValueError, UnicodeDecodeError):
+                usage_body = None
+            await record_http_response(
+                "fallback", status=response.status_code, body=usage_body
+            )
 
             if response.status_code < 400:
                 try:
