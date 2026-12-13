@@ -14,20 +14,28 @@
 
 ## Operator: Windows PowerShell 7
 
-From any PowerShell terminal, run the following **single block**. The script is fetched read-only from the PR branch and fed directly to Python in the Backend project; no `git checkout` or modification of your local repo is required.
+Use an **isolated shallow clone** of the PR branch. The earlier method piped a feature-branch script into Python while Python imported `src` from the user's **older local main branch**. That mismatch produced an `AttributeError` after the simulated Gemini 429: the old `ChainedLLMProvider` has no `last_used_model` property. It does **not** establish an NVIDIA failure. The smoke script now detects stale local runtime code and refuses the test before sending any NVIDIA traffic.
+
+From any PowerShell 7 terminal, copy the following entire block. It does not change, commit, or switch branches in the existing TARAVYA working tree.
 
 ```powershell
-Set-Location "C:\Users\RAJIV MEDAPATI\Documents\TARAVYA\Backend"
-$secret = Read-Host "Enter NVIDIA API Key" -AsSecureString
-$env:TARAVYA_FALLBACK_LLM_API_KEY = [System.Net.NetworkCredential]::new("", $secret).Password
+$originalLocation = (Get-Location).Path
+$testDirectory = Join-Path $env:TEMP ("taravya-pr9-smoke-" + [guid]::NewGuid().ToString("N").Substring(0,8))
 try {
-    $url = "https://raw.githubusercontent.com/rajiv9595/TARAVYA/feat/ai-intelligence-sprint1-adaptive-planning/Backend/scripts/smoke_live_provider_chain.py"
-    $script = (Invoke-WebRequest -Uri $url -ErrorAction Stop).Content
-    $script | uv run python -
+    git clone --quiet --depth 1 --single-branch --branch feat/ai-intelligence-sprint1-adaptive-planning https://github.com/rajiv9595/TARAVYA.git $testDirectory
+    if ($LASTEXITCODE -ne 0) { throw "PR branch clone failed; no NVIDIA test was run." }
+    Set-Location (Join-Path $testDirectory "Backend")
+    $secret = Read-Host "Enter NVIDIA API Key" -AsSecureString
+    $env:TARAVYA_FALLBACK_LLM_API_KEY = [System.Net.NetworkCredential]::new("", $secret).Password
+    uv run python -m scripts.smoke_live_provider_chain
 }
 finally {
     Remove-Item Env:TARAVYA_FALLBACK_LLM_API_KEY -ErrorAction SilentlyContinue
-    Remove-Variable secret,script,url -ErrorAction SilentlyContinue
+    Remove-Variable secret -ErrorAction SilentlyContinue
+    Set-Location $originalLocation
+    if (Test-Path $testDirectory) {
+        Remove-Item $testDirectory -Recurse -Force -ErrorAction SilentlyContinue
+    }
 }
 ```
 
