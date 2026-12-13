@@ -544,6 +544,7 @@ class ChainedLLMProvider:
         self._providers: list[tuple[str, LLMProvider]] = cleaned
         self._primary_attempt_timeout_seconds = primary_attempt_timeout_seconds
         self._total_timeout_seconds = total_timeout_seconds
+        self._last_used_model: str | None = None
 
     @property
     def providers(self) -> tuple[tuple[str, LLMProvider], ...]:
@@ -552,8 +553,13 @@ class ChainedLLMProvider:
 
     @property
     def model_name(self) -> str:
-        """Primary provider's active model name."""
+        """Primary provider's configured model (stable provider identity)."""
         return self._providers[0][1].model_name
+
+    @property
+    def last_used_model(self) -> str | None:
+        """Most recent model to successfully serve a request, including fallback."""
+        return self._last_used_model
 
     async def generate_json(
         self,
@@ -650,6 +656,7 @@ class ChainedLLMProvider:
                 continue
 
             winning_model = getattr(provider, "last_used_model", None) or provider.model_name
+            self._last_used_model = winning_model
             logger.info(
                 "llm_provider_selected provider=%s model=%s "
                 "operation=%s fallback_used=%s elapsed_ms=%.1f",
