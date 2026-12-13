@@ -100,6 +100,9 @@ class CouncilState(TypedDict, total=False):
     deep_rethink_mode: bool
     compassionate_remedy_mode: bool
     active_systems: list[str]
+    response_depth: str
+    response_style: str
+    routing_reason_codes: list[str]
 
     # Node 1: Hybrid RAG Knowledge Retrieval + Approved Analog Precedents
     cited_rules: list[dict[str, Any]]
