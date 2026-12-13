@@ -124,9 +124,9 @@ class ConsultationProviderUsage:
             self.reported_output_tokens += tokens[1]
             self.reported_total_tokens += tokens[2]
 
-    async def after_transport_failure(self, *, timeout: bool) -> None:
+    async def after_transport_failure(self, *, was_timeout: bool) -> None:
         async with self._lock:
-            if timeout:
+            if was_timeout:
                 self.timeouts += 1
             else:
                 self.transport_errors += 1
@@ -177,7 +177,7 @@ async def record_http_response(provider: ProviderName, *, status: int, body: Any
         await active.after_response(provider, status=status, body=body)
 
 
-async def record_http_failure(*, timeout: bool) -> None:
+async def record_http_failure(*, was_timeout: bool) -> None:
     active = active_consultation_usage()
     if active is not None:
-        await active.after_transport_failure(timeout=timeout)
+        await active.after_transport_failure(was_timeout=was_timeout)
