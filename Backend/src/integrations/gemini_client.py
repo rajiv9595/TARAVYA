@@ -2032,6 +2032,17 @@ def _build_llm_provider_for_model(
     gemini_enabled = bool(api_key and "gemini" in provider_order)
     fallback_enabled = bool(fallback_configured and "fallback" in provider_order)
     chained_with_fallback = gemini_enabled and fallback_enabled
+    # When Gemini is first and an external backup exists, a 429/503 must reach
+    # NVIDIA before trying the other Gemini models. Otherwise a burst of
+    # Gemini quota failures can consume the full consultation time budget.
+    external_backup_next = (
+        chained_with_fallback and provider_order.index("gemini") < provider_order.index("fallback")
+    )
+    gemini_rescue_models = (
+        _build_candidate_model_chain(model_name, settings.gemini_fallback_models)[1:]
+        if external_backup_next
+        else ()
+    )
 
     ordered_providers: list[tuple[str, LLMProvider]] = []
     for provider_name in provider_order:
@@ -2042,7 +2053,9 @@ def _build_llm_provider_for_model(
                     GeminiLLMProvider(
                         api_key=api_key,
                         model_name=model_name,
-                        fallback_models=settings.gemini_fallback_models,
+                        fallback_models=(
+                            () if external_backup_next else settings.gemini_fallback_models
+                        ),
                         timeout_seconds=timeout_seconds,
                         http_client=http_client,
                         # Fail over immediately after 1 fast round when fallback LLM is chained.
@@ -2066,6 +2079,24 @@ def _build_llm_provider_for_model(
                     ),
                 )
             )
+
+    if gemini_rescue_models:
+        # If the external backup is unavailable, try lower-cost Gemini
+        # alternatives as a final, bounded recovery path.
+        ordered_providers.append(
+            (
+                "gemini_rescue",
+                GeminiLLMProvider(
+                    api_key=api_key,
+                    model_name=gemini_rescue_models[0],
+                    fallback_models=gemini_rescue_models[1:],
+                    timeout_seconds=timeout_seconds,
+                    http_client=http_client,
+                    max_transient_retries=0,
+                    retry_delay_seconds=0.0,
+                ),
+            )
+        )
 
     if len(ordered_providers) > 1:
         return ChainedLLMProvider(ordered_providers)
