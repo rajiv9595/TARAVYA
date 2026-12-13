@@ -149,6 +149,17 @@ def plan_consultation(
             selected = ["parashari", "kp", "gochar_varshaphal"]
         reasons.append("broad_question_coverage")
 
+    # A multi-method marriage-timing question benefits from an independent KP
+    # house-significator cross-check, even when KP is not named explicitly.
+    if (
+        domain == "marriage"
+        and len(explicit) >= 2
+        and "kp" not in selected
+        and re.search(r"\b(?:timing|when|deadline|upcoming)\b", clean, re.I)
+    ):
+        selected.insert(1 if "parashari" in selected else 0, "kp")
+        reasons.append("marriage_timing_crosscheck")
+
     if kp_horary_number is not None and "kp" not in selected:
         selected.append("kp")
         reasons.append("kp_horary_context")
