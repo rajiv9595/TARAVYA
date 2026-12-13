@@ -105,7 +105,10 @@ Do not silently replace this sequence with a new benchmark count or roadmap.
   usage is collected where available, including Gemini thinking tokens.
   No prompts, birth data, API keys, or responses are retained by the meter.
 - [x] Added mocked deterministic 429/503/timeout, retries, budget and
-  concurrent-task regression tests. Automated CI verification is still required.
+  concurrent-task regression tests. **CI VERIFIED**: GitHub Actions run
+  `49090201912` passed at implementation SHA `c3d23d8659e8a373d85625c517310f814bce4035`
+  (backend lint/type/unit/integration and client-quality jobs). No
+  live-model credits were consumed in this offline regression suite.
 - [ ] Complete stage-level physical-request budgets, multi-worker distributed
   quota sharing, and actual billing/usage reconciliation. Upstream token
   metadata is **not** a reliable invoice or cost estimate.
