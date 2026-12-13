@@ -23,7 +23,6 @@ from typing import Any
 
 import httpx
 from pydantic import SecretStr
-
 from src.core.config import Settings
 from src.core.exceptions import ExternalServiceError
 from src.integrations.gemini_client import build_council_llm_provider
@@ -52,7 +51,7 @@ def _probe_settings(api_key: str) -> Settings:
         env="test",
         database_url="postgresql+asyncpg://probe:probe@127.0.0.1:5432/probe_unused",
         redis_url="redis://127.0.0.1:6379/0",
-        jwt_secret_key="synthetic-probe-only-not-real-credential-123456",
+        jwt_secret_key=os.urandom(32).hex(),  # Ephemeral; never used for real JWTs.
         gemini_api_key="SYNTHETIC_NEVER_SENT_TO_GOOGLE",
         gemini_council_model="gemini-3.8-flash",
         gemini_fallback_models=[],
