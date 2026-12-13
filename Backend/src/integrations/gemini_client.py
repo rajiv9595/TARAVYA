@@ -471,9 +471,9 @@ async def _post_gemini_json(
                         response = await client.post(url, json=request_payload, headers=headers)
             except httpx.TimeoutException:
                 if council_chat:
-                    await record_http_failure(timeout=True)
+                    await record_http_failure(was_timeout=True)
                 logger.warning(
-                    "Gemini %s request timed out for model=%s (round=%d/%d).
+                    "Gemini %s request timed out for model=%s (round=%d/%d).",
                     operation,
                     model_name,
                     round_idx + 1,
@@ -490,9 +490,9 @@ async def _post_gemini_json(
                 continue
             except httpx.RequestError:
                 if council_chat:
-                    await record_http_failure(timeout=False)
+                    await record_http_failure(was_timeout=False)
                 logger.warning(
-                    "Gemini %s network error for model=%s (round=%d/%d).
+                    "Gemini %s network error for model=%s (round=%d/%d).",
                     operation,
                     model_name,
                     round_idx + 1,
