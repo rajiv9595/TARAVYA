@@ -15,7 +15,6 @@ from typing import Any
 import httpx
 import pytest
 from pydantic import SecretStr
-
 from src.ai_council.graph import NeuroSymbolicCouncilService
 from src.core.config import Settings
 from src.integrations.gemini_client import (
