@@ -85,3 +85,72 @@ This gate validates a **real computation + real RAG retrieval + mock-model
 Council integration path**. It does **not** establish astrological predictive
 accuracy, model judgment quality or production readiness. **Keep PR #9 draft
 and unmerged.**
+
+## Follow-up: opt-in real NVIDIA full-Council probe (no production data)
+
+A separate **developer-controlled** smoke runner is available:
+
+`Backend/scripts/smoke_real_chart_live_council.py`
+
+This extends the green engine/RAG/Council integration tests by adding the
+**actual NVIDIA Lightning model**, while retaining a calculated **fictional**
+natal chart and nonempty, explicitly **synthetic QA-only** RAG material.
+It calls the production Council provider builders and LangGraph/verifier
+implementations but has **no production DB, real birth profile or reviewed
+astrology-source access**. Gemini HTTP 429 remains **simulated** and cannot
+consume real Gemini quota.
+
+The gateway permits only NVIDIA Lightning completions and enforces at most
+**6 real NVIDIA HTTP attempts**, each with a hard **2048 max_tokens** ceiling.
+The real adapter sends the opted-in `reasoning_budget=512`; the diagnostic
+gateway validates it and caps actual per-request output. Optional provider
+quota or billing consumption still applies. Every response is checked for
+a substantive Council answer, matching calculated direct Moon sign, a nonempty
+RAG rule set, specialist participation and successful symbolic verification.
+`--show-answer` prints *only* the fictional QA answer for qualitative review.
+
+The **credit-free counterpart**
+`Backend/tests/unit/test_real_chart_live_council_probe_unit.py` uses
+`httpx.MockTransport` and deterministic stub-generated provider responses
+against this same pathway. It checks request boundaries, no real-provider
+traffic, no provider secrets in logs, direct Moon zero-LM behavior and
+synthetic rule provenance.
+
+### Optional isolated Windows PowerShell execution
+
+This temporary clone does **not** switch or mutate the developer's current
+TARAVYA working tree, main branch, Render or Supabase. Do not paste the API
+key into a chat or source file.
+
+~~~powershell
+$originalLocation = (Get-Location).Path
+$testDirectory = Join-Path $env:TEMP ("taravya-council-real-chart-" + [guid]::NewGuid().ToString("N").Substring(0,8))
+try {
+    git clone --quiet --depth 1 --single-branch --branch feat/ai-intelligence-sprint1-adaptive-planning https://github.com/rajiv9595/TARAVYA.git $testDirectory
+    if ($LASTEXITCODE -ne 0) { throw "Could not clone PR #9." }
+    Set-Location (Join-Path $testDirectory "Backend")
+
+    uv run python scripts/fetch_ephemeris.py
+    if ($LASTEXITCODE -ne 0) { throw "Ephemeris verification failed." }
+
+    $secret = Read-Host "Enter NVIDIA API Key" -AsSecureString
+    $env:TARAVYA_FALLBACK_LLM_API_KEY = [System.Net.NetworkCredential]::new("", $secret).Password
+
+    uv run python -m scripts.smoke_real_chart_live_council --confirm-live --show-answer
+    if ($LASTEXITCODE -ne 0) { throw "Real-chart Council probe failed." }
+}
+finally {
+    Remove-Item Env:TARAVYA_FALLBACK_LLM_API_KEY -ErrorAction SilentlyContinue
+    Remove-Variable secret -ErrorAction SilentlyContinue
+    Set-Location $originalLocation
+    if (Test-Path $testDirectory) {
+        Remove-Item $testDirectory -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
+~~~
+
+**Do not interpret a passing run as validation of predictions.** This is
+a narrow end-to-end *real model* compatibility and factual-source boundary
+test. It cannot establish scholarly accuracy of synthetic rules, performance
+with the actual vetted knowledge vault, multi-user security, real provider
+429/503 behavior, or production release safety.
