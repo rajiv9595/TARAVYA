@@ -26,6 +26,7 @@ or replaced by synthetic data. It does not test live RAG or persistent memory.
 - Outputs contain **only pass/fail gate names**, stage durations, request
   counts, final response character count and winning model. They never contain
   a prompt, model-generated answer, API key, birth details or response body.
+  Completion metadata contains lengths and enumerated statuses only.
 - Empty RAG is an intentional mock. Passing this test **does not** establish
   production retrieval quality or full birth-chart consistency.
 
@@ -88,8 +89,8 @@ ROUTING: simulated_gemini_429=... real_nvidia_requests=... json_requests=... tex
 
 A FAIL code or FAIL error_type means the run did not pass. A per-gate FAIL
 means real model behavior did not meet that acceptance gate. Do **not** weaken
-a failing gate without examining the cause. Share only the sanitized PASS,
-FAIL, PROVIDER, METRICS, STAGE and ROUTING lines.
+a failing gate without examining the cause. Share only the sanitized PASS, FAIL, PROVIDER, PROVIDER_META, METRICS,
+STAGE and ROUTING lines.
 
 ## Failure observed in the first live full-Council probe (2026-12-13)
 
@@ -105,6 +106,33 @@ The follow-up diagnostic probe caps generated tokens at 2,048 (previously
 and always shows sanitized per-stage durations even on failure. Do not treat a
 longer timeout as a production performance fix: acceptance still requires
 verified results at sustainable latency and cost.
+
+## Second live Council observation — HTTP 200 without usable completion
+
+The next user-run smoke produced a successful Gemini-to-NVIDIA router fallback
+(HTTP 200 in 5.5s), then a specialist HTTP 200 in 15.6s, but the provider
+rejected the latter reply as `FALLBACK_LLM_INVALID_PAYLOAD`. The graph did
+not reach the judge or verifier. Unlike the first run, **there was no HTTP
+request timeout**. Two simulated Gemini quota errors, two real NVIDIA JSON
+requests, and four mocked RAG searches were recorded. This establishes that
+HTTP 200 is insufficient evidence of a valid assistant response.
+
+The reason for the unusable reply remains **unconfirmed**. NVIDIA documents
+that the Lightning model's `max_tokens` budget includes internal reasoning;
+it may return missing/empty final `content` with `finish_reason=length`.
+NVIDIA also supports explicit `reasoning_budget` controls. We must diagnose
+whether this occurred before adjusting the Council model adapter or treating
+it as a model reliability issue. Avoid blindly increasing timeouts or showing
+raw provider response bodies. Official model API reference:
+https://build.nvidia.com/nvidia/nemotron-3.5-lightning-30b-a3b/apireference
+
+A subsequent diagnostic commit adds `PROVIDER_META:` **for each real response**
+with sanitized, length-only fields: `shape`, `finish`, `content_kind`,
+`content_chars`, `reasoning_chars`, and `completion_tokens`.
+Never dump actual content, reasoning text, request payload, response JSON,
+or headers. The operator may share only the `PROVIDER_META:` line together
+with the existing safe gate/timing lines. These changes are diagnostic only;
+production code and model settings are unchanged.
 
 ## Release gates still outstanding
 
