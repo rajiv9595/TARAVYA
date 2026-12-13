@@ -121,6 +121,7 @@ class VerificationReportSchema(BaseModel):
     repaired: bool
     safety_bypass: bool = False
     is_greeting: bool = False
+    is_direct_fact: bool = False
 
 
 class AiMessageResponse(BaseModel):
