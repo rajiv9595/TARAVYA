@@ -1293,11 +1293,12 @@ class GeminiLLMProvider:
         http_client: httpx.AsyncClient | None = None,
         max_transient_retries: int = 0,
         retry_delay_seconds: float = 1.0,
+        chat_quota_cooldown_seconds: float = 0.0,
     ) -> None:
         cleaned_key = api_key.strip()
         if not cleaned_key:
             raise ExternalServiceError(
-                "Gemini API key is required for GeminiLLMProvider.",
+                "Gemini API key is required for GeminiLLMProvider.
                 code="GEMINI_API_KEY_MISSING",
                 status_code=503,
                 is_transient=False,
@@ -1309,6 +1310,7 @@ class GeminiLLMProvider:
         self._http_client = http_client
         self._max_transient_retries = max(0, max_transient_retries)
         self._retry_delay_seconds = max(0.0, retry_delay_seconds)
+        self._chat_quota_cooldown_seconds = max(0.0, chat_quota_cooldown_seconds)
 
     @property
     def model_name(self) -> str:
@@ -1370,6 +1372,7 @@ class GeminiLLMProvider:
                 http_client=self._http_client,
                 max_transient_retries=self._max_transient_retries,
                 retry_delay_seconds=self._retry_delay_seconds,
+                chat_quota_cooldown_seconds=self._chat_quota_cooldown_seconds,
             )
         except ExternalServiceError as exc:
             upstream_status = exc.details.get("upstream_status")
@@ -1407,6 +1410,7 @@ class GeminiLLMProvider:
                 http_client=self._http_client,
                 max_transient_retries=self._max_transient_retries,
                 retry_delay_seconds=self._retry_delay_seconds,
+                chat_quota_cooldown_seconds=self._chat_quota_cooldown_seconds,
             )
 
     async def _invoke_once(
@@ -2145,6 +2149,7 @@ def _build_llm_provider_for_model(
                             0 if chained_with_fallback else settings.gemini_transient_retry_attempts
                         ),
                         retry_delay_seconds=_resolve_retry_delay(settings),
+                        chat_quota_cooldown_seconds=settings.gemini_chat_quota_cooldown_seconds,
                     ),
                 )
             )
@@ -2177,6 +2182,7 @@ def _build_llm_provider_for_model(
                     http_client=http_client,
                     max_transient_retries=0,
                     retry_delay_seconds=0.0,
+                    chat_quota_cooldown_seconds=settings.gemini_chat_quota_cooldown_seconds,
                 ),
             )
         )
