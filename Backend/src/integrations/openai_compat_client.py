@@ -483,9 +483,7 @@ class OpenAICompatibleLLMProvider:
                 usage_body = response.json()
             except (ValueError, UnicodeDecodeError):
                 usage_body = None
-            await record_http_response(
-                "fallback", status=response.status_code, body=usage_body
-            )
+            await record_http_response("fallback", status=response.status_code, body=usage_body)
 
             if response.status_code < 400:
                 try:
