@@ -1797,6 +1797,7 @@ async def test_openai_compat_provider_response_format_retry_failover_and_redacti
     assert provider.last_used_model == "deepseek-ai/deepseek-v4.1-flash"
     assert requests_seen[0][0] == "https://integrate.api.nvidia.com/v1/chat/completions"
     assert requests_seen[0][2] == f"Bearer {api_secret}"
+    assert all(payload["stream"] is False for _, payload, _ in requests_seen)
     assert "response_format" in requests_seen[0][1]
     assert "response_format" not in requests_seen[1][1]
 
