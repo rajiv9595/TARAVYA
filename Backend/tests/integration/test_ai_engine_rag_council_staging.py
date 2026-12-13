@@ -176,7 +176,9 @@ async def test_real_database_approved_rule_fusion_reaches_computed_council(
             assert career.response_text
             cited = {item["rule_code"] for item in career.cited_rules}
             assert fixture_codes <= cited
-            assert all(item["source_book"].startswith("SYNTHETIC QA") for item in career.cited_rules)
+            assert all(
+                item["source_book"].startswith("SYNTHETIC QA") for item in career.cited_rules
+            )
             assert "QA_RAG_STAGING_" in " ".join(cited)
 
             # No commit: both approved and pending QA rules are deleted on rollback.
