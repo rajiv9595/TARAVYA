@@ -256,7 +256,7 @@ def main() -> None:
         "--quota-cooldown",
         type=float,
         default=0.0,
-        help="Opt in to Gemini chat 429 cooldown (seconds, 0–300) in the real provider.",
+        help="Opt in to Gemini chat 429 cooldown (seconds, 0-300) in the real provider.",
     )
     parser.add_argument(
         "--confirm-live",
