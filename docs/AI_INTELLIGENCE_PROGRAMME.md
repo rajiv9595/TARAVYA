@@ -24,7 +24,8 @@ This is a **delivery programme**, not a claim that statistical/astrological pred
 - [x] Place known-responding Lightning first in **code defaults**.
 - [x] Introduce configurable per-operation primary and total failover time budgets for router and council calls; keep the consultation-wide timeout.
 - [ ] CI green for latest PR head; review performance trade-offs.
-- [ ] **Live** Lightning JSON-mode and normal prose smoke tests with synthetic prompts (no customer data).
+- [x] **Live** Lightning structured JSON-mode synthetic smoke: authenticated HTTP 200 and exact JSON response `{"status":"ok"}` (2026-12-13). The earlier simple text-probe received HTTP 200, but its body was not inspected; fully validated prose generation remains a release gate.
+- [ ] Full live prose smoke using the actual fallback client with a synthetic prompt (no customer data).
 - [ ] Staging end-to-end consult: verify Gemini 429/503 → NVIDIA Lightning, stage timings, response validation and redacted logs.
 - [ ] Verify 1-turn and concurrent-user p50/p95 latency, token/request volume, and meaningful answer quality before release.
 - [ ] Change explicitly configured production `TARAVYA_FALLBACK_LLM_MODELS` order only during approved rollout; code defaults do **not** override Render env.
