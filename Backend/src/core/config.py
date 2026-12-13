@@ -155,6 +155,9 @@ class Settings(BaseSettings):
     llm_consultation_max_requested_output_tokens: int | None = Field(
         default=None, ge=1024, le=262144
     )
+    # Counts actual Council chat HTTP attempts, including fallback/retries.
+    # None disables the cap while retaining safe per-turn usage counters.
+    llm_consultation_max_physical_requests: int | None = Field(default=None, ge=1, le=128)
     embedding_dimension: int = Field(default=768, ge=64, le=3072)
     dev_emails: Annotated[list[str], NoDecode] = Field(default_factory=list)
 
