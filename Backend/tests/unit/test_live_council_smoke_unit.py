@@ -169,18 +169,20 @@ def test_live_council_meta_identifies_reasoning_only_without_exposing_text() -> 
 
 @pytest.mark.unit
 def test_live_council_meta_covers_invalid_response_envelopes() -> None:
-    assert _safe_completion_metadata(httpx.Response(200, text="not-json")) == (
-        "shape=invalid_json"
-    )
+    assert _safe_completion_metadata(httpx.Response(200, text="not-json")) == ("shape=invalid_json")
     assert _safe_completion_metadata(httpx.Response(200, json={"choices": []})) == (
         "shape=no_choices"
     )
-    assert _safe_completion_metadata(
-        httpx.Response(200, json={"choices": [{"finish_reason": "stop"}]})
-    ) == "shape=no_message finish=stop"
-    assert _safe_completion_metadata(
-        httpx.Response(403, json={"error": {"api_key": "private"}})
-    ) == "shape=http_non_200"
+    assert (
+        _safe_completion_metadata(
+            httpx.Response(200, json={"choices": [{"finish_reason": "stop"}]})
+        )
+        == "shape=no_message finish=stop"
+    )
+    assert (
+        _safe_completion_metadata(httpx.Response(403, json={"error": {"api_key": "private"}}))
+        == "shape=http_non_200"
+    )
 
 
 @pytest.mark.unit
