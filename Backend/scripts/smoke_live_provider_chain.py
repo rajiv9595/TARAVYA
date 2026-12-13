@@ -56,6 +56,7 @@ class GatewayCounts:
     nvidia_requests: int = 0
     budget_checks: int = 0
 
+
 MAX_REAL_NVIDIA_REQUESTS = 2
 
 
