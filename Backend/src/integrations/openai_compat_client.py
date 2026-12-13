@@ -18,7 +18,11 @@ from urllib.parse import urlparse
 import httpx
 
 from src.core.exceptions import ExternalServiceError, ValidationDomainError
-from src.integrations.llm_usage import record_http_attempt, record_http_failure, record_http_response
+from src.integrations.llm_usage import (
+    record_http_attempt,
+    record_http_failure,
+    record_http_response,
+)
 
 if TYPE_CHECKING:
     from src.integrations.gemini_client import LLMProvider
