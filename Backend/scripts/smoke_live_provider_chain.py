@@ -4,7 +4,11 @@ This verifies the actual TARAVYA provider *builder* and two response modes.
 It does not touch the production API, databases, customer data or Gemini quota.
 
 From Backend, with TARAVYA_FALLBACK_LLM_API_KEY set temporarily:
-    uv run python -m scripts.smoke_live_provider_chain
+    uv run python -m scripts.smoke_live_provider_chain --confirm-live --reasoning-budget 512 --quota-cooldown 60
+
+This probe validates the *real* fallback provider adapter (rather than
+the earlier diagnostic gateway's injected reasoning parameter). It makes
+two small real NVIDIA requests, while Gemini 429 remains simulated.
 
 Only the NVIDIA completion endpoint receives network requests. Do not print keys.
 The default makes two small NVIDIA requests (JSON and text).
@@ -14,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import json
 import logging
 import os
 import sys
@@ -49,9 +54,17 @@ def _branch_runtime_available() -> bool:
 class GatewayCounts:
     simulated_gemini_429: int = 0
     nvidia_requests: int = 0
+    budget_checks: int = 0
+
+MAX_REAL_NVIDIA_REQUESTS = 2
 
 
-def _probe_settings(api_key: str) -> Settings:
+def _probe_settings(
+    api_key: str,
+    *,
+    reasoning_budget: int | None = None,
+    quota_cooldown: float = 0.0,
+) -> Settings:
     """Explicit synthetic settings; no .env, production DB or Gemini credential needed."""
     return Settings(
         _env_file=None,
@@ -65,6 +78,8 @@ def _probe_settings(api_key: str) -> Settings:
         fallback_llm_base_url=f"https://{NVIDIA_HOST}/v1",
         fallback_llm_api_key=SecretStr(api_key),
         fallback_llm_models=[LIGHTNING_MODEL],
+        fallback_llm_reasoning_budget_tokens=reasoning_budget,
+        gemini_chat_quota_cooldown_seconds=quota_cooldown,
         llm_provider_order="gemini,fallback",
         gemini_council_timeout_seconds=5.0,
         gemini_transient_retry_attempts=0,
@@ -79,12 +94,18 @@ async def _run_probes(
     api_key: str,
     http_client: httpx.AsyncClient,
     modes: tuple[str, ...] = ("json", "text"),
+    reasoning_budget: int | None = None,
+    quota_cooldown: float = 0.0,
 ) -> list[tuple[str, float]]:
     """Exercise the actual configured Gemini -> NVIDIA chain through HTTP."""
     if not _branch_runtime_available():
         raise RuntimeError("LOCAL_BACKEND_OUTDATED")
     provider = build_council_llm_provider(
-        _probe_settings(api_key),
+        _probe_settings(
+            api_key,
+            reasoning_budget=reasoning_budget,
+            quota_cooldown=quota_cooldown,
+        ),
         http_client=http_client,
     )
     if not isinstance(provider, ChainedLLMProvider):
@@ -97,7 +118,7 @@ async def _run_probes(
                 system_prompt="Return one JSON object only; do not add commentary.",
                 user_prompt='Return exactly {"status":"ok"} as a JSON object.',
                 temperature=0.0,
-                max_output_tokens=512,
+                max_output_tokens=1024 if reasoning_budget is not None else 512,
             )
             valid = isinstance(value, dict) and value.get("status") == "ok"
         elif mode == "text":
@@ -105,7 +126,7 @@ async def _run_probes(
                 system_prompt="You are an API connectivity test. Reply briefly.",
                 user_prompt="Reply with exactly one word: READY",
                 temperature=0.0,
-                max_output_tokens=512,
+                max_output_tokens=1024 if reasoning_budget is not None else 512,
             )
             valid = isinstance(value, str) and "READY" in value.upper() and len(value) < 500
         else:
@@ -119,7 +140,13 @@ async def _run_probes(
     return results
 
 
-async def _live_probe(*, api_key: str, modes: tuple[str, ...]) -> int:
+async def _live_probe(
+    *,
+    api_key: str,
+    modes: tuple[str, ...],
+    reasoning_budget: int | None = None,
+    quota_cooldown: float = 0.0,
+) -> int:
     counts = GatewayCounts()
     # These are the only real outbound requests. The Google host is intercepted
     # before the HTTP request can leave this process.
@@ -134,6 +161,29 @@ async def _live_probe(*, api_key: str, modes: tuple[str, ...]) -> int:
                 )
             if str(request.url) != NVIDIA_ENDPOINT or request.method != "POST":
                 raise RuntimeError("Unexpected provider URL blocked by the smoke test.")
+            if counts.nvidia_requests >= MAX_REAL_NVIDIA_REQUESTS:
+                raise RuntimeError("NVIDIA_REQUEST_BUDGET_EXCEEDED")
+            # Verify that the production provider actually serialized its
+            # configured reasoning budget, without printing prompt content.
+            payload = request.content
+            try:
+                body = json.loads(payload)
+            except ValueError as exc:
+                raise RuntimeError("INVALID_NVIDIA_REQUEST_JSON") from exc
+            if not isinstance(body, dict) or body.get("model") != LIGHTNING_MODEL:
+                raise RuntimeError("WRONG_NVIDIA_MODEL")
+            if not isinstance(body.get("max_tokens"), int) or body["max_tokens"] > 1024:
+                raise RuntimeError("NVIDIA_OUTPUT_TOKEN_LIMIT_EXCEEDED")
+            expected_budget = (
+                min(reasoning_budget, body["max_tokens"] - 1)
+                if reasoning_budget is not None
+                else None
+            )
+            if reasoning_budget is not None and body.get("reasoning_budget") != expected_budget:
+                raise RuntimeError("NVIDIA_REASONING_BUDGET_NOT_FORWARDED")
+            if reasoning_budget is None and "reasoning_budget" in body:
+                raise RuntimeError("UNEXPECTED_NVIDIA_REASONING_BUDGET")
+            counts.budget_checks += 1
             counts.nvidia_requests += 1
             return await nvidia_client.post(
                 NVIDIA_ENDPOINT,
@@ -155,6 +205,8 @@ async def _live_probe(*, api_key: str, modes: tuple[str, ...]) -> int:
                     api_key=api_key,
                     http_client=routed_client,
                     modes=modes,
+                    reasoning_budget=reasoning_budget,
+                    quota_cooldown=quota_cooldown,
                 )
             except ExternalServiceError as exc:
                 # Do not display upstream responses; they might contain secrets.
@@ -171,9 +223,15 @@ async def _live_probe(*, api_key: str, modes: tuple[str, ...]) -> int:
     print(
         "ROUTING: "
         f"simulated_gemini_429={counts.simulated_gemini_429} "
-        f"real_nvidia_requests={counts.nvidia_requests}"
+        f"real_nvidia_requests={counts.nvidia_requests} "
+        f"reasoning_budget_checks={counts.budget_checks}"
     )
-    if counts.simulated_gemini_429 != len(results) or counts.nvidia_requests < len(results):
+    expected_gemini_requests = 1 if quota_cooldown > 0 else len(results)
+    if (
+        counts.simulated_gemini_429 != expected_gemini_requests
+        or counts.nvidia_requests != len(results)
+        or counts.budget_checks != len(results)
+    ):
         print("FAIL: provider-routing call counts did not match the expected result.")
         return 1
     print("PASS: Gemini 429 -> NVIDIA Lightning failover using real NVIDIA API")
@@ -188,7 +246,30 @@ def main() -> None:
         default="both",
         help="Run JSON, text, or both NVIDIA tests (default: both).",
     )
+    parser.add_argument(
+        "--reasoning-budget",
+        type=int,
+        default=None,
+        help="Opt in to NVIDIA Lightning reasoning budget in the *actual* provider adapter.",
+    )
+    parser.add_argument(
+        "--quota-cooldown",
+        type=float,
+        default=0.0,
+        help="Opt in to Gemini chat 429 cooldown (seconds, 0–300) in the real provider.",
+    )
+    parser.add_argument(
+        "--confirm-live",
+        action="store_true",
+        help="Required acknowledgment: makes up to two real NVIDIA requests.",
+    )
     args = parser.parse_args()
+    if not args.confirm_live:
+        parser.error("Live requests require --confirm-live (up to two NVIDIA requests).")
+    if args.reasoning_budget is not None and not 0 <= args.reasoning_budget <= 4096:
+        parser.error("--reasoning-budget must be between 0 and 4096.")
+    if not 0 <= args.quota_cooldown <= 300:
+        parser.error("--quota-cooldown must be between 0 and 300.")
     if not _branch_runtime_available():
         print(
             "FAIL: LOCAL_BACKEND_OUTDATED. This script is from TARAVYA PR #9 but "
@@ -202,7 +283,16 @@ def main() -> None:
         sys.exit(2)
     modes = ("json", "text") if args.mode == "both" else (args.mode,)
     try:
-        sys.exit(asyncio.run(_live_probe(api_key=key, modes=modes)))
+        sys.exit(
+            asyncio.run(
+                _live_probe(
+                    api_key=key,
+                    modes=modes,
+                    reasoning_budget=args.reasoning_budget,
+                    quota_cooldown=args.quota_cooldown,
+                )
+            )
+        )
     except Exception as exc:
         # Never print exceptions that may contain private provider response data.
         print(f"FAIL: unexpected_error_type={type(exc).__name__}")
