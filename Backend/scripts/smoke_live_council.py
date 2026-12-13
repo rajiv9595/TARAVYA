@@ -259,9 +259,11 @@ def _safe_completion_metadata(response: httpx.Response) -> str:
     elif isinstance(content, list):
         content_kind = "parts"
         content_chars = sum(
-            len(part) if isinstance(part, str) else
-            len(part.get("text", "")) if isinstance(part, dict)
-            and isinstance(part.get("text"), str) else 0
+            len(part)
+            if isinstance(part, str)
+            else len(part.get("text", ""))
+            if isinstance(part, dict) and isinstance(part.get("text"), str)
+            else 0
             for part in content
         )
     elif content is None:
@@ -277,9 +279,7 @@ def _safe_completion_metadata(response: httpx.Response) -> str:
     reasoning_chars = len(reasoning) if isinstance(reasoning, str) else 0
 
     usage = payload.get("usage")
-    completion_tokens = (
-        usage.get("completion_tokens") if isinstance(usage, dict) else None
-    )
+    completion_tokens = usage.get("completion_tokens") if isinstance(usage, dict) else None
     if type(completion_tokens) is not int or not 0 <= completion_tokens <= 32768:
         completion_tokens = -1
     return (
@@ -332,9 +332,7 @@ async def _live_probe(*, api_key: str, reasoning_budget: int | None = None) -> i
                     # NVIDIA's official Lightning API documents that internal
                     # reasoning consumes max_tokens; cap it for this synthetic
                     # diagnostic only. The production provider is unaffected.
-                    payload["reasoning_budget"] = min(
-                        reasoning_budget, payload["max_tokens"] - 1
-                    )
+                    payload["reasoning_budget"] = min(reasoning_budget, payload["max_tokens"] - 1)
                 if "response_format" in payload:
                     counts.nvidia_json += 1
                 else:
@@ -376,9 +374,7 @@ async def _live_probe(*, api_key: str, reasoning_budget: int | None = None) -> i
                     f"http={response.status_code} elapsed_s={perf_counter() - started:.1f} "
                     f"max_tokens={payload['max_tokens']}"
                 )
-                print(
-                    f"PROVIDER_META: stage={stage} {_safe_completion_metadata(response)}"
-                )
+                print(f"PROVIDER_META: stage={stage} {_safe_completion_metadata(response)}")
                 return response
 
             async with httpx.AsyncClient(
@@ -458,11 +454,7 @@ def main() -> None:
         print("FAIL: TARAVYA_FALLBACK_LLM_API_KEY is missing.")
         sys.exit(2)
     try:
-        sys.exit(
-            asyncio.run(
-                _live_probe(api_key=key, reasoning_budget=args.reasoning_budget)
-            )
-        )
+        sys.exit(asyncio.run(_live_probe(api_key=key, reasoning_budget=args.reasoning_budget)))
     except Exception as exc:
         print(f"FAIL: unexpected_error_type={type(exc).__name__}")
         sys.exit(1)
