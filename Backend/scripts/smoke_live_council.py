@@ -74,7 +74,7 @@ class ProbeResult:
     gemini_before_direct_fact: int
 
 
-@dataclass(slots=True)
+@dataclass(slots=True, eq=False)
 class StageTimings(logging.Handler):
     durations_ms: dict[str, list[float]] = field(default_factory=dict)
 
