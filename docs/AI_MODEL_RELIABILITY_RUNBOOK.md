@@ -237,14 +237,29 @@ Gemini transport timeout -> NVIDIA, double provider outage, 429+503, global
 physical cap, NVIDIA structured-output retry, Gemini thought tokens and
 concurrent reservations/context isolation. These tests cannot spend credits.
 
+## Verified offline recovery test checkpoint — 2026-12-13
+
+GitHub Actions **run 49090201912** completed **SUCCESS** at implementation
+commit `c3d23d8659e8a373d85625c517310f814bce4035`.
+The Python lint/format, mypy, unit/golden, migration and database integration
+job passed, as did the web/mobile client-quality job. The eight new
+mock-transport regression cases for physical counting, 503/timeout/429
+recovery, response-format retries, token metadata, concurrency and config
+bounds were included in the successful unit suite.
+
+These tests are **offline** and made no NVIDIA/Gemini API calls. They do not
+establish the model's answer quality, production readiness, provider-level
+invoice accuracy or quota behavior across multiple Render workers.
+
 ## Next engineering checkpoints
 
 1. **Passed:** CI for the implemented opt-in guards (run 49085692557).
    Defaults remain disabled. No production/customer credential changes.
-2. **Implemented opt-in per-consultation logical-call and requested-output
-   budgets.** Verify under staging loads, then add separate low-level physical
-   HTTP attempt and provider-billed token accounting (not yet implemented).
-   Keep deep-analysis capacity and verifier requirements intact.
+2. **Implemented and CI-verified** per-turn logical-call, requested-output
+   and physical HTTP request counters, with an opt-in hard cap across provider
+   failover/retries. Actual billed-cost reconciliation and multi-worker
+   distributed project-level quotas remain out of scope. Keep deep-analysis
+   capacity and verifier requirements intact.
 3. Run controlled staging consultations using non-production accounts,
    approved knowledge and deterministic engine calculations; compare
    reasoning, relevance, source citations, token requests, response quality
