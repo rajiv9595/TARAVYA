@@ -90,23 +90,14 @@ def build_council_graph(
         router_llm_provider=router_llm_provider,
     )
     graph = StateGraph(CouncilState)
-    graph.add_node(
+    for stage in (
         "node_emotion_intent_router",
-        RunnableLambda(_timed_node("node_emotion_intent_router", nodes["node_emotion_intent_router"])),
-    )
-    graph.add_node("node_hybrid_rag", RunnableLambda(_timed_node("node_hybrid_rag", nodes["node_hybrid_rag"])))
-    graph.add_node(
+        "node_hybrid_rag",
         "node_specialists_fanout",
-        RunnableLambda(_timed_node("node_specialists_fanout", nodes["node_specialists_fanout"])),
-    )
-    graph.add_node(
         "node_convergence_judge",
-        RunnableLambda(_timed_node("node_convergence_judge", nodes["node_convergence_judge"])),
-    )
-    graph.add_node(
         "node_symbolic_verifier",
-        RunnableLambda(_timed_node("node_symbolic_verifier", nodes["node_symbolic_verifier"])),
-    )
+    ):
+        graph.add_node(stage, RunnableLambda(_timed_node(stage, nodes[stage])))
 
     graph.add_edge(START, "node_emotion_intent_router")
     graph.add_conditional_edges(
