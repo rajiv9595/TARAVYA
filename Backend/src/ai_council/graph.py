@@ -19,6 +19,7 @@ from src.ai_council.nodes import make_council_nodes
 from src.ai_council.state import AstroDomain, ConvergenceLabel, CouncilState, EmotionTone
 from src.core.exceptions import ExternalServiceError
 from src.integrations.gemini_client import LLMProvider
+from src.integrations.llm_usage import ConsultationProviderUsage, bind_consultation_usage
 from src.services.rag_service import HybridRAGService
 
 
@@ -130,8 +131,10 @@ class NeuroSymbolicCouncilService:
         total_timeout_seconds: float = 120.0,
         max_logical_llm_calls: int | None = None,
         max_requested_output_tokens: int | None = None,
+        max_physical_llm_requests: int | None = None,
     ) -> None:
         self._total_timeout_seconds = total_timeout_seconds
+        self._max_physical_llm_requests = max_physical_llm_requests
         self._max_logical_llm_calls = max_logical_llm_calls
         self._max_requested_output_tokens = max_requested_output_tokens
         self._session = session
@@ -173,9 +176,13 @@ class NeuroSymbolicCouncilService:
             "kp_horary_number": kp_horary_number,
             "fact_pack": fact_pack,
         }
+        usage = ConsultationProviderUsage(
+            max_physical_requests=self._max_physical_llm_requests
+        )
         try:
-            async with asyncio.timeout(self._total_timeout_seconds):
-                final_state: dict[str, Any] = await app_graph.ainvoke(initial_state)
+            with bind_consultation_usage(usage):
+                async with asyncio.timeout(self._total_timeout_seconds):
+                    final_state: dict[str, Any] = await app_graph.ainvoke(initial_state)
         except TimeoutError as exc:
             raise ExternalServiceError(
                 "The consultation took too long. Please try again with a narrower question.",
@@ -183,6 +190,31 @@ class NeuroSymbolicCouncilService:
                 status_code=504,
                 is_transient=True,
             ) from exc
+        finally:
+            # Only sanitized numeric metrics: no prompts, profiles, birth data,
+            # response text or API keys. Includes requests that timed out.
+            counts = usage.safe_snapshot()
+            logger.info(
+                "ai_council_provider_usage physical_requests=%d gemini_requests=%d "
+                "fallback_requests=%d http_success=%d http_429=%d http_503=%d "
+                "http_other_errors=%d timeouts=%d transport_errors=%d "
+                "reported_usage_responses=%d unreported_usage_responses=%d "
+                "reported_input_tokens=%d reported_output_tokens=%d reported_total_tokens=%d",
+                counts["physical_requests"],
+                counts["gemini_requests"],
+                counts["fallback_requests"],
+                counts["http_success"],
+                counts["http_429"],
+                counts["http_503"],
+                counts["http_other_errors"],
+                counts["timeouts"],
+                counts["transport_errors"],
+                counts["reported_usage_responses"],
+                counts["unreported_usage_responses"],
+                counts["reported_input_tokens"],
+                counts["reported_output_tokens"],
+                counts["reported_total_tokens"],
+            )
 
         return CouncilExecutionResult(
             response_text=str(
