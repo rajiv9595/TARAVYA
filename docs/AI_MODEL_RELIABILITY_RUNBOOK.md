@@ -103,6 +103,67 @@ on code commits.
   Council run occurred **before** the new settings were implemented.
 - No new model credits were consumed by the offline checks.
 
+## Controlled live validation of the actual provider adapter
+
+An earlier probe modified NVIDIA requests inside the **diagnostic HTTP
+gateway**, so it did not verify whether the real provider's new
+`fallback_llm_reasoning_budget_tokens` setting is forwarded. This new probe
+uses the existing production `build_council_llm_provider` and the real
+`OpenAICompatibleLLMProvider`, with an explicitly configured synthetic test
+`Settings` object. The gateway now **checks** the actual adapter's outgoing
+reasoning-budget field, rather than injecting it.
+
+**Privacy / spend limits:** No production API, DB, Redis, Google or user profiles;
+Gemini is always simulated HTTP 429 and no Gemini request reaches the network.
+The only possible external calls are **at most two NVIDIA Lightning requests**:
+one JSON, one short text. NVIDIA free usage limits or chargeable quotas may
+still apply. The test prints sanitized status/timing only, never birth details,
+prompt, response body or a secret. It does not alter Render or the local
+project working tree.
+
+### Windows PowerShell (run as one paste)
+
+Run this from PowerShell with Git and `uv` installed. The temporary clone
+does not switch branches or change your current TARAVYA checkout.
+
+~~~powershell
+$originalLocation = (Get-Location).Path
+$testDirectory = Join-Path $env:TEMP ("taravya-pr9-reliability-" + [guid]::NewGuid().ToString("N").Substring(0,8))
+try {
+    git clone --quiet --depth 1 --single-branch --branch feat/ai-intelligence-sprint1-adaptive-planning https://github.com/rajiv9595/TARAVYA.git $testDirectory
+    if ($LASTEXITCODE -ne 0) { throw "Could not clone PR #9." }
+    Set-Location (Join-Path $testDirectory "Backend")
+
+    $secret = Read-Host "Enter NVIDIA API Key" -AsSecureString
+    $env:TARAVYA_FALLBACK_LLM_API_KEY = [System.Net.NetworkCredential]::new("", $secret).Password
+    uv run python -m scripts.smoke_live_provider_chain --confirm-live --reasoning-budget 512 --quota-cooldown 60 --mode both
+    if ($LASTEXITCODE -ne 0) { throw "Controlled provider validation failed." }
+}
+finally {
+    Remove-Item Env:TARAVYA_FALLBACK_LLM_API_KEY -ErrorAction SilentlyContinue
+    Remove-Variable secret -ErrorAction SilentlyContinue
+    Set-Location $originalLocation
+    if (Test-Path $testDirectory) {
+        Remove-Item $testDirectory -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
+~~~
+
+Expected success signals: two `PASS: mode=` rows (JSON and text), one
+`simulated_gemini_429` (the second Gemini attempt is skipped by the
+**same-process opt-in 60s cooldown**), `real_nvidia_requests=2`, and
+`reasoning_budget_checks=2`. The test uses `max_tokens=1024` with
+`reasoning_budget=512`; the adapter automatically preserves final-token
+room. An HTTP 200 alone is not enough: content schema is checked.
+
+If unsuccessful, share only the `PASS`, `FAIL`, and `ROUTING` lines.
+Never post the API key. A successful run validates this narrow provider path,
+**not** multi-turn memory, real charts, nonempty RAG or real traffic.
+
+For the **offline**, zero-credit counterpart, the CI test
+`tests/unit/test_live_provider_reliability_probe_unit.py` runs the same
+actual provider builder using mocked Google/NVIDIA responses.
+
 ## Next engineering checkpoints
 
 1. **Passed:** CI for the implemented opt-in guards (run 49085692557).
