@@ -86,8 +86,12 @@ Do not silently replace this sequence with a new benchmark count or roadmap.
   Default is 0, preserving production behavior. This does **not** coordinate
   across workers or enforce project-level limits.
 - [ ] Confirm latest PR #9 CI for the new provider and cooldown tests.
-- [ ] Add bounded, configurable **per-consultation** request/token and stage
-  budgets. Existing consultation-wide timeout remains unchanged.
+- [x] Added opt-in, turn-scoped shared logical LLM-call cap and requested
+  output-token reservation cap across router, specialists and judge, including
+  async-concurrency tests. Defaults None preserve production behavior. **These
+  do not measure actual physical provider HTTP attempts or billed tokens.**
+- [ ] Complete stage-level and physical-provider attempt budgeting, and
+  measure actual token usage/cost. Existing consultation-wide timeout remains unchanged.
 - [ ] Test 429/503/timeouts, provider-unavailable paths, multiple model
   quotas, latency, response correctness and costs under staged workloads.
 - [ ] Continue intelligence benchmarking and staging consultation
