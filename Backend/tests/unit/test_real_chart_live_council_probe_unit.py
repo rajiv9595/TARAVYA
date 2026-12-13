@@ -20,8 +20,8 @@ from scripts.smoke_real_chart_live_council import (
     NVIDIA_ENDPOINT,
     REASONING_BUDGET,
     SYNTHETIC_SOURCE,
-    _quality_gates,
     _qa_rules,
+    _quality_gates,
     _run_probe,
     main,
 )
