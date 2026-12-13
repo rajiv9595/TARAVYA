@@ -462,6 +462,20 @@ class OpenAICompatibleLLMProvider:
 
             sanitized = sanitize_error_text(response.text, api_key=self._api_key)
             if (
+                response.status_code == 400
+                and "degraded function cannot be invoked" in sanitized.lower()
+            ):
+                # NVIDIA Cloud Functions can return HTTP 400 when its hosted
+                # model deployment is DEGRADED. This is a provider outage,
+                # not an invalid user prompt: try the next configured model.
+                raise ExternalServiceError(
+                    f"Fallback LLM hosted model is degraded ('{model}').",
+                    code="FALLBACK_LLM_MODEL_DEGRADED",
+                    status_code=503,
+                    is_transient=True,
+                    details={"model": model, "upstream_status": 400},
+                )
+            if (
                 attempt == 0
                 and allow_json_format
                 and response.status_code in (400, 422)
