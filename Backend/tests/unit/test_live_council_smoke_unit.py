@@ -97,6 +97,10 @@ async def test_synthetic_full_council_uses_fallback_and_never_calls_database(
         council_logger.setLevel(previous_level)
 
     assert all(_quality_gates(result, counts).values())
+    wrong_model = replace(
+        result, consultation=replace(result.consultation, model_name="wrong-model")
+    )
+    assert _quality_gates(wrong_model, counts)["winning_model_lightning"] is False
     assert counts.nvidia_requests <= MAX_NVIDIA_REQUESTS
     assert counts.gemini_429 >= 3
     assert observed.count(("nvidia", "text")) >= 1
@@ -108,7 +112,7 @@ async def test_synthetic_full_council_uses_fallback_and_never_calls_database(
 
 
 @pytest.mark.unit
-def test_full_council_fixture_is_synthetic_and_gates_reject_wrong_model() -> None:
+def test_full_council_fixture_contains_no_personal_birth_details() -> None:
     fact_pack = _synthetic_fact_pack()
     assert fact_pack["engine_version"] == "synthetic-council-probe-v1"
     assert "birth_datetime" not in fact_pack
