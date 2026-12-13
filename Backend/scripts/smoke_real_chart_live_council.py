@@ -176,7 +176,7 @@ async def _build_computed_pack(profile: BirthProfile) -> dict[str, Any]:
         )
         return await builder.build(
             profile_id=profile.id,
-            owner_user_id=profile.user_id,
+            owner_user_id=uuid.UUID("70707070-7070-7070-7070-707070707070"),
             target_utc=datetime(2026, 12, 13, 0, 0, tzinfo=UTC),
         )
 
