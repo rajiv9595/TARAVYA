@@ -1687,16 +1687,17 @@ async def test_council_tiered_routing_rich_fact_pack_and_greeting_api_flag(
         assert asst_items[0]["verification_report"]["is_greeting"] is True
         assert asst_items[1]["verification_report"]["is_greeting"] is False
 
-        # 4. A narrow factual question activates only Parashari and a brief, unfixed response.
+        # 4. A pure chart-fact question is verified without invoking any LLM.
         fact_res = await client.post(
             f"/api/v1/ai/sessions/{sess_id}/consult",
             json={"message": "What is my Moon sign?"},
         )
         assert fact_res.status_code == 200
-        assert len(fact_res.json()["specialist_summaries"]) == 1
+        assert fact_res.json()["verification_report"]["is_direct_fact"] is True
+        assert fact_res.json()["specialist_summaries"] == []
+        assert len(router_calls) == 1  # Career turn alone used the LLM router.
         fact_judge_calls = [c for c in council_calls if c["kind"] == "text"]
-        assert fact_judge_calls[-1]["max_output_tokens"] == 2048
-        assert "RESPONSE_PROFILE: depth=brief, style=direct" in fact_judge_calls[-1]["system"]
+        assert len(fact_judge_calls) == 1  # Career turn alone used the judge.
 
 
 @pytest.mark.unit
