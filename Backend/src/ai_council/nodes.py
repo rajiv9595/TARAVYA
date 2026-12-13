@@ -443,6 +443,40 @@ def _build_greeting_response(*, kind: str, fact_pack: dict[str, Any]) -> str:
     )
 
 
+_DIRECT_CHART_FACT_RE: Final[re.Pattern[str]] = re.compile(
+    r"^\\s*(?:(?:hi|hello)[,!]?\\s+)?"
+    r"(?:(?:what(?:'s| is)|which is|tell me|please tell me|show me)\\s+)"
+    r"(?:(?:my|the)\\s+)?"
+    r"(?P<fact>moon sign|janma rashi|lagna|ascendant|rising sign)"
+    r"[\\s?.!]*$",
+    re.IGNORECASE,
+)
+
+
+def _direct_chart_fact_response(
+    *, message: str, fact_pack: dict[str, Any], kp_horary_number: int | None
+) -> str | None:
+    """Return a bounded verified chart fact without consuming external LLM calls."""
+    if kp_horary_number is not None:
+        return None
+    match = _DIRECT_CHART_FACT_RE.fullmatch(message.strip())
+    if match is None:
+        return None
+    parashari = fact_pack.get("parashari")
+    if not isinstance(parashari, dict):
+        return None
+    name = match.group("fact").lower()
+    if name in ("moon sign", "janma rashi"):
+        raw = parashari.get("moon_rashi")
+        prefix = "Your Moon sign (Janma Rashi)"
+    else:
+        raw = parashari.get("lagna_rashi")
+        prefix = "Your Vedic ascendant (Lagna)"
+    if not isinstance(raw, str) or re.fullmatch(r"[A-Za-z][A-Za-z -]{1,39}", raw) is None:
+        return None
+    return f"{prefix} is **{raw.strip()}**."
+
+
 def _coerce_emotion(raw: Any) -> EmotionTone:
     val = str(raw or "").strip().lower()
     if val in VALID_EMOTION_TONES:
@@ -590,6 +624,51 @@ def make_council_nodes(
                     "repaired": False,
                     "safety_bypass": False,
                     "is_greeting": True,
+                },
+            }
+
+        # A pure chart-fact lookup needs neither RAG nor expensive specialist LLMs.
+        # The value comes exclusively from the deterministic Fact-Pack.
+        direct_reply = (
+            None
+            if precheck_distress
+            else _direct_chart_fact_response(
+                message=user_message,
+                fact_pack=state.get("fact_pack", {}),
+                kp_horary_number=kp_horary_number,
+            )
+        )
+        if direct_reply is not None:
+            return {
+                "emotion_state": "calm_curious",
+                "domain": "general",
+                "rag_domain": "general",
+                "is_greeting": False,
+                "is_direct_fact": True,
+                "safety_bypass": False,
+                "deep_rethink_mode": False,
+                "compassionate_remedy_mode": False,
+                "active_systems": [],
+                "response_depth": "brief",
+                "response_style": "direct",
+                "routing_reason_codes": ["deterministic_chart_fact"],
+                "retry_count": 0,
+                "needs_retry": False,
+                "cited_rules": [],
+                "cited_case_studies": [],
+                "specialist_opinions": [],
+                "convergence_score": 1.0,
+                "convergence_label": "high_convergence",
+                "draft_response": direct_reply,
+                "final_response": direct_reply,
+                "verification_report": {
+                    "passed": True,
+                    "checks_run": 1,
+                    "violations": [],
+                    "repaired": False,
+                    "is_greeting": False,
+                    "is_direct_fact": True,
+                    "fact_source": "deterministic_fact_pack",
                 },
             }
 
