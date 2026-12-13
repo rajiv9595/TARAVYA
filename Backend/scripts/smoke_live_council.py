@@ -27,13 +27,6 @@ from unittest.mock import patch
 
 import httpx
 
-from scripts.smoke_live_provider_chain import (
-    GEMINI_HOST,
-    LIGHTNING_MODEL,
-    NVIDIA_ENDPOINT,
-    _branch_runtime_available,
-    _probe_settings,
-)
 from src.ai_council.graph import CouncilExecutionResult, NeuroSymbolicCouncilService
 from src.core.exceptions import ExternalServiceError
 from src.integrations.gemini_client import (
@@ -43,6 +36,13 @@ from src.integrations.gemini_client import (
 )
 from src.integrations.openai_compat_client import ChainedLLMProvider
 from src.services.rag_service import HybridRAGService
+from scripts.smoke_live_provider_chain import (
+    GEMINI_HOST,
+    LIGHTNING_MODEL,
+    NVIDIA_ENDPOINT,
+    _branch_runtime_available,
+    _probe_settings,
+)
 
 MAX_NVIDIA_REQUESTS = 8
 MAX_OUTPUT_TOKENS = 4096
