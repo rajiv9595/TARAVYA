@@ -77,9 +77,7 @@ async def test_default_probe_preserves_no_nvidia_reasoning_budget() -> None:
         if request.url.host == GEMINI_HOST:
             return httpx.Response(429, json={"error": {"status": "RESOURCE_EXHAUSTED"}})
         observed.append(json.loads(request.content))
-        return httpx.Response(
-            200, json={"choices": [{"message": {"content": '{"status":"ok"}'}}]}
-        )
+        return httpx.Response(200, json={"choices": [{"message": {"content": '{"status":"ok"}'}}]})
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(mock)) as client:
         result = await _run_probes(
