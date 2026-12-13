@@ -7,6 +7,7 @@ fails over across heterogeneous LLM backends while leaving embeddings untouched.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import re
@@ -517,14 +518,32 @@ class OpenAICompatibleLLMProvider:
 class ChainedLLMProvider:
     """Ordered failover wrapper across heterogeneous ``LLMProvider`` backends."""
 
-    def __init__(self, providers: Sequence[tuple[str, LLMProvider]]) -> None:
+    def __init__(
+        self,
+        providers: Sequence[tuple[str, LLMProvider]],
+        *,
+        primary_attempt_timeout_seconds: float | None = None,
+        total_timeout_seconds: float | None = None,
+    ) -> None:
         cleaned = [(name.strip() or "provider", prov) for name, prov in providers]
         if not cleaned:
             raise ValidationDomainError(
                 "ChainedLLMProvider requires at least one LLMProvider.",
                 code="LLM_CHAIN_EMPTY",
             )
+        if primary_attempt_timeout_seconds is not None and primary_attempt_timeout_seconds <= 0:
+            raise ValidationDomainError(
+                "LLM primary attempt timeout must be positive.",
+                code="LLM_CHAIN_TIMEOUT_INVALID",
+            )
+        if total_timeout_seconds is not None and total_timeout_seconds <= 0:
+            raise ValidationDomainError(
+                "LLM total chain timeout must be positive.",
+                code="LLM_CHAIN_TIMEOUT_INVALID",
+            )
         self._providers: list[tuple[str, LLMProvider]] = cleaned
+        self._primary_attempt_timeout_seconds = primary_attempt_timeout_seconds
+        self._total_timeout_seconds = total_timeout_seconds
 
     @property
     def providers(self) -> tuple[tuple[str, LLMProvider], ...]:
@@ -586,10 +605,29 @@ class ChainedLLMProvider:
         operation: str,
         invoker: Callable[[LLMProvider], Awaitable[_T]],
     ) -> _T:
+        loop = asyncio.get_running_loop()
+        deadline = (
+            loop.time() + self._total_timeout_seconds
+            if self._total_timeout_seconds is not None
+            else None
+        )
         last_error: Exception | None = None
         for index, (provider_name, provider) in enumerate(self._providers):
+            remaining = deadline - loop.time() if deadline is not None else None
+            if remaining is not None and remaining <= 0:
+                break
+            attempt_timeout = self._primary_attempt_timeout_seconds if index == 0 else None
+            if remaining is not None:
+                attempt_timeout = (
+                    min(attempt_timeout, remaining)
+                    if attempt_timeout is not None
+                    else remaining
+                )
             try:
-                result = await invoker(provider)
+                if attempt_timeout is not None:
+                    result = await asyncio.wait_for(invoker(provider), timeout=attempt_timeout)
+                else:
+                    result = await invoker(provider)
             except (ExternalServiceError, httpx.HTTPError, TimeoutError) as exc:
                 last_error = exc
                 error_code = (
@@ -626,6 +664,13 @@ class ChainedLLMProvider:
             )
             return result
 
+        if deadline is not None and loop.time() >= deadline:
+            raise ExternalServiceError(
+                "All available LLM providers exceeded the response deadline.",
+                code="LLM_CHAIN_TIMEOUT",
+                status_code=504,
+                is_transient=True,
+            )
         if last_error is not None:
             raise last_error
         raise ExternalServiceError(
