@@ -40,9 +40,8 @@ logging.getLogger("httpcore").setLevel(logging.ERROR)
 
 def _branch_runtime_available() -> bool:
     """A piped script must not silently import stale backend code from main."""
-    return (
-        "llm_council_chain_timeout_seconds" in Settings.model_fields
-        and hasattr(ChainedLLMProvider, "last_used_model")
+    return "llm_council_chain_timeout_seconds" in Settings.model_fields and hasattr(
+        ChainedLLMProvider, "last_used_model"
     )
 
 
