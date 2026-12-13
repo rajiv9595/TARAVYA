@@ -73,12 +73,16 @@ async def _smoke(*, json_mode: bool) -> int:
     if not success:
         print(f"FAIL: model={model} returned unusable {('JSON' if json_mode else 'text')} output")
         return 1
-    print(f"PASS: NVIDIA model={model} mode={('json' if json_mode else 'text')} duration_s={elapsed:.1f}")
+    print(
+        f"PASS: NVIDIA model={model} mode={('json' if json_mode else 'text')} duration_s={elapsed:.1f}"
+    )
     return 0
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Test one NVIDIA backup-model request without PII.")
+    parser = argparse.ArgumentParser(
+        description="Test one NVIDIA backup-model request without PII."
+    )
     parser.add_argument("--json", action="store_true", help="Check structured JSON generation")
     args = parser.parse_args()
     sys.exit(asyncio.run(_smoke(json_mode=args.json)))
