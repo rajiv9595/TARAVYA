@@ -118,8 +118,16 @@ def _qa_rules() -> list[AstrologicalRule]:
     """Source labels explicitly prohibit presenting these as real classical rules."""
     rows = (
         ("vedic", "Moon placement review", "Review Moon sign and house using computed data."),
-        ("vedic", "Career house review", "Examine the computed tenth house without inventing events."),
-        ("general", "Dasha evidence review", "Only quote actual active dasha dates from the FactPack."),
+        (
+            "vedic",
+            "Career house review",
+            "Examine the computed tenth house without inventing events.",
+        ),
+        (
+            "general",
+            "Dasha evidence review",
+            "Only quote actual active dasha dates from the FactPack.",
+        ),
     )
     rules: list[AstrologicalRule] = []
     now = datetime(2026, 12, 13, tzinfo=UTC)
@@ -146,6 +154,7 @@ def _qa_rules() -> list[AstrologicalRule]:
 
 async def _build_computed_pack(profile: BirthProfile) -> dict[str, Any]:
     """The unmodified production calculation builder; only ownership lookup is mocked."""
+
     async def owned(
         _self: Any,
         profile_id: uuid.UUID,
@@ -304,8 +313,7 @@ def _quality_gates(result: ProbeResult, counts: TestCounters) -> dict[str, bool]
             result.actual_moon_sign in result.direct_fact.response_text
             and result.direct_fact.verification_report.get("is_direct_fact") is True
         ),
-        "direct_fact_zero_external_requests": result.before_direct_http
-        == result.after_direct_http,
+        "direct_fact_zero_external_requests": result.before_direct_http == result.after_direct_http,
         "actual_rag_rrf_nonempty": counts.rag_searches >= 1 and len(cited) >= 2,
         "retrieved_source_allowlist": bool(cited) and cited <= approved,
         "career_routed": ans.domain == "career",
@@ -356,9 +364,7 @@ async def _run_probe(
             raise RuntimeError("UNBOUNDED_OUTPUT_REQUEST")
         # Enforce a small hard test-only ceiling. Does not edit the real provider.
         payload["max_tokens"] = min(max_tokens, MAX_NVIDIA_OUTPUT_TOKENS)
-        payload["reasoning_budget"] = min(
-            payload["reasoning_budget"], payload["max_tokens"] - 1
-        )
+        payload["reasoning_budget"] = min(payload["reasoning_budget"], payload["max_tokens"] - 1)
         counts.nvidia_requests += 1
         if "response_format" in payload:
             counts.nvidia_json += 1
@@ -383,9 +389,7 @@ async def _run_probe(
         follow_redirects=False,
         trust_env=False,
     ) as routed:
-        result = await _execute_council(
-            api_key=api_key, http_client=routed, counts=counts
-        )
+        result = await _execute_council(api_key=api_key, http_client=routed, counts=counts)
     return result, counts
 
 
@@ -396,9 +400,7 @@ async def _live(api_key: str, *, show_answer: bool) -> int:
         follow_redirects=False,
     ) as nvidia_client:
         try:
-            result, counts = await _run_probe(
-                api_key=api_key, nvidia_client=nvidia_client
-            )
+            result, counts = await _run_probe(api_key=api_key, nvidia_client=nvidia_client)
         except ExternalServiceError as exc:
             print(f"FAIL: code={exc.code}")
             return 1
