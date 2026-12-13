@@ -1,0 +1,83 @@
+# TARAVYA — AI Model Reliability Sprint 1 (PR #9)
+
+**Checkpoint:** 2026-12-13. This work continues the previously agreed sequence,
+not a new roadmap: **model reliability and quota management → enforce
+consultation budgets → compare intelligence/performance → staging → release.**
+
+## Verified before this change
+
+The isolated synthetic LangGraph Council test with real NVIDIA Nemotron
+Lightning completed in **22.0 seconds**, all **11/11** integration gates passed,
+three Gemini calls received *simulated* 429 errors, and there were three real
+NVIDIA requests (router JSON, Parashari specialist JSON, judge text). It used
+a **test-gateway-only** `reasoning_budget=512`. Synthetic FactPack and mocked RAG
+mean this is **not** a real-chart or production workload validation.
+
+## Implemented in draft PR #9 — opt-in, default disabled
+
+### 1. NVIDIA Lightning reasoning budget
+
+- `TARAVYA_FALLBACK_LLM_REASONING_BUDGET_TOKENS` defaults to **unset/None**;
+  the normal provider request remains unchanged without an explicit setting.
+- Allowed values: **0–4096**.
+- Only requests to **`https://integrate.api.nvidia.com`** for exact model
+  **`nvidia/nemotron-3.5-lightning-30b-a3b`** carry `reasoning_budget`.
+  Other models and OpenAI-compatible endpoints do **not** receive it.
+- If `max_output_tokens` is provided and >1, the reasoning budget is capped to
+  `max_output_tokens - 1`, leaving some tokens for final visible content.
+- The reference synthetic probe succeeded with **512**, but its one response
+  is not proof that 512 is the optimal budget for other workloads.
+- Never treat a JSON HTTP 200 with empty final content as a valid answer,
+  nor surface the model's hidden reasoning content.
+
+### 2. Gemini chat 429 cooldown
+
+- `TARAVYA_GEMINI_CHAT_QUOTA_COOLDOWN_SECONDS` defaults to **0**, disabled.
+  Opt-in range **0–300 seconds**.
+- On a real Gemini *chat* HTTP 429, records a temporary in-memory cooldown
+  for the **exact model** and **API-key digest**. Next calls in the **same
+  Python process** bypass the exhausted model and let the existing chain
+  attempt NVIDIA or another permitted fallback. No extra API call is made to
+  the cooled-down model during that interval.
+- If Gemini supplies a numeric `Retry-After`, the bounded duration is
+  max(configured duration, Retry-After capped at 300 seconds).
+- This guard does **not** change embedding or ingestion API retries, expose
+  API keys or write user data. It bounds local cache entries at 512.
+- This is **not** a distributed daily quota tracker: it is process-local, not
+  shared across Render workers. API-key scope is also not equivalent to a
+  provider's **project-level** quota scope. It prevents repeated local
+  failures but does not solve production multi-worker quota accounting.
+- Model cooldown after 503, concurrent-request limits, token cost accounting
+  and per-consultation request caps still need staged design and tests.
+
+## How to validate without using real API credits
+
+In the feature branch's `Backend` directory:
+
+~~~bash
+uv run ruff check .
+uv run ruff format --check .
+uv run mypy src tests scripts
+uv run pytest tests/unit/test_fallback_reasoning_budget_unit.py -q
+uv run pytest tests/unit/test_gemini_chat_quota_cooldown_unit.py -q
+uv run pytest tests/unit tests/golden -q
+~~~
+
+GitHub Actions additionally runs integration, web and mobile quality checks.
+A verified green workflow is required; do not declare tests passed based only
+on code commits.
+
+## Next engineering checkpoints
+
+1. Finish CI and ensure the feature defaults are disabled by default; verify
+   no production or customer credential changes.
+2. Add **bounded provider-attempt and consultation resource budgets** while
+   preserving high-quality deep-analysis paths. Verify timeout, quota and
+   both-providers-failed cases with mocks.
+3. Run controlled staging consultations using non-production accounts,
+   approved knowledge and deterministic engine calculations; compare
+   reasoning, relevance, source citations, token requests, response quality
+   and latency across question types.
+4. Only after staging gates pass, seek explicit approval for configuring
+   reasoning budget and cooldown in the deployed backend. Do not merge PR #9
+   or change Render settings automatically.
