@@ -1298,7 +1298,7 @@ class GeminiLLMProvider:
         cleaned_key = api_key.strip()
         if not cleaned_key:
             raise ExternalServiceError(
-                "Gemini API key is required for GeminiLLMProvider."
+                "Gemini API key is required for GeminiLLMProvider.",
                 code="GEMINI_API_KEY_MISSING",
                 status_code=503,
                 is_transient=False,
