@@ -85,9 +85,12 @@ async def test_reasoning_budget_not_sent_to_unrelated_openai_compatible_endpoint
             reasoning_budget_tokens=512,
             http_client=client,
         )
-        assert await provider.generate_text(
-            system_prompt="Test", user_prompt="READY", max_output_tokens=1024
-        ) == "READY"
+        assert (
+            await provider.generate_text(
+                system_prompt="Test", user_prompt="READY", max_output_tokens=1024
+            )
+            == "READY"
+        )
     assert len(observed) == 1
     assert "reasoning_budget" not in observed[0]
 
@@ -97,9 +100,7 @@ def test_reasoning_budget_is_opt_in_and_builder_wires_config() -> None:
     settings = _probe_settings("test-nvidia-key")
     assert settings.fallback_llm_reasoning_budget_tokens is None
 
-    configured = settings.model_copy(
-        update={"fallback_llm_reasoning_budget_tokens": 512}
-    )
+    configured = settings.model_copy(update={"fallback_llm_reasoning_budget_tokens": 512})
     provider = build_council_llm_provider(configured)
     assert isinstance(provider, ChainedLLMProvider)
     fallback = dict(provider.providers)["fallback"]
