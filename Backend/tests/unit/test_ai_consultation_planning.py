@@ -28,6 +28,14 @@ from src.ai_council.state import AstroDomain, EmotionTone
             "direct",
         ),
         (
+            "Explain how my Moon placement influences my career.",
+            "career",
+            "calm_curious",
+            ("parashari",),
+            "balanced",
+            "conversational",
+        ),
+        (
             "Explain my KP cusp sub-lord.",
             "career",
             "calm_curious",
