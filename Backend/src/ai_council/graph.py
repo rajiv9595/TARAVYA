@@ -10,6 +10,7 @@ from time import perf_counter
 from typing import Any
 from uuid import UUID
 
+from langchain_core.runnables import RunnableLambda
 from langgraph.graph import END, START, StateGraph
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -91,20 +92,20 @@ def build_council_graph(
     graph = StateGraph(CouncilState)
     graph.add_node(
         "node_emotion_intent_router",
-        _timed_node("node_emotion_intent_router", nodes["node_emotion_intent_router"]),
+        RunnableLambda(_timed_node("node_emotion_intent_router", nodes["node_emotion_intent_router"])),
     )
-    graph.add_node("node_hybrid_rag", _timed_node("node_hybrid_rag", nodes["node_hybrid_rag"]))
+    graph.add_node("node_hybrid_rag", RunnableLambda(_timed_node("node_hybrid_rag", nodes["node_hybrid_rag"])))
     graph.add_node(
         "node_specialists_fanout",
-        _timed_node("node_specialists_fanout", nodes["node_specialists_fanout"]),
+        RunnableLambda(_timed_node("node_specialists_fanout", nodes["node_specialists_fanout"])),
     )
     graph.add_node(
         "node_convergence_judge",
-        _timed_node("node_convergence_judge", nodes["node_convergence_judge"]),
+        RunnableLambda(_timed_node("node_convergence_judge", nodes["node_convergence_judge"])),
     )
     graph.add_node(
         "node_symbolic_verifier",
-        _timed_node("node_symbolic_verifier", nodes["node_symbolic_verifier"]),
+        RunnableLambda(_timed_node("node_symbolic_verifier", nodes["node_symbolic_verifier"])),
     )
 
     graph.add_edge(START, "node_emotion_intent_router")
