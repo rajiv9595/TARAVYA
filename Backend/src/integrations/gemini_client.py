@@ -8,10 +8,10 @@ import json
 import logging
 import math
 import re
-from threading import Lock
-from time import monotonic
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from threading import Lock
+from time import monotonic
 from typing import Any, Final, Literal, Protocol
 
 import httpx
