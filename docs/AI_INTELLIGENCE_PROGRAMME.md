@@ -122,6 +122,31 @@ Do not silently replace this sequence with a new benchmark count or roadmap.
 
 Detailed notes: `docs/AI_MODEL_RELIABILITY_RUNBOOK.md`.
 
+## Real-engine / local PostgreSQL RAG / Council integration — 2026-12-13
+
+- [x] Added **combined offline integration test** using an actual
+  Ephemeris-built FactPack and real HybridRAGService fusion, with only
+  synthetic approved QA rules and a deterministic model stub.
+- [x] Added disposable **local PostgreSQL 16+pgvector CI integration test**
+  for actual dense cosine, TSVECTOR sparse and RRF retrieval; seeds two
+  approved QA rules + one pending-review rule and verifies only approved
+  rules reach the Council. All test writes are uncommitted and rolled back.
+- [x] Verified direct Moon-sign path uses computed facts without model or
+  RAG calls, while a career question reaches relevant rules, specialists,
+  fact-bound prompts and the symbolic verifier. No production secrets,
+  customer case studies or live AI calls were used.
+- [x] Automated CI **SUCCESS**: run `49092783028` at code commit
+  `e97a9be8190d88aea784408f3f90f403c2a4a324`;
+  backend quality, unit/golden and real local DB integration plus
+  web/mobile checks passed.
+- [ ] Full isolated staging with **real model inference**, approved and
+  licensed source knowledge, API-authenticated test users, multi-turn
+  consultation, latency/cost reporting and production-like concurrency.
+  This new gate is NOT a live-model or real-source quality certification.
+
+See `docs/AI_COUNCIL_REAL_ENGINE_RAG_STAGING_GATE.md` for exact test
+boundaries and remaining release criteria. PR #9 remains draft/unmerged.
+
 ## Phase 1 — Reliability and controllable spend (current; PR #9)
 
 - [x] Deterministic short path for direct chart-fact questions.
