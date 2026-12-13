@@ -139,6 +139,20 @@ Detailed notes: `docs/AI_MODEL_RELIABILITY_RUNBOOK.md`.
   `e97a9be8190d88aea784408f3f90f403c2a4a324`;
   backend quality, unit/golden and real local DB integration plus
   web/mobile checks passed.
+- [x] Added a bounded **optional real-NVIDIA full-Council** runner
+  `scripts/smoke_real_chart_live_council.py` that uses a *real computed
+  fictional* natal FactPack plus nonempty **synthetic QA-only** RAG material;
+  it runs the real LangGraph, provider adapter and verifier while faking
+  Gemini 429. Strictly at most six real NVIDIA requests, each capped at
+  2048 output tokens, and opt-in `--confirm-live` required.
+- [x] **Offline real-chart/full-LLM-transport regression CI PASS**:
+  `49095156946` at implementation SHA `5518a7aba202a555ad4d3a7df4cc3fb8bdb541f3`.
+  Actual Ephemeris, hybrid RAG, LangGraph and symbolic verifier run;
+  NVIDIA HTTP is mocked with deterministic stub messages, and direct
+  Moon-sign fact path makes zero HTTP calls. All backend + client jobs passed.
+- [ ] Operator-run **real NVIDIA** full-Council smoke using the isolated
+  fictional fixture. This new runner has **NOT YET** been executed with real
+  model traffic. Do not treat offline test output as model quality proof.
 - [ ] Full isolated staging with **real model inference**, approved and
   licensed source knowledge, API-authenticated test users, multi-turn
   consultation, latency/cost reporting and production-like concurrency.
