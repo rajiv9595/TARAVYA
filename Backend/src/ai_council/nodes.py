@@ -1099,9 +1099,9 @@ def make_council_nodes(
             system_prompt=judge_sys,
             user_prompt=f"<COUNCIL_INPUT>{json.dumps(judge_payload)}</COUNCIL_INPUT>",
             temperature=0.2 if not deep_rethink else 0.12,
-            max_output_tokens=2048 if response_depth == "brief" else (
-                8192 if response_depth == "deep" else 4096
-            ),
+            max_output_tokens=2048
+            if response_depth == "brief"
+            else (8192 if response_depth == "deep" else 4096),
             thinking_level="MEDIUM" if response_depth == "brief" else "HIGH",
             min_output_chars=40 if response_depth == "brief" else 120,
         )
