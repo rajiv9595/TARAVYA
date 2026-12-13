@@ -30,9 +30,7 @@ from src.integrations.openai_compat_client import OpenAICompatibleLLMProvider
 
 
 def _nvidia_json(*, usage: bool = True) -> httpx.Response:
-    payload: dict[str, Any] = {
-        "choices": [{"message": {"content": '{"status":"ok"}'}}]
-    }
+    payload: dict[str, Any] = {"choices": [{"message": {"content": '{"status":"ok"}'}}]}
     if usage:
         payload["usage"] = {
             "prompt_tokens": 17,
@@ -58,9 +56,7 @@ async def test_real_chain_503_falls_back_with_physical_attempts_and_usage() -> N
 
     usage = ConsultationProviderUsage(max_physical_requests=3)
     async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
-        chain = build_council_llm_provider(
-            _probe_settings("test-local-key"), http_client=client
-        )
+        chain = build_council_llm_provider(_probe_settings("test-local-key"), http_client=client)
         with bind_consultation_usage(usage):
             result = await chain.generate_json(
                 system_prompt="test", user_prompt="test", max_output_tokens=1024
@@ -99,9 +95,7 @@ async def test_gemini_timeout_recovers_to_nvidia_without_retry_flood() -> None:
 
     usage = ConsultationProviderUsage(max_physical_requests=2)
     async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
-        chain = build_council_llm_provider(
-            _probe_settings("test-local-key"), http_client=client
-        )
+        chain = build_council_llm_provider(_probe_settings("test-local-key"), http_client=client)
         with bind_consultation_usage(usage):
             assert await chain.generate_json(
                 system_prompt="test", user_prompt="test", max_output_tokens=1024
@@ -130,9 +124,7 @@ async def test_exhausted_chain_reports_quota_and_outage_without_extra_requests()
 
     usage = ConsultationProviderUsage(max_physical_requests=2)
     async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
-        chain = build_council_llm_provider(
-            _probe_settings("test-local-key"), http_client=client
-        )
+        chain = build_council_llm_provider(_probe_settings("test-local-key"), http_client=client)
         with bind_consultation_usage(usage), pytest.raises(ExternalServiceError):
             await chain.generate_json(
                 system_prompt="test", user_prompt="test", max_output_tokens=1024
@@ -150,15 +142,11 @@ async def test_physical_cap_blocks_fallback_before_network() -> None:
 
     def respond(request: httpx.Request) -> httpx.Response:
         requests.append(str(request.url))
-        return httpx.Response(
-            503, json={"error": {"status": "UNAVAILABLE", "message": "mock"}}
-        )
+        return httpx.Response(503, json={"error": {"status": "UNAVAILABLE", "message": "mock"}})
 
     usage = ConsultationProviderUsage(max_physical_requests=1)
     async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
-        chain = build_council_llm_provider(
-            _probe_settings("test-local-key"), http_client=client
-        )
+        chain = build_council_llm_provider(_probe_settings("test-local-key"), http_client=client)
         with bind_consultation_usage(usage), pytest.raises(ExternalServiceError) as exc:
             await chain.generate_json(
                 system_prompt="test", user_prompt="test", max_output_tokens=1024
@@ -252,11 +240,14 @@ async def test_parallel_tasks_share_cap_and_context_resets() -> None:
         )
         assert active_consultation_usage() is usage
     assert sum(result is None for result in results) == 3
-    assert sum(
-        isinstance(result, ExternalServiceError)
-        and result.code == "CONSULTATION_PHYSICAL_REQUEST_BUDGET_EXCEEDED"
-        for result in results
-    ) == 7
+    assert (
+        sum(
+            isinstance(result, ExternalServiceError)
+            and result.code == "CONSULTATION_PHYSICAL_REQUEST_BUDGET_EXCEEDED"
+            for result in results
+        )
+        == 7
+    )
     assert usage.physical_requests == 3
     assert active_consultation_usage() is None
 
