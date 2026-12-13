@@ -199,9 +199,7 @@ async def test_computed_engine_to_approved_rag_to_full_council(
             and (domain is None or rule.domain == domain)
         ]
         return [
-            DenseRuleCandidate(
-                rule_id=rule.id, cosine_distance=0.1, cosine_similarity=0.9
-            )
+            DenseRuleCandidate(rule_id=rule.id, cosine_distance=0.1, cosine_similarity=0.9)
             for rule in selected
         ]
 
@@ -223,9 +221,7 @@ async def test_computed_engine_to_approved_rag_to_full_council(
         ]
         return [SparseRuleCandidate(rule_id=rule.id, bm25_score=2.0) for rule in selected]
 
-    async def hydrate(
-        _self: Any, rule_ids: list[uuid.UUID]
-    ) -> dict[uuid.UUID, AstrologicalRule]:
+    async def hydrate(_self: Any, rule_ids: list[uuid.UUID]) -> dict[uuid.UUID, AstrologicalRule]:
         return {rule_id: by_id[rule_id] for rule_id in rule_ids if rule_id in by_id}
 
     async def no_case_studies(_self: Any, **_kwargs: Any) -> list[Any]:
@@ -274,12 +270,12 @@ async def test_computed_engine_to_approved_rag_to_full_council(
     assert traced_filters
     returned = {r["rule_code"] for r in complex_result.cited_rules}
     assert returned == {r.rule_code for r in sample_rules}
-    assert all(r["source_book"].startswith("SYNTHETIC QA SOURCE") for r in complex_result.cited_rules)
+    assert all(
+        r["source_book"].startswith("SYNTHETIC QA SOURCE") for r in complex_result.cited_rules
+    )
     assert all(r["source_reference"].startswith("QA-") for r in complex_result.cited_rules)
     assert len(llm.json_calls) >= 2
-    specialist_prompts = [
-        prompt for system, prompt in llm.json_calls if "SPECIALIST_" in system
-    ]
+    specialist_prompts = [prompt for system, prompt in llm.json_calls if "SPECIALIST_" in system]
     assert specialist_prompts
     assert any(moon in prompt for prompt in specialist_prompts)
     assert any("SYNTHETIC_QA_CAREER_" in prompt for prompt in specialist_prompts)
