@@ -1830,6 +1830,52 @@ async def test_openai_compat_provider_response_format_retry_failover_and_redacti
 
 @pytest.mark.unit
 @pytest.mark.asyncio
+async def test_nvidia_degraded_hosted_function_skips_to_next_model(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """NVIDIA's HTTP 400 DEGRADED function is an outage, not invalid user input."""
+    called_models: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content.decode("utf-8"))
+        model = str(body["model"])
+        called_models.append(model)
+        if model == "nvidia/nemotron-3.5-bolt-e4b":
+            return httpx.Response(
+                400,
+                json={
+                    "status": 400,
+                    "title": "Bad Request",
+                    "detail": "Function id 'dummy': DEGRADED function cannot be invoked",
+                },
+            )
+        return httpx.Response(
+            200,
+            json={"choices": [{"message": {"content": "READY"}}]},
+        )
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        provider = OpenAICompatibleLLMProvider(
+            base_url="https://integrate.api.nvidia.com/v1",
+            api_key="nvapi-private-test-value",
+            models=["nvidia/nemotron-3.5-bolt-e4b", "poolside/laguna-xs-2.1"],
+            http_client=client,
+        )
+        with caplog.at_level(logging.WARNING):
+            answer = await provider.generate_text(
+                system_prompt="private-system", user_prompt="private-user"
+            )
+
+    assert answer == "READY"
+    assert provider.last_used_model == "poolside/laguna-xs-2.1"
+    assert called_models == ["nvidia/nemotron-3.5-bolt-e4b", "poolside/laguna-xs-2.1"]
+    assert "FALLBACK_LLM_MODEL_DEGRADED" in caplog.text
+    assert "nvapi-private-test-value" not in caplog.text
+    assert "private-user" not in caplog.text
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
 async def test_chained_llm_provider_immediate_gemini_failover_and_winning_log(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
