@@ -1,0 +1,69 @@
+# TARAVYA — AI Intelligence Programme (working roadmap)
+
+**North star:** Build a trustworthy, worldwide, production-ready AI astrologer with an accurate deterministic Jyotish calculation engine, natural adaptive conversations, a modular agentic reasoning layer, and a continually curated, reviewable knowledge system. Users should receive relevant, fact-grounded interpretations rather than repetitive templates or unsupported certainty.
+
+This is a **delivery programme**, not a claim that statistical/astrological predictions have scientifically demonstrated reliability. The deterministic engine provides verifiable calculations; astrological interpretations must be labeled appropriately.
+
+## Non-negotiable design principles
+
+1. **Calculation lock:** Swiss Ephemeris, chart/divisional chart math, verified dashas, house lords, and transits come from the engine or approved deterministic calculators, never improvised by an LLM.
+2. **Adaptive complexity:** Direct chart facts need no model; focused questions invoke only necessary skills; comprehensive consultations use multi-system specialists and a synthesis verifier.
+3. **Evidence and provenance:** RAG results carry rule identifiers, original-source references, editions/pages when available, conflicting-rule notes, and date/version metadata.
+4. **Source governance:** Books/PDFs, traditional texts, case studies, websites, and social media enter a quarantined ingestion and human-review pipeline. Licensed/permissioned sources only; never treat unverified social posts as authoritative rules.
+5. **Cost-aware routing:** Minimize external tokens and latency; preserve low-cost models and deterministic shortcuts. Fall back when quotas, degraded functions or timeouts occur; log only safe metadata, not private prompts or keys.
+6. **Privacy and consent:** User consultations are private. No case-study harvesting, model training or developer access to identifiable user data without explicit informed consent and an auditable access policy.
+7. **Honesty:** Distinguish verified astrological *facts* (computed chart positions) from interpretive traditions; never promise a particular life event or timing as certain.
+
+## Phase 1 — Reliability and controllable spend (current; PR #9)
+
+- [x] Deterministic short path for direct chart-fact questions.
+- [x] Question-adaptive routing and specialist selection.
+- [x] Gemini-primary → external NVIDIA → Gemini-rescue order (code and mocked tests).
+- [x] Treat NVIDIA `400 DEGRADED function cannot be invoked` as a model outage and try another hosted model.
+- [x] Direct NVIDIA Lightning connectivity confirmed via user's isolated synthetic prompt, HTTP 200 (2026-12-13).
+- [x] Place known-responding Lightning first in **code defaults**.
+- [x] Introduce configurable per-operation primary and total failover time budgets for router and council calls; keep the consultation-wide timeout.
+- [ ] CI green for latest PR head; review performance trade-offs.
+- [ ] **Live** Lightning JSON-mode and normal prose smoke tests with synthetic prompts (no customer data).
+- [ ] Staging end-to-end consult: verify Gemini 429/503 → NVIDIA Lightning, stage timings, response validation and redacted logs.
+- [ ] Verify 1-turn and concurrent-user p50/p95 latency, token/request volume, and meaningful answer quality before release.
+- [ ] Change explicitly configured production `TARAVYA_FALLBACK_LLM_MODELS` order only during approved rollout; code defaults do **not** override Render env.
+- [ ] Graceful and honest error handling when **all** providers fail; no fabricated answer presented as verified.
+
+**Release gate:** critical paths green in CI + isolated live provider smoke + staging consultations within timeout + secrets absent from logs + rollback path documented.
+
+## Phase 2 — Natural, adaptive astrologer conversations
+
+- Question intent/depth/classification and emotional nuance, with transparent user control of answer depth.
+- Strong fact grounding: cite house, graha, dasha, divisional chart evidence from engine-produced FactPack.
+- Dynamic agent selection; specialist deliberation only when justified; clear synthesis rather than repetitive headings.
+- Model-based evaluations on curated prompts for relevance, factual invariance, tone and contradiction handling.
+- Multi-turn context and follow-up tracking without silently altering chart inputs.
+
+## Phase 3 — Knowledge and reasoning platform
+
+- Curated scholarly source registry (source rights, original text provenance, citation metadata).
+- Layered RAG: classical books, rule DB, vetted examples and user-consented anonymized case studies.
+- Conflict/cancellation resolution, evidence ranking, adversarial evaluation and knowledge-version pinning.
+- Ingestion review queues for PDFs/web/social sources. Human approval before rules affect production.
+- Build curated training/evaluation data where permitted; fine-tune only after measured benefit over retrieval + tools.
+
+## Phase 4 — Developer intelligence gateway
+
+- Role-based developer dashboard for reviewing rules, approving ingestion and measuring eval performance.
+- Auditable edits, re-index jobs, versioned rule sets and rollback.
+- Privacy-first opt-in case-study workflow, redaction/anonymization, retention limits, permission scopes and deletion.
+- No privileged user-data browsing by default.
+
+## Phase 5 — Global product and scaling
+
+- Production observability, SLOs, rate limiting, queueing and multi-region latency/cost planning.
+- Localization, accessibility, web + mobile parity, abuse resilience and incident procedures.
+- Sustainable free/paid tier model tied to *measured* cost, not assumed free API entitlements.
+- Staged releases and regression evaluations for every model and rule-set update.
+
+## Engineering operating loop
+
+For each sprint: **define behavior → implement behind config → add isolated tests → check CI → test on synthetic data → stage → inspect cost/quality metrics → approve production rollout → monitor and roll back as needed.**
+
+**Current boundary:** PR #9 is a draft and has **not** been merged or deployed. A successful Lightning HTTP 200 proves endpoint reachability with the tested key, not complete structured-output, deployment key, or workload reliability.
