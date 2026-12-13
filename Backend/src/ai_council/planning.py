@@ -28,7 +28,8 @@ _METHOD_MARKERS: Final[tuple[tuple[str, re.Pattern[str]], ...]] = (
         re.compile(
             r"\b(?:parashari|parashara|d-?1|d-?9|d-?10|navamsa|dashamsa|"
             r"shadbala|lagna|ascendant|rashi|house lord|nakshatra|"
-            r"manglik|dosha|neecha|bhanga|dasha|vargottama|vipareeta|yoga)\b",
+            r"manglik|dosha|neecha|bhanga|vimshottari|mahadasha|"
+            r"antardasha|pratyantardasha|dasha|vargottama|vipareeta|yoga)\b",
             re.IGNORECASE,
         ),
     ),
