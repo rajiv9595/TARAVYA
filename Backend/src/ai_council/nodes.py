@@ -472,7 +472,11 @@ def _direct_chart_fact_response(
     else:
         raw = parashari.get("lagna_rashi")
         prefix = "Your Vedic ascendant (Lagna)"
-    if (\n        not isinstance(raw, str)\n        or raw.strip().lower() in {"unknown", "n/a"}\n        or re.fullmatch(r"[A-Za-z][A-Za-z -]{1,39}", raw) is None\n    ):
+    if (
+        not isinstance(raw, str)
+        or raw.strip().lower() in {"unknown", "n/a"}
+        or re.fullmatch(r"[A-Za-z][A-Za-z -]{1,39}", raw) is None
+    ):
         return None
     return f"{prefix} is **{raw.strip()}**."
 
