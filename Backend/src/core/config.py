@@ -137,6 +137,9 @@ class Settings(BaseSettings):
         ]
     )
     fallback_llm_timeout_seconds: float = Field(default=45.0, gt=0.5, le=180.0)
+    # Opt-in: only supported NVIDIA Lightning requests receive this parameter.
+    # None preserves prior behavior; never enable globally without staged tests.
+    fallback_llm_reasoning_budget_tokens: int | None = Field(default=None, ge=0, le=4096)
     llm_provider_order: str = Field(default="gemini,fallback")
     # A timed-out Gemini request must leave enough budget to try NVIDIA before
     # the enclosing consultation (120s) expires. Values can be tuned by env.
