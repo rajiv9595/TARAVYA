@@ -15,8 +15,10 @@ from scripts.smoke_live_provider_chain import (
     GEMINI_HOST,
     LIGHTNING_MODEL,
     NVIDIA_ENDPOINT,
+    _branch_runtime_available,
     _run_probes,
 )
+from src.integrations.openai_compat_client import ChainedLLMProvider
 
 
 @pytest.mark.unit
@@ -65,3 +67,23 @@ async def test_live_probe_script_runs_both_modes_via_real_provider_builder(
     assert "nvapi-test-secret-value" not in caplog.text
     assert "SYNTHETIC_NEVER_SENT_TO_GOOGLE" not in caplog.text
     assert caplog.text.count("provider=fallback") >= 2
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_live_probe_refuses_piped_script_with_stale_backend(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Never send real NVIDIA calls when Python imported older main-branch code."""
+    assert _branch_runtime_available() is True
+    monkeypatch.delattr(ChainedLLMProvider, "last_used_model")
+    assert _branch_runtime_available() is False
+    async with httpx.AsyncClient(
+        transport=httpx.MockTransport(lambda request: pytest.fail("No network expected"))
+    ) as client:
+        with pytest.raises(RuntimeError, match="LOCAL_BACKEND_OUTDATED"):
+            await _run_probes(
+                api_key="synthetic-do-not-send",
+                http_client=client,
+                modes=("json",),
+            )
