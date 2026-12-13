@@ -152,10 +152,7 @@ class NeuroSymbolicCouncilService:
         """Execute the full Multi-Agent Council graph for one user turn."""
         council_provider: LLMProvider = self._llm_provider
         router_provider: LLMProvider = self._router_llm_provider
-        if (
-            self._max_logical_llm_calls is not None
-            or self._max_requested_output_tokens is not None
-        ):
+        if self._max_logical_llm_calls is not None or self._max_requested_output_tokens is not None:
             budget = ConsultationLLMBudget(
                 max_logical_calls=self._max_logical_llm_calls,
                 max_requested_output_tokens=self._max_requested_output_tokens,
