@@ -421,4 +421,5 @@ def get_neuro_symbolic_council_service(
         rag_service=rag_service,
         max_logical_llm_calls=settings.llm_consultation_max_logical_calls,
         max_requested_output_tokens=settings.llm_consultation_max_requested_output_tokens,
+        max_physical_llm_requests=settings.llm_consultation_max_physical_requests,
     )
