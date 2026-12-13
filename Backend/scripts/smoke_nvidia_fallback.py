@@ -49,7 +49,7 @@ async def _smoke(*, json_mode: bool) -> int:
                 system_prompt="Return JSON only. No commentary.",
                 user_prompt='Return exactly {"status":"ok"} as a JSON object.',
                 temperature=0,
-                max_output_tokens=128,
+                max_output_tokens=512,
             )
             success = result.get("status") == "ok"
         else:
@@ -57,7 +57,7 @@ async def _smoke(*, json_mode: bool) -> int:
                 system_prompt="You are a connectivity test. Respond briefly.",
                 user_prompt="Reply with the word READY.",
                 temperature=0,
-                max_output_tokens=128,
+                max_output_tokens=512,
             )
             success = bool(response.strip())
     except ExternalServiceError as exc:
