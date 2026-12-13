@@ -23,7 +23,8 @@ from src.integrations.openai_compat_client import (
 )
 
 DEFAULT_BASE_URL = "https://integrate.api.nvidia.com/v1"
-DEFAULT_MODEL = "nvidia/nemotron-3.5-bolt-e4b"
+# Lightning was verified with a real HTTP 200 request; Bolt was DEGRADED.
+DEFAULT_MODEL = "nvidia/nemotron-3.5-lightning-30b-a3b"
 
 
 async def _smoke(*, json_mode: bool, model_override: str | None = None) -> int:
