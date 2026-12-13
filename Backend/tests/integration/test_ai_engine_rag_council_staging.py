@@ -138,7 +138,7 @@ async def test_real_database_approved_rule_fusion_reaches_computed_council(
             rag = HybridRAGService(embedding_provider=embedding)
             output = await rag.search_rules(
                 db,
-                query="career tenth house work profession",
+                query="career",
                 system="vedic",
                 domain="career",
                 limit=10,
