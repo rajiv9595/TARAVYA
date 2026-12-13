@@ -2005,6 +2005,7 @@ def _build_llm_provider_for_model(
     *,
     model_name: str,
     timeout_seconds: float,
+    stage_kind: Literal["router", "council"],
     http_client: httpx.AsyncClient | None = None,
 ) -> LLMProvider:
     from src.integrations.openai_compat_client import (
@@ -2099,7 +2100,21 @@ def _build_llm_provider_for_model(
         )
 
     if len(ordered_providers) > 1:
-        return ChainedLLMProvider(ordered_providers)
+        primary_timeout = (
+            settings.llm_router_primary_attempt_timeout_seconds
+            if stage_kind == "router"
+            else settings.llm_council_primary_attempt_timeout_seconds
+        )
+        total_timeout = (
+            settings.llm_router_chain_timeout_seconds
+            if stage_kind == "router"
+            else settings.llm_council_chain_timeout_seconds
+        )
+        return ChainedLLMProvider(
+            ordered_providers,
+            primary_attempt_timeout_seconds=primary_timeout,
+            total_timeout_seconds=total_timeout,
+        )
     if len(ordered_providers) == 1:
         return ordered_providers[0][1]
 
@@ -2123,6 +2138,7 @@ def build_router_llm_provider(
         settings,
         model_name=settings.gemini_router_model,
         timeout_seconds=settings.gemini_timeout_seconds,
+        stage_kind="router",
         http_client=http_client,
     )
 
@@ -2137,6 +2153,7 @@ def build_council_llm_provider(
         settings,
         model_name=settings.gemini_council_model,
         timeout_seconds=settings.gemini_council_timeout_seconds,
+        stage_kind="council",
         http_client=http_client,
     )
 
