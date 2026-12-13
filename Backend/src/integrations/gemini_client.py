@@ -8,6 +8,8 @@ import json
 import logging
 import math
 import re
+from threading import Lock
+from time import monotonic
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Any, Final, Literal, Protocol
@@ -23,6 +25,57 @@ from src.services.kb_rule_schema import (
 )
 
 logger = logging.getLogger("taravya.ai.gemini")
+
+# Opt-in, best-effort in-process Gemini chat cooldown. Exact model + key digest
+# are isolated; raw keys are never held by the guard. Multiple workers require
+# a future distributed shared-budget implementation.
+_CHAT_QUOTA_COOLDOWNS: dict[tuple[bytes, str], float] = {}
+_CHAT_QUOTA_LOCK = Lock()
+
+
+def _chat_cooldown_key(*, api_key: str, model_name: str) -> tuple[bytes, str]:
+    return hashlib.sha256(api_key.encode("utf-8")).digest(), model_name
+
+
+def _chat_quota_remaining(*, api_key: str, model_name: str) -> float:
+    key = _chat_cooldown_key(api_key=api_key, model_name=model_name)
+    with _CHAT_QUOTA_LOCK:
+        until = _CHAT_QUOTA_COOLDOWNS.get(key, 0.0)
+        remaining = until - monotonic()
+        if remaining <= 0:
+            _CHAT_QUOTA_COOLDOWNS.pop(key, None)
+            return 0.0
+        return remaining
+
+
+def _mark_chat_quota_cooldown(*, api_key: str, model_name: str, seconds: float) -> None:
+    if seconds <= 0:
+        return
+    key = _chat_cooldown_key(api_key=api_key, model_name=model_name)
+    now = monotonic()
+    with _CHAT_QUOTA_LOCK:
+        # Strict bound prevents unbounded memory use with many API keys.
+        if len(_CHAT_QUOTA_COOLDOWNS) >= 512:
+            expired = [k for k, until in _CHAT_QUOTA_COOLDOWNS.items() if until <= now]
+            for expired_key in expired:
+                _CHAT_QUOTA_COOLDOWNS.pop(expired_key, None)
+        if len(_CHAT_QUOTA_COOLDOWNS) >= 512 and key not in _CHAT_QUOTA_COOLDOWNS:
+            earliest = min(_CHAT_QUOTA_COOLDOWNS, key=_CHAT_QUOTA_COOLDOWNS.__getitem__)
+            _CHAT_QUOTA_COOLDOWNS.pop(earliest, None)
+        _CHAT_QUOTA_COOLDOWNS[key] = max(_CHAT_QUOTA_COOLDOWNS.get(key, 0.0), now + seconds)
+
+
+def _chat_cooldown_duration(*, configured_seconds: float, retry_after: str | None) -> float:
+    """Honor numeric Retry-After without unbounded server-directed sleep."""
+    if retry_after:
+        try:
+            header_seconds = float(retry_after)
+            if math.isfinite(header_seconds) and header_seconds >= 0:
+                return max(configured_seconds, min(header_seconds, 300.0))
+        except ValueError:
+            pass
+    return configured_seconds
+
 
 # Prevent httpx/httpcore INFO logging of external HTTP metadata.
 logging.getLogger("httpx").setLevel(logging.WARNING)
@@ -360,6 +413,7 @@ async def _post_gemini_json(
     http_client: httpx.AsyncClient | None,
     max_transient_retries: int = 0,
     retry_delay_seconds: float = 0.0,
+    chat_quota_cooldown_seconds: float = 0.0,
 ) -> dict[str, Any]:
     """Post JSON to Gemini with ordered model failover and exponential transient backoff."""
     models = tuple(candidate_models)
@@ -374,6 +428,25 @@ async def _post_gemini_json(
         round_saw_transient = False
 
         for model_idx, model_name in enumerate(models):
+            if chat_quota_cooldown_seconds > 0:
+                remaining_quota_cooldown = _chat_quota_remaining(
+                    api_key=api_key, model_name=model_name
+                )
+                if remaining_quota_cooldown > 0:
+                    logger.info(
+                        "gemini_chat_quota_cooldown_skip model=%s operation=%s remaining_s=%.1f",
+                        model_name,
+                        operation,
+                        remaining_quota_cooldown,
+                    )
+                    last_error = ExternalServiceError(
+                        "Gemini model is in a temporary local quota cooldown.",
+                        code="GEMINI_QUOTA_COOLDOWN",
+                        status_code=503,
+                        is_transient=True,
+                        details={"model": model_name},
+                    )
+                    continue
             url = build_gemini_endpoint_url(model_name, action)
             request_payload = payload(model_name) if callable(payload) else payload
             try:
@@ -426,6 +499,14 @@ async def _post_gemini_json(
                 continue
 
             if response.status_code >= 400:
+                if response.status_code == 429 and chat_quota_cooldown_seconds > 0:
+                    cooldown_seconds = _chat_cooldown_duration(
+                        configured_seconds=chat_quota_cooldown_seconds,
+                        retry_after=response.headers.get("retry-after"),
+                    )
+                    _mark_chat_quota_cooldown(
+                        api_key=api_key, model_name=model_name, seconds=cooldown_seconds
+                    )
                 err = _build_gemini_http_error(
                     response=response,
                     operation=operation,
