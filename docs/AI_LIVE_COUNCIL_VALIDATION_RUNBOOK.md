@@ -46,7 +46,7 @@ try {
 
     $secret = Read-Host "Enter NVIDIA API Key" -AsSecureString
     $env:TARAVYA_FALLBACK_LLM_API_KEY = [System.Net.NetworkCredential]::new("", $secret).Password
-    uv run python -m scripts.smoke_live_council --confirm-live
+    uv run python -m scripts.smoke_live_council --confirm-live --reasoning-budget 512
     if ($LASTEXITCODE -ne 0) { throw "Council validation failed; see sanitized FAIL/ROUTING lines." }
 }
 finally {
@@ -125,6 +125,16 @@ whether this occurred before adjusting the Council model adapter or treating
 it as a model reliability issue. Avoid blindly increasing timeouts or showing
 raw provider response bodies. Official model API reference:
 https://build.nvidia.com/nvidia/nemotron-3.5-lightning-30b-a3b/apireference
+
+For the next controlled trial, add `--reasoning-budget 512` to the
+synthetic probe. This sets the official NVIDIA Lightning `reasoning_budget`
+request field **only in the intercepted test gateway**, leaving at least
+512 generated tokens for visible output in the smallest 1,024-token router
+request and more for the 2,048-token specialist/judge requests. It does not
+alter any TARAVYA production provider behavior. Treat support for this field
+on the hosted endpoint as **to be verified**; a 400/422 error must be
+investigated, not silently ignored. A passing probe does not guarantee
+production-level reasoning quality, which requires separate benchmark review.
 
 A subsequent diagnostic commit adds `PROVIDER_META:` **for each real response**
 with sanitized, length-only fields: `shape`, `finish`, `content_kind`,
