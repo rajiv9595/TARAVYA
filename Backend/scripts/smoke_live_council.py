@@ -242,9 +242,12 @@ def _safe_completion_metadata(response: httpx.Response) -> str:
     if not isinstance(choice, dict):
         return "shape=invalid_choice"
     raw_finish = choice.get("finish_reason")
-    finish = raw_finish if raw_finish in {
-        "stop", "length", "tool_calls", "content_filter", "function_call"
-    } else "other"
+    finish = (
+        raw_finish
+        if isinstance(raw_finish, str)
+        and raw_finish in {"stop", "length", "tool_calls", "content_filter", "function_call"}
+        else "other"
+    )
     message = choice.get("message")
     if not isinstance(message, dict):
         return f"shape=no_message finish={finish}"
