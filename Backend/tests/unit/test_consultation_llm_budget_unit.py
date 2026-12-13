@@ -74,13 +74,12 @@ async def test_output_token_reservation_is_conservative() -> None:
     assert await provider.generate_json(
         system_prompt="a", user_prompt="a", max_output_tokens=2048
     ) == {"ok": True}
-    assert await provider.generate_text(
-        system_prompt="b", user_prompt="b", max_output_tokens=2048
-    ) == "ok"
+    assert (
+        await provider.generate_text(system_prompt="b", user_prompt="b", max_output_tokens=2048)
+        == "ok"
+    )
     with pytest.raises(ExternalServiceError) as exc:
-        await provider.generate_json(
-            system_prompt="c", user_prompt="c", max_output_tokens=1
-        )
+        await provider.generate_json(system_prompt="c", user_prompt="c", max_output_tokens=1)
     assert exc.value.code == "CONSULTATION_LLM_TOKEN_BUDGET_EXCEEDED"
     assert budget.requested_output_tokens == 4096
     assert fake.calls == 2
@@ -90,9 +89,7 @@ async def test_output_token_reservation_is_conservative() -> None:
 @pytest.mark.asyncio
 async def test_token_budget_rejects_unspecified_output_limit() -> None:
     fake = _FakeLLMProvider()
-    provider = BudgetedLLMProvider(
-        fake, ConsultationLLMBudget(max_requested_output_tokens=4096)
-    )
+    provider = BudgetedLLMProvider(fake, ConsultationLLMBudget(max_requested_output_tokens=4096))
     with pytest.raises(ExternalServiceError) as exc:
         await provider.generate_text(system_prompt="a", user_prompt="a")
     assert exc.value.code == "CONSULTATION_LLM_UNBOUNDED_OUTPUT"
@@ -113,11 +110,14 @@ async def test_parallel_specialists_cannot_exceed_call_budget() -> None:
         return_exceptions=True,
     )
     assert sum(isinstance(item, dict) for item in results) == 3
-    assert sum(
-        isinstance(item, ExternalServiceError)
-        and item.code == "CONSULTATION_LLM_CALL_BUDGET_EXCEEDED"
-        for item in results
-    ) == 7
+    assert (
+        sum(
+            isinstance(item, ExternalServiceError)
+            and item.code == "CONSULTATION_LLM_CALL_BUDGET_EXCEEDED"
+            for item in results
+        )
+        == 7
+    )
     assert fake.calls == 3
 
 
