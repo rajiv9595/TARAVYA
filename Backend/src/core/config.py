@@ -125,6 +125,8 @@ class Settings(BaseSettings):
     gemini_council_timeout_seconds: float = Field(default=60.0, gt=1.0, le=180.0)
     gemini_transient_retry_attempts: int = Field(default=2, ge=0, le=5)
     gemini_transient_retry_delay_seconds: float = Field(default=1.5, ge=0.0, le=15.0)
+    # Opt-in process-local cooldown after Gemini chat HTTP 429; 0 retains legacy behavior.
+    gemini_chat_quota_cooldown_seconds: float = Field(default=0.0, ge=0.0, le=300.0)
     fallback_llm_base_url: str | None = Field(default=None)
     fallback_llm_api_key: SecretStr | None = Field(default=None)
     fallback_llm_models: Annotated[list[str], NoDecode] = Field(
