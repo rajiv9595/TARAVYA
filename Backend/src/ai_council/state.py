@@ -96,6 +96,7 @@ class CouncilState(TypedDict, total=False):
     domain: AstroDomain
     rag_domain: str
     is_greeting: bool
+    is_direct_fact: bool
     safety_bypass: bool
     deep_rethink_mode: bool
     compassionate_remedy_mode: bool
