@@ -2076,6 +2076,7 @@ def _build_llm_provider_for_model(
                         api_key=fallback_api_key,
                         models=settings.fallback_llm_models,
                         timeout_seconds=settings.fallback_llm_timeout_seconds,
+                        reasoning_budget_tokens=settings.fallback_llm_reasoning_budget_tokens,
                         http_client=http_client,
                     ),
                 )
