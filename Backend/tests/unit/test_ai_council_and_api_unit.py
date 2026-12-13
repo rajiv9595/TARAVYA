@@ -2059,6 +2059,7 @@ async def test_gemini_quota_and_degraded_nvidia_bolt_recover_using_lightning(
 
     assert result_json == {"status": "ok"}
     assert result_text == '{"status":"ok"}'
+    assert isinstance(provider, ChainedLLMProvider)
     assert provider.last_used_model == "nvidia/nemotron-3.5-lightning-30b-a3b"
     assert [model for model, _ in model_requests] == [
         "gemini",
