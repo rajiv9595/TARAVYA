@@ -26,9 +26,8 @@ This is a **delivery programme**, not a claim that statistical/astrological pred
   symbolic verifier, winning-model tracking and zero-call direct FactPack lookup.
   It prevents storage access, simulates Gemini 429, permits only real NVIDIA
   Lightning traffic, caps requests/tokens and prints sanitized metrics.
-- [x] CI passed for the first full-Council implementation; latest diagnostic changes pending validation.
-- [ ] Have the user run the full-Council probe with their locally held NVIDIA
-  key; a passing standalone chain test does not prove full graph completion.
+- [x] Diagnostic code CI green: GitHub Actions `49078174506` passed at commit `8e45c8b785890d9208008ef178bcd72586b0483c` (backend lint/type/unit/integration and client checks).
+- [x] User ran a complete isolated synthetic live Council with `--reasoning-budget 512` and locally held NVIDIA key: **all 11 gates PASS**, exit code 0; 3 simulated Gemini 429s, 3 real NVIDIA requests (router JSON, Parashari JSON, judge text), 22.0s consultation, symbolic verifier passed and direct chart-fact shortcut required no provider calls. This is not a test of live database RAG or real chart computation.
 - [ ] Conduct answer-quality benchmark and controlled staging consultation API
   tests, including nonempty source retrieval, real chart computation, concurrency,
   error handling, latency and rollback.
@@ -51,10 +50,25 @@ This is a **delivery programme**, not a claim that statistical/astrological pred
   official NVIDIA Lightning docs state reasoning shares the total `max_tokens`
   limit. This tests whether a bounded thinking trace leaves room for final JSON
   and prose; production provider behavior is not changed.
-- [ ] Verify CI on latest diagnostic commits and run one isolated synthetic
-  full-Council probe with the reasoning-budget option.
-- [ ] Diagnose quality and provenance after successful live completion, then
-  validate staging integration and rollback before merging PR #9.
+- [x] Diagnostic CI passed at the code head (`49078174506`); isolated synthetic full-Council probe with `--reasoning-budget 512` passed all 11 checks.
+- [ ] Next: evaluate actual model-generated answer quality and evidence provenance, nonempty RAG/engine integration on staging, failure handling, latency/concurrency/cost, and rollback before merging PR #9.
+
+## Sprint 1 checkpoint — full live synthetic Council PASS (2026-12-13)
+
+**User-observed exact diagnostic results:** `uv run python -m scripts.smoke_live_council --confirm-live --reasoning-budget 512` in an isolated PR checkout completed with **exit code 0**. All 11 quality/integration gates reported PASS:
+`career_intent`, `focused_specialist`, `substantive_answer`,
+`verifier_passed`, `winning_model_lightning`, `provider_failover`,
+`rag_stage_executed_without_storage`, `direct_fact_from_engine_data`,
+`direct_fact_zero_provider_calls`, `nvidia_request_budget`, and
+`within_consultation_timeout`.
+
+- Live NVIDIA Lightning routing JSON: HTTP 200 in **4.5s**, 53 content chars.
+- Live NVIDIA Lightning Parashari specialist JSON: HTTP 200 in **7.2s**, 1,660 content chars.
+- Live NVIDIA Lightning judge text: HTTP 200 in **10.3s**, 2,422 content chars.
+- Consultation: **22.0s**, exactly **3** simulated Gemini HTTP 429s, **3** real NVIDIA requests (**2 JSON, 1 text**), **0** NVIDIA timeouts, **4** mock RAG searches, 1 verifier pass with 6.5ms symbolic verification stage, 0-model direct chart-fact shortcut.
+- Test fixtures are synthetic; DB/Redis and real RAG source retrieval not exercised. A passing symbolic verifier on one model output does **not** prove interpretation truthfulness, comprehensive chart factuality, production latency SLOs, or quality in multiple consultations.
+- The successful response is consistent with (but alone does not prove) the theory that bounding the NVIDIA model's reasoning budget prevents empty/invalid final content. **The 512-token reasoning budget is injected in the test gateway only**; production model adapter and Render environment have not been changed.
+- **Next technical priority:** build staging quality and performance evaluation, and determine production-safe provider settings before deployment. Keep PR #9 draft/unmerged and seek explicit release approval.
 
 ## Phase 1 — Reliability and controllable spend (current; PR #9)
 
@@ -65,9 +79,9 @@ This is a **delivery programme**, not a claim that statistical/astrological pred
 - [x] Direct NVIDIA Lightning connectivity confirmed via user's isolated synthetic prompt, HTTP 200 (2026-12-13).
 - [x] Place known-responding Lightning first in **code defaults**.
 - [x] Introduce configurable per-operation primary and total failover time budgets for router and council calls; keep the consultation-wide timeout.
-- [ ] CI green for latest PR head; review performance trade-offs.
+- [x] Code CI passed for tested diagnostic head `8e45c8b7` (run `49078174506`); review real-world performance and trade-offs remains open.
 - [x] **Live** Lightning structured JSON-mode synthetic smoke: authenticated HTTP 200 and exact JSON response `{"status":"ok"}` (2026-12-13). The earlier simple text-probe received HTTP 200, but its body was not inspected; fully validated prose generation remains a release gate.
-- [ ] Full live prose smoke using the actual fallback client with a synthetic prompt (no customer data).
+- [x] Full live prose generation through actual fallback client confirmed during synthetic Council test: judge stage returned HTTP 200 and 2,422 content characters (2026-12-13). Natural-answer quality is **not yet evaluated**.
 - [ ] Staging end-to-end consult: verify Gemini 429/503 → NVIDIA Lightning, stage timings, response validation and redacted logs.
 - [ ] Verify 1-turn and concurrent-user p50/p95 latency, token/request volume, and meaningful answer quality before release.
 - [ ] Change explicitly configured production `TARAVYA_FALLBACK_LLM_MODELS` order only during approved rollout; code defaults do **not** override Render env.
