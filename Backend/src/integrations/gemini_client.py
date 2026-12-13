@@ -2035,9 +2035,9 @@ def _build_llm_provider_for_model(
     # When Gemini is first and an external backup exists, a 429/503 must reach
     # NVIDIA before trying the other Gemini models. Otherwise a burst of
     # Gemini quota failures can consume the full consultation time budget.
-    external_backup_next = (
-        chained_with_fallback and provider_order.index("gemini") < provider_order.index("fallback")
-    )
+    external_backup_next = chained_with_fallback and provider_order.index(
+        "gemini"
+    ) < provider_order.index("fallback")
     gemini_rescue_models = (
         _build_candidate_model_chain(model_name, settings.gemini_fallback_models)[1:]
         if external_backup_next
