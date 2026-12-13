@@ -85,7 +85,7 @@ Do not silently replace this sequence with a new benchmark count or roadmap.
   model + API-key digest, bounded numeric `Retry-After`, and new mocked tests.
   Default is 0, preserving production behavior. This does **not** coordinate
   across workers or enforce project-level limits.
-- [ ] Confirm latest PR #9 CI for the new provider and cooldown tests.
+- [x] **GitHub Actions CI passed** on implementation head `9de92d9162e16e9d24737a6775cf2c2e77053010` (run `49085692557`): backend Ruff, mypy, unit/golden, migrations/integration and web/mobile quality jobs. New opt-in cooldown, reasoning budget and consultation budget tests were included.
 - [x] Added opt-in, turn-scoped shared logical LLM-call cap and requested
   output-token reservation cap across router, specialists and judge, including
   async-concurrency tests. Defaults None preserve production behavior. **These
