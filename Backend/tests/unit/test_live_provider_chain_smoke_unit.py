@@ -11,7 +11,6 @@ from typing import Any
 
 import httpx
 import pytest
-
 from scripts.smoke_live_provider_chain import (
     GEMINI_HOST,
     LIGHTNING_MODEL,
