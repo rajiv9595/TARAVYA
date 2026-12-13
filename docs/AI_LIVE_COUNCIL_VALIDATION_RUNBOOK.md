@@ -144,10 +144,47 @@ or headers. The operator may share only the `PROVIDER_META:` line together
 with the existing safe gate/timing lines. These changes are diagnostic only;
 production code and model settings are unchanged.
 
+## Third live Council observation — ALL 11 GATES PASS (2026-12-13)
+
+The user ran the isolated PR #9 script with `--reasoning-budget 512`.
+**Exit code 0. All 11 synthetic full-Council gates passed.**
+
+| Metric | Observed result |
+| --- | --- |
+| Simulated Gemini 429 failures | 3 |
+| Real NVIDIA Lightning requests | 3 total: 2 JSON + 1 text |
+| NVIDIA timeouts | 0 |
+| Router | HTTP 200 in 4.5 seconds; JSON reply, 53 chars |
+| Parashari specialist | HTTP 200 in 7.2 seconds; JSON reply, 1,660 chars |
+| Convergence judge | HTTP 200 in 10.3 seconds; text reply, 2,422 chars |
+| Total synthetic consultation time | 22.0 seconds |
+| Mock RAG searches | 4 |
+| Symbolic verification | Passed; 6.5ms |
+| Direct chart-fact shortcut | Passed; no LLM provider requests |
+| CI on tested code head | GitHub Actions run 49078174506 succeeded |
+
+**The complete mocked-storage, real-LLM graph integration gate is now
+validated for this one synthetic test case.** Previously observed timeout and
+invalid payload are retained above as diagnostic history, not the current
+status. Successful output when reasoning is bounded is consistent with the
+reasoning-budget hypothesis, but this single trial does not prove the cause
+of the earlier invalid response.
+
+**Do not infer production readiness.** This run had fabricated FactPack
+data, empty/mock RAG, no live profile/database/Redis, no measured multi-user
+load, no quality ratings for the answer itself, and no real Gemini request.
+The 512 reasoning budget was injected only by the probe gateway. Production
+provider settings remain unchanged.
+
+**Next gate:** 40–50 representative synthetic questions and automated
+FactPack contradiction checks, then staging end-to-end consultations
+with a seeded non-production knowledge store, latency p50/p95, concurrency,
+provider-degraded cases, permissions/privacy and rollback plans.
+
 ## Release gates still outstanding
 
-1. Confirm latest PR #9 CI, including the new offline smoke-runner regression tests.
-2. Run this script with an authorized real NVIDIA key and inspect all gate results.
+1. **Passed at tested code head:** PR #9 CI run 49078174506, including offline regression coverage. Reverify after further changes.
+2. **Passed (2026-12-13):** one isolated synthetic full-Council run with real NVIDIA and all 11 gates green. Repeated reliability and quality remain to validate.
 3. Compare representative natural answers (separate consent-safe evaluation
    harness; **this runner deliberately never prints the response text**).
 4. Stage the actual consultation API behind access controls, with a non-production
