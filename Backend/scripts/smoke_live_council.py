@@ -26,7 +26,6 @@ from typing import Any
 from unittest.mock import patch
 
 import httpx
-
 from src.ai_council.graph import CouncilExecutionResult, NeuroSymbolicCouncilService
 from src.core.exceptions import ExternalServiceError
 from src.integrations.gemini_client import (
