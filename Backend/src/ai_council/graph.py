@@ -188,6 +188,9 @@ class NeuroSymbolicCouncilService:
             model_name=(
                 "deterministic-fact-pack"
                 if final_state.get("is_direct_fact")
-                else self._llm_provider.model_name
+                else (
+                    getattr(self._llm_provider, "last_used_model", None)
+                    or self._llm_provider.model_name
+                )
             ),
         )
