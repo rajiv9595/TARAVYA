@@ -91,10 +91,22 @@ GitHub Actions additionally runs integration, web and mobile quality checks.
 A verified green workflow is required; do not declare tests passed based only
 on code commits.
 
+## Verified automation checkpoint — 2026-12-13
+
+- GitHub Actions run **49085692557** completed **successfully** for the
+  provider/cooldown/consultation-budget implementation at commit
+  `9de92d9162e16e9d24737a6775cf2c2e77053010`.
+- Backend job: Ruff lint and formatting, mypy, unit/golden, migrations and
+  integration checks **passed**. Client-quality job: web/mobile **passed**.
+- This is offline/mock-based verification of new guards, **not** a successful
+  live-provider staging test of those settings. The earlier 11/11 live synthetic
+  Council run occurred **before** the new settings were implemented.
+- No new model credits were consumed by the offline checks.
+
 ## Next engineering checkpoints
 
-1. Finish CI and ensure the feature defaults are disabled by default; verify
-   no production or customer credential changes.
+1. **Passed:** CI for the implemented opt-in guards (run 49085692557).
+   Defaults remain disabled. No production/customer credential changes.
 2. **Implemented opt-in per-consultation logical-call and requested-output
    budgets.** Verify under staging loads, then add separate low-level physical
    HTTP attempt and provider-billed token accounting (not yet implemented).
