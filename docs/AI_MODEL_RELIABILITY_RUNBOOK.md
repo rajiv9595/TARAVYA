@@ -164,6 +164,37 @@ For the **offline**, zero-credit counterpart, the CI test
 `tests/unit/test_live_provider_reliability_probe_unit.py` runs the same
 actual provider builder using mocked Google/NVIDIA responses.
 
+## Operator-confirmed live provider-adapter result — PASS (2026-12-13)
+
+The developer executed the bounded PowerShell probe from an isolated PR #9
+checkout using their privately entered NVIDIA API key. **Actual model traffic
+was limited to two NVIDIA Lightning requests; Gemini 429s were simulated.**
+The following sanitized terminal results were supplied directly:
+
+~~~text
+Gemini council API returned HTTP 429 for model=gemini-3.8-flash (upstream_error_status=RESOURCE_EXHAUSTED): Simulated quota
+llm_provider_attempt_failed provider=gemini model=gemini-3.8-flash operation=generate_json code=GEMINI_CHAT_ERROR elapsed_ms=0.0
+llm_provider_attempt_failed provider=gemini model=gemini-3.8-flash operation=generate_text code=GEMINI_QUOTA_COOLDOWN elapsed_ms=0.0
+PASS: mode=json model=nvidia/nemotron-3.5-lightning-30b-a3b duration_s=3.6
+PASS: mode=text model=nvidia/nemotron-3.5-lightning-30b-a3b duration_s=2.6
+ROUTING: simulated_gemini_429=1 real_nvidia_requests=2 reasoning_budget_checks=2
+PASS: Gemini 429 -> NVIDIA Lightning failover using real NVIDIA API
+~~~
+
+**What this establishes:** The actual provider builder emitted the opted-in
+`reasoning_budget=512` on both calls, produced an accepted JSON response and
+brief prose response, recovered from simulated Gemini HTTP 429, and skipped the
+second Gemini attempt because of the configured cooldown. Both requests
+completed with the observed provider latencies above.
+
+**What this does NOT establish:** Actual Gemini exhaustion or live Gemini
+project quotas; multi-worker distributed cooldown; physical retries under
+503/timeouts; actual token billing; complete LangGraph Council correctness
+*with the newly configured adapter setting*; real natal chart, nonempty
+production RAG, staging workload, or stable production performance. No
+further live calls are required solely to repeat this already-passed narrow
+test. PR #9 remains draft/unmerged pending staging and release approval.
+
 ## Next engineering checkpoints
 
 1. **Passed:** CI for the implemented opt-in guards (run 49085692557).
