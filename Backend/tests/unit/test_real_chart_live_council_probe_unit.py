@@ -19,6 +19,8 @@ from scripts.smoke_real_chart_live_council import (
     MAX_NVIDIA_REQUESTS,
     REASONING_BUDGET,
     SYNTHETIC_SOURCE,
+    _build_computed_pack,
+    _fictional_birth_profile,
     _qa_rules,
     _quality_gates,
     _run_probe,
@@ -102,3 +104,53 @@ def test_no_live_calls_without_explicit_confirmation(
     with pytest.raises(SystemExit) as exc:
         main()
     assert exc.value.code == 2
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_two_wrong_moon_drafts_are_rejected_without_downgrading_verifier() -> None:
+    """Real chart vs deliberately wrong two-stage LLM prose; fail closed."""
+    pack = await _build_computed_pack(_fictional_birth_profile())
+    actual = str(pack["parashari"]["moon_rashi"])
+    incorrect = next(sign for sign in ("Aries", "Gemini") if sign != actual)
+    stub = DeterministicStubLLMProvider()
+
+    async def respond(request: httpx.Request) -> httpx.Response:
+        assert str(request.url) == NVIDIA_ENDPOINT
+        body: dict[str, Any] = json.loads(request.content)
+        messages = body["messages"]
+        if "response_format" in body:
+            result = await stub.generate_json(
+                system_prompt=messages[0]["content"],
+                user_prompt=messages[1]["content"],
+            )
+            content = json.dumps(result)
+        else:
+            content = (
+                f"Your natal Moon sign is {incorrect}. "
+                "In traditional Vedic interpretations, the Moon can be considered "
+                "alongside career factors, but astrological predictions are not guaranteed. "
+                "This sentence intentionally has the wrong computed sign."
+            )
+        return httpx.Response(
+            200,
+            json={"choices": [{"message": {"content": content, "role": "assistant"}}]},
+        )
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
+        result, counts = await _run_probe(
+            api_key="fake-offline-key", nvidia_client=client
+        )
+    assert counts.nvidia_text == 2  # The verifier requested exactly one revision.
+    assert len(result.verifier_attempts) == 2
+    assert all(
+        any(code.startswith("MOON_SIGN_MISMATCH:") for code in attempt.violation_codes)
+        for attempt in result.verifier_attempts
+    )
+    assert result.consultation.verification_report["passed"] is False
+    assert result.consultation.response_text.startswith(
+        "I could not reliably verify this interpretation"
+    )
+    assert _quality_gates(result, counts)["symbolic_verifier_passed"] is False
+    # The factual direct-answer path still returns computed data without LLM.
+    assert actual in result.direct_fact.response_text
