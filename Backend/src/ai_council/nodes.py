@@ -290,6 +290,19 @@ def _filter_rules_for_specialist(
     ]
 
 
+def _allowlisted_specialist_rule_codes(
+    requested: Any, scoped_rules: list[dict[str, Any]]
+) -> list[str]:
+    """A model cannot claim a rule it did not receive as cited evidence."""
+    valid = {
+        str(rule["rule_code"])
+        for rule in scoped_rules
+        if isinstance(rule, dict) and isinstance(rule.get("rule_code"), str)
+    }
+    proposed = _coerce_str_list(requested, max_items=8, max_len=96)
+    return [code for code in proposed if code in valid]
+
+
 def _as_dict(val: Any) -> dict[str, Any]:
     return val if isinstance(val, dict) else {}
 
@@ -1030,7 +1043,9 @@ def make_council_nodes(
             ],
             "timing_window": str(raw.get("timing_window") or "Current active period").strip()[:400],
             "cited_facts": _coerce_str_list(raw.get("cited_facts"), max_items=10, max_len=240),
-            "cited_rule_ids": _coerce_str_list(raw.get("cited_rule_ids"), max_items=8, max_len=96),
+            "cited_rule_ids": _allowlisted_specialist_rule_codes(
+                raw.get("cited_rule_ids"), scoped_rules
+            ),
             "cancellations_applied": _coerce_str_list(
                 raw.get("cancellations_applied"), max_items=6, max_len=240
             ),
