@@ -10,6 +10,7 @@ import os
 
 import pytest
 import sqlalchemy as sa
+from sqlalchemy.exc import DBAPIError
 from src.core.config import Settings
 from src.core.database import create_async_db_engine
 
@@ -151,5 +152,43 @@ async def test_future_public_objects_do_not_inherit_data_api_grants(
                     )
             await conn.execute(sa.text("DROP TABLE public._taravya_acl_probe"))
             await conn.execute(sa.text("DROP SEQUENCE public._taravya_acl_probe_seq"))
+    finally:
+        await engine.dispose()
+
+
+@pytest.mark.integration
+@pytest.mark.asyncio
+async def test_data_api_roles_cannot_read_private_user_rows(
+    integration_settings: Settings,
+) -> None:
+    """Prove real SQL access denial after SET ROLE, not only absence of ACL grants."""
+    engine = create_async_db_engine(integration_settings)
+    try:
+        async with engine.connect() as conn:
+            role_count = await conn.scalar(
+                sa.text("SELECT count(*) FROM pg_roles WHERE rolname IN ('anon', 'authenticated')")
+            )
+            if role_count != 2:
+                if os.getenv("CI") == "true":
+                    pytest.fail("Both simulated Supabase roles are mandatory in CI")
+                pytest.skip("Requires Supabase-style Data API roles")
+
+            # The backend-owner database connection can still read the table.
+            await conn.execute(sa.text("SELECT count(*) FROM public.users"))
+            await conn.rollback()
+
+            for role_name in ("anon", "authenticated"):
+                try:
+                    # SET LOCAL is scoped to the transaction: rollback must
+                    # restore the application's original privileged identity.
+                    await conn.execute(sa.text(f'SET LOCAL ROLE "{role_name}"'))
+                    with pytest.raises(DBAPIError, match="permission denied"):
+                        await conn.execute(sa.text("SELECT count(*) FROM public.users"))
+                finally:
+                    await conn.rollback()
+
+            # Prove the role switch cannot contaminate the pooled connection.
+            await conn.execute(sa.text("SELECT count(*) FROM public.users"))
+            await conn.rollback()
     finally:
         await engine.dispose()
