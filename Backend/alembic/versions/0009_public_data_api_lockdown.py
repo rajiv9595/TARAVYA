@@ -63,6 +63,22 @@ def upgrade() -> None:
         op.execute(
             sa.text(f'REVOKE ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public FROM "{role_name}"')
         )
+        # Supabase historically auto-granted Data API roles on objects created
+        # by the migration owner. Harden future backend-owned tables as well.
+        # Omitting FOR ROLE deliberately selects the current database role:
+        # postgres on Supabase, taravya in isolated CI.
+        op.execute(
+            sa.text(
+                "ALTER DEFAULT PRIVILEGES IN SCHEMA public "
+                f'REVOKE ALL PRIVILEGES ON TABLES FROM "{role_name}"'
+            )
+        )
+        op.execute(
+            sa.text(
+                "ALTER DEFAULT PRIVILEGES IN SCHEMA public "
+                f'REVOKE ALL PRIVILEGES ON SEQUENCES FROM "{role_name}"'
+            )
+        )
 
 
 def downgrade() -> None:
