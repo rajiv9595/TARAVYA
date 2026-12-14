@@ -118,7 +118,7 @@ async def test_future_public_objects_do_not_inherit_data_api_grants(
                     "WHERE rolname IN ('anon', 'authenticated') ORDER BY rolname"
                 )
             )
-            roles = role_rows.scalars().all()
+            roles: list[str] = [str(value) for value in role_rows.scalars().all()]
             if len(roles) != 2:
                 # Developers may run integration tests against plain PostgreSQL.
                 # GitHub CI deliberately creates both roles before migration 0009.
