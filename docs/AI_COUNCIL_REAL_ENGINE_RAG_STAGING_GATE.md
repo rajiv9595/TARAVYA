@@ -86,6 +86,64 @@ Council integration path**. It does **not** establish astrological predictive
 accuracy, model judgment quality or production readiness. **Keep PR #9 draft
 and unmerged.**
 
+## Operator-confirmed full-Council test: verifier rejection (2026-12-14)
+
+The developer ran the real-model probe locally with the fictional test chart,
+synthetic RAG rules and a private NVIDIA key. **12 of 13 checks passed**;
+`symbolic_verifier_passed` **FAILED**:
+
+~~~text
+PASS: actual_swiss_ephemeris_factpack
+PASS: moon_direct_fact_matches_engine
+PASS: direct_fact_zero_external_requests
+PASS: actual_rag_rrf_nonempty
+PASS: retrieved_source_allowlist
+PASS: career_routed
+PASS: focused_specialist_ran
+FAIL: symbolic_verifier_passed
+PASS: nonempty_final_answer
+PASS: winning_real_nvidia_adapter
+PASS: simulated_gemini_429_seen
+PASS: real_request_budget_respected
+PASS: within_turn_deadline
+METRICS: duration_s=34.2 answer_chars=142 model=nvidia/nemotron-3.5-lightning-30b-a3b simulated_gemini_429=2 real_nvidia_requests=4 nvidia_json=2 nvidia_text=2 retrieved_rules=3
+~~~
+
+The returned 142-character answer was the **deliberate verifier fail-closed
+response**:
+`I could not reliably verify this interpretation against your chart. Please
+try a narrower question; I will not present the conflicting answer.`
+
+**Interpretation:** Real calculation, RAG, routing, specialist execution,
+fallback, and request-budget checks passed. The first and retried judge draft
+could not pass the **zero-LLM symbolic verifier**. The guardrail successfully
+withheld an unverified answer. This is a **product quality failure**, not an
+ephemeris download, Git clone, key, provider connectivity or PowerShell
+problem. The PowerShell `throw` was caused by the smoke runner's intentional
+nonzero exit status.
+
+**The original test only printed the final safety response, not the verifier's
+rejected claim codes or drafts. Therefore the exact root cause is still
+unknown**: it could be unsupported model claims, invalid citations, or a
+verifier false-positive. Do not relax the verifier or assume a particular
+astrological placement from this output.
+
+Follow-up instrumented test runner now **reports each verifier pass**, its
+violation categories, up to 12 exact rejection codes, and (when
+`--show-answer` was explicitly requested) the first 3000 characters of
+each **fictional QA-only** rejected draft for root-cause triage. This is
+ephemeral console output, not stored in production logs, DB, or remote files.
+An additional **zero-credit mocked-LLM regression** deliberately sends an
+incorrect Moon sign twice and asserts the unchanged verifier refuses it.
+
+**Next gate:** run the already documented isolated temporary clone
+PowerShell block again **only after reviewing the CI status of these
+diagnostic updates** and accepting up to six small real NVIDIA requests.
+Share the `VERIFIER:`, `VERIFIER_CODE:`, `PASS:`, `FAIL:`,
+`METRICS:` and fictional QA draft blocks. Never share credentials. Use the
+observed violation types to isolate any verifier false-positive or
+model-prompt weakness before further rollout.
+
 ## Follow-up: opt-in real NVIDIA full-Council probe (no production data)
 
 A separate **developer-controlled** smoke runner is available:
