@@ -43,7 +43,7 @@ jobs:
 
     services:
       postgres:
-        image: pgvector/pgvector:pg16
+        image: pgvector/pgvector:pg17
         env:
           POSTGRES_USER: taravya
           POSTGRES_PASSWORD: taravya_test_password
@@ -136,6 +136,20 @@ jobs:
                           sa.text(
                               "GRANT USAGE, SELECT ON ALL SEQUENCES "
                               "IN SCHEMA public TO anon, authenticated"
+                          )
+                      )
+                      # Match Supabase's production default ACLs for new
+                      # backend-owned public tables and sequences.
+                      await conn.execute(
+                          sa.text(
+                              "ALTER DEFAULT PRIVILEGES IN SCHEMA public "
+                              "GRANT ALL PRIVILEGES ON TABLES TO anon, authenticated"
+                          )
+                      )
+                      await conn.execute(
+                          sa.text(
+                              "ALTER DEFAULT PRIVILEGES IN SCHEMA public "
+                              "GRANT ALL PRIVILEGES ON SEQUENCES TO anon, authenticated"
                           )
                       )
                       exposed = await conn.scalar(
