@@ -180,6 +180,36 @@ boundaries and remaining release criteria. PR #9 remains draft/unmerged.
 
 **Release gate:** critical paths green in CI + isolated live provider smoke + staging consultations within timeout + secrets absent from logs + rollback path documented.
 
+## Sprint 2A — Main-product intelligence implementation (2026-12-14)
+
+- [x] **Multi-turn topic continuity:** conservative, zero-LLM
+  `src/ai_council/conversation_context.py` resolver derives a prior
+  explicitly named topic from **user-only** session history for short,
+  elliptical follow-up questions such as "What about next year?".
+  Explicit new topics override inheritance; greetings and direct factual
+  lookups stay on existing fast paths.
+- [x] Routed contextualized questions into Node0, fact-aware Hybrid RAG,
+  selected specialist prompts, and Convergence Judge. The raw user
+  question is preserved; source-calculated chart facts remain authoritative.
+  No external model call, persistent user memory or extra API request is
+  needed for topic resolution.
+- [x] **Specialist citation allowlist:** `cited_rule_ids` from model JSON
+  can contain only actual `rule_code` entries in the specialist's own
+  retrieved scoped rules; invented source IDs are removed before synthesis.
+- [x] Added offline unit tests for contextual follow-ups, explicit
+  topic switches, user-only context isolation, RAG/specialist plumbing,
+  and fabricated rule IDs.
+- [ ] Evaluate realistic multi-turn follow-ups (dates, ambiguous pronouns,
+  changing topics, concurrent sessions) with an independent evaluation
+  set; this is a bounded heuristic, not full persistent conversation memory.
+- [ ] Expand deterministic chart-fact evidence contracts beyond the current
+  citation allowlist (planet/house/dasha attribution and verifier-compatible
+  specialist summaries) and resolve the **observed** real-NVIDIA
+  12/13 symbolic verification failure without weakening hard checks.
+- [ ] Deepen vetted/permissioned Knowledge Vault ingestion with provenance,
+  quality review, corrections and developer-only updates; evaluate actual
+  answer quality before public release.
+
 ## Phase 2 — Natural, adaptive astrologer conversations
 
 - Question intent/depth/classification and emotional nuance, with transparent user control of answer depth.
