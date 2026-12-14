@@ -678,6 +678,7 @@ def make_council_nodes(
 
         prompt_payload = {
             "user_message": user_message,
+            "contextualized_question": state.get("contextualized_question", user_message),
             "recent_history": history[-4:],
             "has_kp_horary": kp_horary_number is not None,
         }
@@ -702,6 +703,10 @@ def make_council_nodes(
             "severe_distress" if precheck_distress else _coerce_emotion(routed.get("emotion_state"))
         )
         domain = _coerce_domain(routed.get("domain"))
+        if state.get("followup_domain") is not None:
+            # The original message was conservatively classified as elliptical
+            # and the inherited topic comes only from prior USER messages.
+            domain = state["followup_domain"]
         safety_bypass = emotion == "severe_distress"
         deep_rethink = emotion == "angry_skeptical"
         compassionate = emotion == "worried_anxious"
@@ -729,7 +734,12 @@ def make_council_nodes(
             "active_systems": active_systems,
             "response_depth": plan.response_depth if plan is not None else "brief",
             "response_style": plan.response_style if plan is not None else "supportive",
-            "routing_reason_codes": list(plan.reason_codes) if plan is not None else [],
+            "routing_reason_codes": (
+                list(plan.reason_codes)
+                + (["contextual_followup_topic"] if state.get("followup_domain") else [])
+                if plan is not None
+                else []
+            ),
             "retry_count": 0,
             "needs_retry": False,
         }
@@ -757,7 +767,7 @@ def make_council_nodes(
         domain = state.get("domain", "general")
         fact_pack = state.get("fact_pack", {})
         query_seed, signal_tokens = build_fact_pack_rag_query(
-            user_message=state["user_message"],
+            user_message=state.get("contextualized_question") or state["user_message"],
             domain=domain,
             fact_pack=fact_pack,
             max_chars=800,
@@ -973,6 +983,7 @@ def make_council_nodes(
         prompt_data = {
             "system": system_key,
             "user_message": state["user_message"],
+            "contextualized_question": state.get("contextualized_question", state["user_message"]),
             "domain": state.get("domain", "general"),
             "deep_rethink_mode": bool(state.get("deep_rethink_mode", False)),
             "compassionate_remedy_mode": bool(state.get("compassionate_remedy_mode", False)),
@@ -1096,6 +1107,7 @@ def make_council_nodes(
 
         judge_payload: dict[str, Any] = {
             "user_message": state["user_message"],
+            "contextualized_question": state.get("contextualized_question", state["user_message"]),
             "conversation_history": state.get("conversation_history", [])[-10:],
             "emotion_state": state.get("emotion_state", "calm_curious"),
             "domain": state.get("domain", "general"),
