@@ -138,9 +138,7 @@ async def test_two_wrong_moon_drafts_are_rejected_without_downgrading_verifier()
         )
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
-        result, counts = await _run_probe(
-            api_key="fake-offline-key", nvidia_client=client
-        )
+        result, counts = await _run_probe(api_key="fake-offline-key", nvidia_client=client)
     assert counts.nvidia_text == 2  # The verifier requested exactly one revision.
     assert len(result.verifier_attempts) == 2
     assert all(
