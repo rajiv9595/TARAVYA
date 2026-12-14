@@ -6,6 +6,8 @@ Production grant/advisor verification is a separate release gate.
 
 from __future__ import annotations
 
+import os
+
 import pytest
 import sqlalchemy as sa
 from src.core.config import Settings
@@ -97,5 +99,61 @@ async def test_backend_public_tables_have_rls_and_no_data_api_grants(
                 )
             ).all()
             assert all(not any(row[2:]) for row in sequence_grants)
+    finally:
+        await engine.dispose()
+
+
+@pytest.mark.integration
+@pytest.mark.asyncio
+async def test_future_public_objects_do_not_inherit_data_api_grants(
+    integration_settings: Settings,
+) -> None:
+    """Protect against Supabase's pre-existing default ACLs reopening exposure."""
+    engine = create_async_db_engine(integration_settings)
+    try:
+        async with engine.begin() as conn:
+            roles = (
+                await conn.execute(
+                    sa.text(
+                        "SELECT rolname FROM pg_roles "
+                        "WHERE rolname IN ('anon', 'authenticated') ORDER BY rolname"
+                    )
+                )
+            ).scalars().all()
+            if len(roles) != 2:
+                # Developers may run integration tests against plain PostgreSQL.
+                # GitHub CI deliberately creates both roles before migration 0009.
+                if os.getenv("CI") == "true":
+                    pytest.fail("CI must exercise both simulated Supabase Data API roles")
+                pytest.skip("Requires both Supabase Data API database roles")
+
+            # DDL is transactional: failure rolls back the probe objects.
+            await conn.execute(sa.text("CREATE TABLE public._taravya_acl_probe (id integer)"))
+            await conn.execute(sa.text("CREATE SEQUENCE public._taravya_acl_probe_seq"))
+            for role in roles:
+                for privilege in ("SELECT", "INSERT", "UPDATE", "DELETE"):
+                    allowed = await conn.scalar(
+                        sa.text(
+                            "SELECT has_table_privilege("
+                            ":role, 'public._taravya_acl_probe', :privilege)"
+                        ),
+                        {"role": role, "privilege": privilege},
+                    )
+                    assert allowed is False, (
+                        f"Future table unexpectedly grants {privilege} to {role}"
+                    )
+                for privilege in ("USAGE", "SELECT", "UPDATE"):
+                    allowed = await conn.scalar(
+                        sa.text(
+                            "SELECT has_sequence_privilege("
+                            ":role, 'public._taravya_acl_probe_seq', :privilege)"
+                        ),
+                        {"role": role, "privilege": privilege},
+                    )
+                    assert allowed is False, (
+                        f"Future sequence unexpectedly grants {privilege} to {role}"
+                    )
+            await conn.execute(sa.text("DROP TABLE public._taravya_acl_probe"))
+            await conn.execute(sa.text("DROP SEQUENCE public._taravya_acl_probe_seq"))
     finally:
         await engine.dispose()
