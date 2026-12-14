@@ -16,9 +16,20 @@ from typing import Final
 from src.ai_council.state import AstroDomain
 
 _DOMAIN_MARKERS: Final[tuple[tuple[AstroDomain, re.Pattern[str]], ...]] = (
-    ("career", re.compile(r"\b(?:career|job|work|profession|employment|promotion|interview|joining)\b", re.I)),
-    ("marriage", re.compile(r"\b(?:marriage|marry|spouse|wedding|partner|relationship|romance)\b", re.I)),
-    ("finance", re.compile(r"\b(?:finance|money|wealth|income|salary|debt|investment|earnings)\b", re.I)),
+    (
+        "career",
+        re.compile(
+            r"\b(?:career|job|work|profession|employment|promotion|interview|joining)\b", re.I
+        ),
+    ),
+    (
+        "marriage",
+        re.compile(r"\b(?:marriage|marry|spouse|wedding|partner|relationship|romance)\b", re.I),
+    ),
+    (
+        "finance",
+        re.compile(r"\b(?:finance|money|wealth|income|salary|debt|investment|earnings)\b", re.I),
+    ),
     ("health", re.compile(r"\b(?:health|illness|disease|medical|wellbeing|well-being)\b", re.I)),
     ("remedies", re.compile(r"\b(?:remed(?:y|ies)|gemstones?|mantras?|rituals?|daan)\b", re.I)),
     ("dosha", re.compile(r"\b(?:dosha|manglik|mangal dosha|kaal sarp)\b", re.I)),
