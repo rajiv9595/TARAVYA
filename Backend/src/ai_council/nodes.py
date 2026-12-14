@@ -703,10 +703,11 @@ def make_council_nodes(
             "severe_distress" if precheck_distress else _coerce_emotion(routed.get("emotion_state"))
         )
         domain = _coerce_domain(routed.get("domain"))
-        if state.get("followup_domain") is not None:
+        inherited_domain = state.get("followup_domain")
+        if inherited_domain is not None:
             # The original message was conservatively classified as elliptical
             # and the inherited topic comes only from prior USER messages.
-            domain = state["followup_domain"]
+            domain = inherited_domain
         safety_bypass = emotion == "severe_distress"
         deep_rethink = emotion == "angry_skeptical"
         compassionate = emotion == "worried_anxious"
