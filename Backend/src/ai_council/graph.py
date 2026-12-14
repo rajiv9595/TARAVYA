@@ -15,6 +15,7 @@ from langgraph.graph import END, START, StateGraph
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.ai_council.budget import BudgetedLLMProvider, ConsultationLLMBudget
+from src.ai_council.conversation_context import resolve_followup_context
 from src.ai_council.nodes import make_council_nodes
 from src.ai_council.state import AstroDomain, ConvergenceLabel, CouncilState, EmotionTone
 from src.core.exceptions import ExternalServiceError
@@ -168,10 +169,15 @@ class NeuroSymbolicCouncilService:
             rag_service=self._rag_service,
             router_llm_provider=router_provider,
         )
+        followup = resolve_followup_context(user_message, conversation_history or [])
         initial_state: CouncilState = {
             "profile_id": str(profile_id),
             "session_id": str(session_id),
             "user_message": user_message,
+            "contextualized_question": (
+                followup.contextualized_question if followup is not None else user_message
+            ),
+            "followup_domain": followup.domain if followup is not None else None,
             "conversation_history": (conversation_history or [])[-10:],
             "kp_horary_number": kp_horary_number,
             "fact_pack": fact_pack,
