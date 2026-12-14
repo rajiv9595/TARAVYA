@@ -87,6 +87,10 @@ class CouncilState(TypedDict, total=False):
     profile_id: str
     session_id: str
     user_message: str
+    # Deterministic topic continuity for short elliptical follow-ups. The
+    # original user_message remains authoritative and used for safety checks.
+    contextualized_question: str
+    followup_domain: AstroDomain | None
     conversation_history: list[dict[str, str]]
     kp_horary_number: int | None
     fact_pack: dict[str, Any]
