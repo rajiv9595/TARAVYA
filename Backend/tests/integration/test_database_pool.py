@@ -1,4 +1,4 @@
-"""PostgreSQL 16 async pool, statement_timeout guard, and rollback safety integration tests."""
+"""PostgreSQL 16/17 async pool, statement_timeout guard, and rollback safety tests."""
 
 from __future__ import annotations
 
@@ -16,10 +16,10 @@ from src.core.database import (
 
 
 @pytest.mark.integration
-async def test_postgres16_health_and_concurrent_pool_queries(
+async def test_postgres_health_and_concurrent_pool_queries(
     integration_settings: Settings,
 ) -> None:
-    """Verify PostgreSQL 16 connectivity and concurrent async session pooling."""
+    """Verify supported PostgreSQL 16/17 connectivity and concurrent async pooling."""
     engine = create_async_db_engine(integration_settings)
     session_factory = create_session_factory(engine)
     try:
@@ -27,7 +27,7 @@ async def test_postgres16_health_and_concurrent_pool_queries(
 
         async with engine.connect() as conn:
             version_str = str((await conn.execute(text("SELECT version()"))).scalar_one())
-            assert "PostgreSQL 16" in version_str
+            assert version_str.startswith(("PostgreSQL 16.", "PostgreSQL 17."))
 
             timeout_val = str((await conn.execute(text("SHOW statement_timeout"))).scalar_one())
             assert timeout_val == "5s"
