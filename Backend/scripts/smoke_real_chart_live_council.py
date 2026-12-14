@@ -30,7 +30,9 @@ from typing import Any
 from unittest.mock import patch
 
 import httpx
+from src.ai_council import nodes as council_nodes
 from src.ai_council.graph import CouncilExecutionResult, NeuroSymbolicCouncilService
+from src.ai_council.verifier import SymbolicVerificationResult, verify_and_repair_response
 from src.astro_engine.core.ephemeris import EphemerisEngine
 from src.core.exceptions import ExternalServiceError
 from src.integrations.gemini_client import (
@@ -88,6 +90,16 @@ class TestCounters:
 
 
 @dataclass(frozen=True, slots=True)
+class VerifierAttempt:
+    """Ephemeral trace of one verification pass for fictional QA drafts only."""
+
+    repair_requested: bool
+    passed: bool
+    violation_codes: tuple[str, ...]
+    draft_text: str
+
+
+@dataclass(frozen=True, slots=True)
 class ProbeResult:
     consultation: CouncilExecutionResult
     direct_fact: CouncilExecutionResult
@@ -96,6 +108,7 @@ class ProbeResult:
     duration_seconds: float
     before_direct_http: tuple[int, int]
     after_direct_http: tuple[int, int]
+    verifier_attempts: tuple[VerifierAttempt, ...]
 
 
 def _fictional_birth_profile() -> BirthProfile:
@@ -269,7 +282,35 @@ async def _execute_council(
         max_physical_llm_requests=MAX_NVIDIA_REQUESTS + 1,
     )
 
+    verifier_attempts: list[VerifierAttempt] = []
+
+    def trace_verifier(
+        draft_text: str,
+        fact_pack: dict[str, Any],
+        *,
+        apply_repair: bool = False,
+        allowed_source_ids: set[str] | None = None,
+        allowed_citations: set[str] | None = None,
+    ) -> SymbolicVerificationResult:
+        result = verify_and_repair_response(
+            draft_text,
+            fact_pack,
+            apply_repair=apply_repair,
+            allowed_source_ids=allowed_source_ids,
+            allowed_citations=allowed_citations,
+        )
+        verifier_attempts.append(
+            VerifierAttempt(
+                repair_requested=apply_repair,
+                passed=result.passed,
+                violation_codes=tuple(result.violations),
+                draft_text=draft_text,
+            )
+        )
+        return result
+
     with (
+        patch.object(council_nodes, "verify_and_repair_response", trace_verifier),
         patch.object(AstrologicalRuleRepository, "fetch_dense_candidates", dense),
         patch.object(AstrologicalRuleRepository, "fetch_sparse_candidates", sparse),
         patch.object(AstrologicalRuleRepository, "get_many_by_ids", hydrate),
@@ -300,6 +341,7 @@ async def _execute_council(
         duration_seconds=duration,
         before_direct_http=before,
         after_direct_http=after,
+        verifier_attempts=tuple(verifier_attempts),
     )
 
 
@@ -409,6 +451,24 @@ async def _live(api_key: str, *, show_answer: bool) -> int:
             return 1
 
     checks = _quality_gates(result, counts)
+    for index, attempt in enumerate(result.verifier_attempts, start=1):
+        # Report *why* the safety gate rejected the model. The source profile
+        # is fictional and the trace is ephemeral; no prompt/key is persisted.
+        categories = ",".join(
+            sorted({code.split(":", 1)[0] for code in attempt.violation_codes})
+        ) or "none"
+        print(
+            f"VERIFIER: pass={index} passed={attempt.passed} "
+            f"repair_requested={attempt.repair_requested} "
+            f"violations={len(attempt.violation_codes)} categories={categories}"
+        )
+        if not attempt.passed:
+            for code in attempt.violation_codes[:12]:
+                print(f"VERIFIER_CODE: pass={index} {code[:220]}")
+            if show_answer:
+                print(f"FICTIONAL_QA_REJECTED_DRAFT_{index}_BEGIN")
+                print(attempt.draft_text[:3000])
+                print(f"FICTIONAL_QA_REJECTED_DRAFT_{index}_END")
     for key, value in checks.items():
         print(f"{'PASS' if value else 'FAIL'}: {key}")
     print(
