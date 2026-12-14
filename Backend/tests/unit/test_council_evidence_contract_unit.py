@@ -30,6 +30,4 @@ def test_empty_retrieval_cannot_produce_model_citations() -> None:
 
 @pytest.mark.unit
 def test_unrecognized_rule_codes_do_not_become_evidence() -> None:
-    assert _allowlisted_specialist_rule_codes(
-        ["known", "wrong"], [{"rule_code": "KNOWN"}]
-    ) == []
+    assert _allowlisted_specialist_rule_codes(["known", "wrong"], [{"rule_code": "KNOWN"}]) == []
