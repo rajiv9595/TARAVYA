@@ -114,10 +114,7 @@ async def test_future_public_objects_do_not_inherit_data_api_grants(
         async with engine.begin() as conn:
             roles = ("anon", "authenticated")
             role_count = await conn.scalar(
-                sa.text(
-                    "SELECT count(*) FROM pg_roles "
-                    "WHERE rolname IN ('anon', 'authenticated')"
-                )
+                sa.text("SELECT count(*) FROM pg_roles WHERE rolname IN ('anon', 'authenticated')")
             )
             if role_count != len(roles):
                 # Developers may run integration tests against plain PostgreSQL.
