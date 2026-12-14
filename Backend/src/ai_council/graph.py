@@ -3,17 +3,24 @@
 from __future__ import annotations
 
 import asyncio
+import logging
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
+from time import perf_counter
 from typing import Any
 from uuid import UUID
 
+from langchain_core.runnables import RunnableLambda
 from langgraph.graph import END, START, StateGraph
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.ai_council.budget import BudgetedLLMProvider, ConsultationLLMBudget
+from src.ai_council.conversation_context import resolve_followup_context
 from src.ai_council.nodes import make_council_nodes
 from src.ai_council.state import AstroDomain, ConvergenceLabel, CouncilState, EmotionTone
 from src.core.exceptions import ExternalServiceError
 from src.integrations.gemini_client import LLMProvider
+from src.integrations.llm_usage import ConsultationProviderUsage, bind_consultation_usage
 from src.services.rag_service import HybridRAGService
 
 
@@ -37,7 +44,7 @@ class CouncilExecutionResult:
 
 
 def _route_after_node0(state: CouncilState) -> str:
-    if state.get("safety_bypass") or state.get("is_greeting"):
+    if state.get("safety_bypass") or state.get("is_greeting") or state.get("is_direct_fact"):
         return "end"
     return "rag"
 
@@ -46,6 +53,29 @@ def _route_after_verifier(state: CouncilState) -> str:
     if state.get("needs_retry"):
         return "retry_judge"
     return "end"
+
+
+logger = logging.getLogger("taravya.ai.council")
+
+
+def _timed_node(
+    stage: str, node: Callable[[CouncilState], Awaitable[dict[str, Any]]]
+) -> Callable[[CouncilState], Awaitable[dict[str, Any]]]:
+    """Log stage duration without storing prompts, birth details, or provider secrets."""
+
+    async def measured(state: CouncilState) -> dict[str, Any]:
+        start = perf_counter()
+        try:
+            result: dict[str, Any] = await node(state)
+            return result
+        finally:
+            logger.info(
+                "ai_council_stage_duration stage=%s elapsed_ms=%.1f",
+                stage,
+                (perf_counter() - start) * 1000,
+            )
+
+    return measured
 
 
 def build_council_graph(
@@ -63,11 +93,14 @@ def build_council_graph(
         router_llm_provider=router_llm_provider,
     )
     graph = StateGraph(CouncilState)
-    graph.add_node("node_emotion_intent_router", nodes["node_emotion_intent_router"])
-    graph.add_node("node_hybrid_rag", nodes["node_hybrid_rag"])
-    graph.add_node("node_specialists_fanout", nodes["node_specialists_fanout"])
-    graph.add_node("node_convergence_judge", nodes["node_convergence_judge"])
-    graph.add_node("node_symbolic_verifier", nodes["node_symbolic_verifier"])
+    for stage in (
+        "node_emotion_intent_router",
+        "node_hybrid_rag",
+        "node_specialists_fanout",
+        "node_convergence_judge",
+        "node_symbolic_verifier",
+    ):
+        graph.add_node(stage, RunnableLambda(_timed_node(stage, nodes[stage])))
 
     graph.add_edge(START, "node_emotion_intent_router")
     graph.add_conditional_edges(
@@ -97,8 +130,14 @@ class NeuroSymbolicCouncilService:
         rag_service: HybridRAGService,
         router_llm_provider: LLMProvider | None = None,
         total_timeout_seconds: float = 120.0,
+        max_logical_llm_calls: int | None = None,
+        max_requested_output_tokens: int | None = None,
+        max_physical_llm_requests: int | None = None,
     ) -> None:
         self._total_timeout_seconds = total_timeout_seconds
+        self._max_physical_llm_requests = max_physical_llm_requests
+        self._max_logical_llm_calls = max_logical_llm_calls
+        self._max_requested_output_tokens = max_requested_output_tokens
         self._session = session
         self._llm_provider = llm_provider
         self._router_llm_provider = router_llm_provider or llm_provider
@@ -115,23 +154,39 @@ class NeuroSymbolicCouncilService:
         kp_horary_number: int | None = None,
     ) -> CouncilExecutionResult:
         """Execute the full Multi-Agent Council graph for one user turn."""
+        council_provider: LLMProvider = self._llm_provider
+        router_provider: LLMProvider = self._router_llm_provider
+        if self._max_logical_llm_calls is not None or self._max_requested_output_tokens is not None:
+            budget = ConsultationLLMBudget(
+                max_logical_calls=self._max_logical_llm_calls,
+                max_requested_output_tokens=self._max_requested_output_tokens,
+            )
+            council_provider = BudgetedLLMProvider(self._llm_provider, budget)
+            router_provider = BudgetedLLMProvider(self._router_llm_provider, budget)
         app_graph = build_council_graph(
             session=self._session,
-            llm_provider=self._llm_provider,
+            llm_provider=council_provider,
             rag_service=self._rag_service,
-            router_llm_provider=self._router_llm_provider,
+            router_llm_provider=router_provider,
         )
+        followup = resolve_followup_context(user_message, conversation_history or [])
         initial_state: CouncilState = {
             "profile_id": str(profile_id),
             "session_id": str(session_id),
             "user_message": user_message,
+            "contextualized_question": (
+                followup.contextualized_question if followup is not None else user_message
+            ),
+            "followup_domain": followup.domain if followup is not None else None,
             "conversation_history": (conversation_history or [])[-10:],
             "kp_horary_number": kp_horary_number,
             "fact_pack": fact_pack,
         }
+        usage = ConsultationProviderUsage(max_physical_requests=self._max_physical_llm_requests)
         try:
-            async with asyncio.timeout(self._total_timeout_seconds):
-                final_state: dict[str, Any] = await app_graph.ainvoke(initial_state)
+            with bind_consultation_usage(usage):
+                async with asyncio.timeout(self._total_timeout_seconds):
+                    final_state: dict[str, Any] = await app_graph.ainvoke(initial_state)
         except TimeoutError as exc:
             raise ExternalServiceError(
                 "The consultation took too long. Please try again with a narrower question.",
@@ -139,6 +194,31 @@ class NeuroSymbolicCouncilService:
                 status_code=504,
                 is_transient=True,
             ) from exc
+        finally:
+            # Only sanitized numeric metrics: no prompts, profiles, birth data,
+            # response text or API keys. Includes requests that timed out.
+            counts = usage.safe_snapshot()
+            logger.info(
+                "ai_council_provider_usage physical_requests=%d gemini_requests=%d "
+                "fallback_requests=%d http_success=%d http_429=%d http_503=%d "
+                "http_other_errors=%d timeouts=%d transport_errors=%d "
+                "reported_usage_responses=%d unreported_usage_responses=%d "
+                "reported_input_tokens=%d reported_output_tokens=%d reported_total_tokens=%d",
+                counts["physical_requests"],
+                counts["gemini_requests"],
+                counts["fallback_requests"],
+                counts["http_success"],
+                counts["http_429"],
+                counts["http_503"],
+                counts["http_other_errors"],
+                counts["timeouts"],
+                counts["transport_errors"],
+                counts["reported_usage_responses"],
+                counts["unreported_usage_responses"],
+                counts["reported_input_tokens"],
+                counts["reported_output_tokens"],
+                counts["reported_total_tokens"],
+            )
 
         return CouncilExecutionResult(
             response_text=str(
@@ -155,5 +235,12 @@ class NeuroSymbolicCouncilService:
             cited_rules=list(final_state.get("cited_rules", [])),
             cited_case_studies=list(final_state.get("cited_case_studies", [])),
             verification_report=dict(final_state.get("verification_report", {})),
-            model_name=self._llm_provider.model_name,
+            model_name=(
+                "deterministic-fact-pack"
+                if final_state.get("is_direct_fact")
+                else (
+                    getattr(self._llm_provider, "last_used_model", None)
+                    or self._llm_provider.model_name
+                )
+            ),
         )

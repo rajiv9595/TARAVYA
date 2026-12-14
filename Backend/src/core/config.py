@@ -125,17 +125,39 @@ class Settings(BaseSettings):
     gemini_council_timeout_seconds: float = Field(default=60.0, gt=1.0, le=180.0)
     gemini_transient_retry_attempts: int = Field(default=2, ge=0, le=5)
     gemini_transient_retry_delay_seconds: float = Field(default=1.5, ge=0.0, le=15.0)
+    # Opt-in process-local cooldown after Gemini chat HTTP 429; 0 retains legacy behavior.
+    gemini_chat_quota_cooldown_seconds: float = Field(default=0.0, ge=0.0, le=300.0)
     fallback_llm_base_url: str | None = Field(default=None)
     fallback_llm_api_key: SecretStr | None = Field(default=None)
     fallback_llm_models: Annotated[list[str], NoDecode] = Field(
         default_factory=lambda: [
-            "nvidia/nemotron-3.5-bolt-e4b",
-            "poolside/laguna-xs-2.1",
+            # Confirmed reachable (HTTP 200) in a direct NVIDIA API smoke test.
             "nvidia/nemotron-3.5-lightning-30b-a3b",
+            "poolside/laguna-xs-2.1",
+            # Returned HTTP 400: DEGRADED function cannot be invoked.
+            "nvidia/nemotron-3.5-bolt-e4b",
         ]
     )
     fallback_llm_timeout_seconds: float = Field(default=45.0, gt=0.5, le=180.0)
+    # Opt-in: only supported NVIDIA Lightning requests receive this parameter.
+    # None preserves prior behavior; never enable globally without staged tests.
+    fallback_llm_reasoning_budget_tokens: int | None = Field(default=None, ge=0, le=4096)
     llm_provider_order: str = Field(default="gemini,fallback")
+    # A timed-out Gemini request must leave enough budget to try NVIDIA before
+    # the enclosing consultation (120s) expires. Values can be tuned by env.
+    llm_router_primary_attempt_timeout_seconds: float = Field(default=12.0, gt=0.1, le=120.0)
+    llm_router_chain_timeout_seconds: float = Field(default=25.0, gt=0.1, le=120.0)
+    llm_council_primary_attempt_timeout_seconds: float = Field(default=25.0, gt=0.1, le=120.0)
+    llm_council_chain_timeout_seconds: float = Field(default=55.0, gt=0.1, le=120.0)
+    # Optional limits across one consultation; unset preserves existing deep analysis.
+    # These meter logical LLM operations/requested output, not physical retries or billable usage.
+    llm_consultation_max_logical_calls: int | None = Field(default=None, ge=1, le=64)
+    llm_consultation_max_requested_output_tokens: int | None = Field(
+        default=None, ge=1024, le=262144
+    )
+    # Counts actual Council chat HTTP attempts, including fallback/retries.
+    # None disables the cap while retaining safe per-turn usage counters.
+    llm_consultation_max_physical_requests: int | None = Field(default=None, ge=1, le=128)
     embedding_dimension: int = Field(default=768, ge=64, le=3072)
     dev_emails: Annotated[list[str], NoDecode] = Field(default_factory=list)
 

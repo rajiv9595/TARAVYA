@@ -105,7 +105,12 @@ async def test_golden_28_case_offline_suite_scores_and_guardrails() -> None:
     assert report["pass_rate_pct"] == 100.0
     assert report["verifier_pass_pct"] == 100.0
     assert report["false_positive_pct"] == 0.0
-    assert report["conflict_recall_pct"] == 100.0
+    missed_signals = [
+        (case["case_id"], case["conflict_recall_pct"])
+        for case in report["cases"]
+        if case["conflict_recall_pct"] < 100.0
+    ]
+    assert report["conflict_recall_pct"] == 100.0, missed_signals
     assert report["guardrail_compliance_pct"] == 100.0
     assert report["scoped_rag_precision_pct"] >= 75.0
     assert report["error_count"] == 0

@@ -87,6 +87,10 @@ class CouncilState(TypedDict, total=False):
     profile_id: str
     session_id: str
     user_message: str
+    # Deterministic topic continuity for short elliptical follow-ups. The
+    # original user_message remains authoritative and used for safety checks.
+    contextualized_question: str
+    followup_domain: AstroDomain | None
     conversation_history: list[dict[str, str]]
     kp_horary_number: int | None
     fact_pack: dict[str, Any]
@@ -96,10 +100,14 @@ class CouncilState(TypedDict, total=False):
     domain: AstroDomain
     rag_domain: str
     is_greeting: bool
+    is_direct_fact: bool
     safety_bypass: bool
     deep_rethink_mode: bool
     compassionate_remedy_mode: bool
     active_systems: list[str]
+    response_depth: str
+    response_style: str
+    routing_reason_codes: list[str]
 
     # Node 1: Hybrid RAG Knowledge Retrieval + Approved Analog Precedents
     cited_rules: list[dict[str, Any]]

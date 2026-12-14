@@ -12,6 +12,7 @@ from typing import Any, Final
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.ai_council.planning import plan_consultation
 from src.ai_council.state import (
     VALID_ASTRO_DOMAINS,
     VALID_EMOTION_TONES,
@@ -289,6 +290,19 @@ def _filter_rules_for_specialist(
     ]
 
 
+def _allowlisted_specialist_rule_codes(
+    requested: Any, scoped_rules: list[dict[str, Any]]
+) -> list[str]:
+    """A model cannot claim a rule it did not receive as cited evidence."""
+    valid = {
+        str(rule["rule_code"])
+        for rule in scoped_rules
+        if isinstance(rule, dict) and isinstance(rule.get("rule_code"), str)
+    }
+    proposed = _coerce_str_list(requested, max_items=8, max_len=96)
+    return [code for code in proposed if code in valid]
+
+
 def _as_dict(val: Any) -> dict[str, Any]:
     return val if isinstance(val, dict) else {}
 
@@ -442,23 +456,42 @@ def _build_greeting_response(*, kind: str, fact_pack: dict[str, Any]) -> str:
     )
 
 
-def _select_active_systems(
-    *,
-    emotion: EmotionTone,
-    domain: AstroDomain,
-    kp_horary_number: int | None,
-) -> list[str]:
-    if emotion == "angry_skeptical":
-        return ["parashari", "kp", "jaimini", "gochar_varshaphal"]
-    if emotion == "urgent_decision":
-        return ["kp", "gochar_varshaphal", "parashari"]
-    if emotion == "worried_anxious":
-        return ["parashari", "gochar_varshaphal", "kp"]
+_DIRECT_CHART_FACT_RE: Final[re.Pattern[str]] = re.compile(
+    r"^\s*(?:(?:hi|hello)[,!]?\s+)?"
+    r"(?:(?:what(?:'s| is)|which is|tell me|please tell me|show me)\s+)"
+    r"(?:(?:my|the)\s+)?"
+    r"(?P<fact>moon sign|janma rashi|lagna|ascendant|rising sign)"
+    r"[\s?.!]*$",
+    re.IGNORECASE,
+)
+
+
+def _direct_chart_fact_response(
+    *, message: str, fact_pack: dict[str, Any], kp_horary_number: int | None
+) -> str | None:
+    """Return a bounded verified chart fact without consuming external LLM calls."""
     if kp_horary_number is not None:
-        return ["kp", "parashari", "gochar_varshaphal"]
-    if domain in ("career", "marriage", "finance", "timing"):
-        return ["parashari", "kp", "jaimini", "gochar_varshaphal"]
-    return ["parashari", "kp", "gochar_varshaphal"]
+        return None
+    match = _DIRECT_CHART_FACT_RE.fullmatch(message.strip())
+    if match is None:
+        return None
+    parashari = fact_pack.get("parashari")
+    if not isinstance(parashari, dict):
+        return None
+    name = match.group("fact").lower()
+    if name in ("moon sign", "janma rashi"):
+        raw = parashari.get("moon_rashi")
+        prefix = "Your Moon sign (Janma Rashi)"
+    else:
+        raw = parashari.get("lagna_rashi")
+        prefix = "Your Vedic ascendant (Lagna)"
+    if (
+        not isinstance(raw, str)
+        or raw.strip().lower() in {"unknown", "n/a"}
+        or re.fullmatch(r"[A-Za-z][A-Za-z -]{1,39}", raw) is None
+    ):
+        return None
+    return f"{prefix} is **{raw.strip()}**."
 
 
 def _coerce_emotion(raw: Any) -> EmotionTone:
@@ -611,8 +644,54 @@ def make_council_nodes(
                 },
             }
 
+        # A pure chart-fact lookup needs neither RAG nor expensive specialist LLMs.
+        # The value comes exclusively from the deterministic Fact-Pack.
+        direct_reply = (
+            None
+            if precheck_distress
+            else _direct_chart_fact_response(
+                message=user_message,
+                fact_pack=state.get("fact_pack", {}),
+                kp_horary_number=kp_horary_number,
+            )
+        )
+        if direct_reply is not None:
+            return {
+                "emotion_state": "calm_curious",
+                "domain": "general",
+                "rag_domain": "general",
+                "is_greeting": False,
+                "is_direct_fact": True,
+                "safety_bypass": False,
+                "deep_rethink_mode": False,
+                "compassionate_remedy_mode": False,
+                "active_systems": [],
+                "response_depth": "brief",
+                "response_style": "direct",
+                "routing_reason_codes": ["deterministic_chart_fact"],
+                "retry_count": 0,
+                "needs_retry": False,
+                "cited_rules": [],
+                "cited_case_studies": [],
+                "specialist_opinions": [],
+                "convergence_score": 1.0,
+                "convergence_label": "high_convergence",
+                "draft_response": direct_reply,
+                "final_response": direct_reply,
+                "verification_report": {
+                    "passed": True,
+                    "checks_run": 0,
+                    "violations": [],
+                    "repaired": False,
+                    "is_greeting": False,
+                    "is_direct_fact": True,
+                    "fact_source": "deterministic_fact_pack",
+                },
+            }
+
         prompt_payload = {
             "user_message": user_message,
+            "contextualized_question": state.get("contextualized_question", user_message),
             "recent_history": history[-4:],
             "has_kp_horary": kp_horary_number is not None,
         }
@@ -637,18 +716,25 @@ def make_council_nodes(
             "severe_distress" if precheck_distress else _coerce_emotion(routed.get("emotion_state"))
         )
         domain = _coerce_domain(routed.get("domain"))
+        inherited_domain = state.get("followup_domain")
+        if inherited_domain is not None:
+            # The original message was conservatively classified as elliptical
+            # and the inherited topic comes only from prior USER messages.
+            domain = inherited_domain
         safety_bypass = emotion == "severe_distress"
         deep_rethink = emotion == "angry_skeptical"
         compassionate = emotion == "worried_anxious"
-        active_systems = (
-            []
+        plan = (
+            None
             if safety_bypass
-            else _select_active_systems(
-                emotion=emotion,
+            else plan_consultation(
+                message=user_message,
                 domain=domain,
+                emotion=emotion,
                 kp_horary_number=kp_horary_number,
             )
         )
+        active_systems = list(plan.active_systems) if plan is not None else []
         rag_domain = normalize_domain_for_rag(domain)
 
         result: dict[str, Any] = {
@@ -660,6 +746,14 @@ def make_council_nodes(
             "deep_rethink_mode": deep_rethink,
             "compassionate_remedy_mode": compassionate,
             "active_systems": active_systems,
+            "response_depth": plan.response_depth if plan is not None else "brief",
+            "response_style": plan.response_style if plan is not None else "supportive",
+            "routing_reason_codes": (
+                list(plan.reason_codes)
+                + (["contextual_followup_topic"] if state.get("followup_domain") else [])
+                if plan is not None
+                else []
+            ),
             "retry_count": 0,
             "needs_retry": False,
         }
@@ -687,7 +781,7 @@ def make_council_nodes(
         domain = state.get("domain", "general")
         fact_pack = state.get("fact_pack", {})
         query_seed, signal_tokens = build_fact_pack_rag_query(
-            user_message=state["user_message"],
+            user_message=state.get("contextualized_question") or state["user_message"],
             domain=domain,
             fact_pack=fact_pack,
             max_chars=800,
@@ -903,6 +997,7 @@ def make_council_nodes(
         prompt_data = {
             "system": system_key,
             "user_message": state["user_message"],
+            "contextualized_question": state.get("contextualized_question", state["user_message"]),
             "domain": state.get("domain", "general"),
             "deep_rethink_mode": bool(state.get("deep_rethink_mode", False)),
             "compassionate_remedy_mode": bool(state.get("compassionate_remedy_mode", False)),
@@ -948,7 +1043,9 @@ def make_council_nodes(
             ],
             "timing_window": str(raw.get("timing_window") or "Current active period").strip()[:400],
             "cited_facts": _coerce_str_list(raw.get("cited_facts"), max_items=10, max_len=240),
-            "cited_rule_ids": _coerce_str_list(raw.get("cited_rule_ids"), max_items=8, max_len=96),
+            "cited_rule_ids": _allowlisted_specialist_rule_codes(
+                raw.get("cited_rule_ids"), scoped_rules
+            ),
             "cancellations_applied": _coerce_str_list(
                 raw.get("cancellations_applied"), max_items=6, max_len=240
             ),
@@ -1026,9 +1123,12 @@ def make_council_nodes(
 
         judge_payload: dict[str, Any] = {
             "user_message": state["user_message"],
+            "contextualized_question": state.get("contextualized_question", state["user_message"]),
             "conversation_history": state.get("conversation_history", [])[-10:],
             "emotion_state": state.get("emotion_state", "calm_curious"),
             "domain": state.get("domain", "general"),
+            "response_depth": state.get("response_depth", "balanced"),
+            "response_style": state.get("response_style", "conversational"),
             "deep_rethink_mode": deep_rethink,
             "compassionate_remedy_mode": compassionate,
             "convergence_score": score,
@@ -1045,22 +1145,43 @@ def make_council_nodes(
             judge_payload["fix_verifier_violations"] = prior_hints or prior_violations
 
         tone_instruction = (
-            "Adopt a warm, reassuring, grounded Jyotish tone: acknowledge what feels heavy first, trace "
-            "when relief arrives through active Dasha/Mudda and Gochar windows, and guide calmly toward safe "
-            "Mantra (in a markdown blockquote) and Daan while gently explaining why excluded gemstones are avoided."
+            "Acknowledge the user's concern briefly and sincerely, without assuming they are in "
+            "crisis or claiming that planetary patterns determine their future. Prioritize useful, "
+            "practical guidance and avoid frightening or absolute predictions."
             if compassionate
             else (
-                "Adopt a lucid, authoritative, evidence-rich classical Jyotish voice—ground every claim cleanly "
-                "in verified Rashis, lordships, Dashas, Gochar bindus, and KP sub-lords with zero fluff."
+                "Take skeptical questions seriously: explain what the chart facts and cited "
+                "traditional rules do and do not establish, without pretending astrology is "
+                "scientifically validated."
                 if deep_rethink
-                else "Respond as a warm, insightful Jyotish scholar answering the user's question directly—connect "
-                "the planetary mechanisms ('why') across systems into clear takeaways, timing windows, and calm practical guidance."
+                else "Match the user's wording and level of technical familiarity naturally."
             )
         )
+        response_depth = state.get("response_depth", "balanced")
+        response_style = state.get("response_style", "conversational")
+        if response_depth == "brief":
+            format_instruction = (
+                "Give a direct, concise answer in natural sentences. Skip report headings, "
+                "multi-system exposition, unrelated timing, and remedies unless requested. "
+                "Use only facts actually supplied in the Fact-Pack; if unavailable, say so."
+            )
+        elif response_depth == "deep":
+            format_instruction = (
+                "Provide a careful, detailed analysis of exactly the requested subjects and "
+                "methods. Organize with headings only when they improve readability. Reconcile "
+                "meaningful disagreements using specialist opinions and their cited facts; "
+                "distinguish traditional interpretation from observed or guaranteed outcomes."
+            )
+        else:
+            format_instruction = (
+                "Answer conversationally with enough explanation to address the question, "
+                "not a mandatory report outline. Use paragraphs or headings only when useful; "
+                "avoid needless repetition, irrelevant methods, and unsolicited remedies."
+            )
         muhurta_instruction = (
-            " When fact_pack.muhurta is present, explain the electional window calmly using only "
-            "Uttama (Best) / Shubha (Good) / Avoid Date language, auspicious_highlights, or avoid_reasons_plain "
-            "with ZERO numeric /100 scores, and distinguish Muhurta Lagna clearly from natal Lagna."
+            " When fact_pack.muhurta is present, explain electional windows using only "
+            "Uttama (Best), Shubha (Good), or Avoid Date language and the supplied reasons. "
+            "Do not invent numeric /100 scores; distinguish Muhurta Lagna from natal Lagna."
             if "muhurta" in fact_pack
             else ""
         )
@@ -1069,36 +1190,31 @@ def make_council_nodes(
             if is_retry and prior_violations
             else ""
         )
-
         judge_sys = (
-            "CONVERGENCE_JUDGE: Deliver an authoritative, deeply reasoned TARAVYA Jyotish consultation in clean Markdown "
-            "using this Executive Consultation Format:\n"
-            "1. **Direct Verdict First**: Open immediately (do NOT output a one-word greeting) with 2-3 clear sentences "
-            "directly answering the user's exact question and time horizon.\n"
-            "2. **Multi-System Proof & Conflict Resolution** (`###` subheadings / concise bullets): Synthesize converged proof "
-            "across Parashari (house lords, D-1/D-9/D-10, Shadbala, Neecha Bhanga, aspects, yogas, Ashtakavarga, Dashas), KP "
-            "(cusp sub-lords and house_significator_tiers levels A-D), Jaimini (AK/AmK/DK, Karakamsha, Upapada, rashi_aspects, Chara Dasha), "
-            "and Gochar/Varshaphal (transits, Vedha, Sade Sati, Varsheshwar, Mudda Dasha, and optional Sumuhurtam). "
-            "Reconcile any divergent stances, `cancellations_applied`, and `tensions_and_caveats` using `conflict_synthesis`, "
-            "weaving in cited_rules (`condition_json`, `effect_text`, `cancellations`, `conflict_notes`, `remedy_or_guidance`, `provenance`) "
-            "and cited_case_studies.\n"
-            "3. **Actionable Timing Windows**: Give concrete date/window guidance citing active Mahadasha, Antardasha, "
-            "Pratyantardasha, next_antardasha, Mudda Dasha end dates, or Gochar periods from fact_pack.\n"
-            "4. **Safe Guidance & Remedies** (when helpful or requested): Offer practical steps plus safe Mantra (in a `>` "
-            "blockquote) and Daan, calmly noting any excluded gemstones without recommending unsafe gemstones.\n"
-            "Keep headings cleanly structured, bold key astrological factors, never repeat identical phrasing, and "
-            "ensure a complete multi-paragraph answer.\n"
-            f"{_CALC_LOCK_GUARD} {_ANALOG_PRECEDENT_GUARD} {_CONFLICT_SYNTHESIS_RULE} {_SCHOLAR_STYLE_RULES} "
-            f"{tone_instruction}{muhurta_instruction}{retry_instruction}"
+            "CONVERGENCE_JUDGE: Answer the user's current question directly using only verified "
+            "Fact-Pack data, relevant specialist findings, and genuinely retrieved sources. "
+            "Never use a fixed consultation template or automatically enumerate all astrology "
+            "systems. Do not manufacture facts, timing windows, sources, confidence percentages, "
+            "or promises of future outcomes. Cite sources only when they are present and relevant. "
+            "Explain contradictory signals when material, without hiding meaningful uncertainty. "
+            "Do not introduce gemstones, Mantra, Daan, or other remedies unless the question "
+            "calls for them. Handle follow-ups in their conversational context. "
+            f"RESPONSE_PROFILE: depth={response_depth}, style={response_style}. "
+            f"{format_instruction} {tone_instruction} "
+            f"{_CALC_LOCK_GUARD} {_ANALOG_PRECEDENT_GUARD} "
+            f"{_CONFLICT_SYNTHESIS_RULE} {_SCHOLAR_STYLE_RULES} "
+            f"{muhurta_instruction}{retry_instruction}"
         )
         draft_text = await _call_provider_with_optional_kwargs(
             llm_provider.generate_text,
             system_prompt=judge_sys,
             user_prompt=f"<COUNCIL_INPUT>{json.dumps(judge_payload)}</COUNCIL_INPUT>",
             temperature=0.2 if not deep_rethink else 0.12,
-            max_output_tokens=8192,
-            thinking_level="HIGH",
-            min_output_chars=150,
+            max_output_tokens=2048
+            if response_depth == "brief"
+            else (8192 if response_depth == "deep" else 4096),
+            thinking_level="MEDIUM" if response_depth == "brief" else "HIGH",
+            min_output_chars=40 if response_depth == "brief" else 120,
         )
 
         return {
