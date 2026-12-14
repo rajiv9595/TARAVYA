@@ -42,9 +42,13 @@ _BACKEND_TABLES: tuple[str, ...] = (
 
 def upgrade() -> None:
     bind = op.get_bind()
-    present_roles = bind.execute(
-        sa.text("SELECT rolname FROM pg_roles WHERE rolname IN ('anon', 'authenticated')")
-    ).scalars().all()
+    present_roles = (
+        bind.execute(
+            sa.text("SELECT rolname FROM pg_roles WHERE rolname IN ('anon', 'authenticated')")
+        )
+        .scalars()
+        .all()
+    )
 
     for table_name in _BACKEND_TABLES:
         # RLS blocks access even when an inherited PUBLIC grant exists.
@@ -52,9 +56,7 @@ def upgrade() -> None:
         for role_name in present_roles:
             # The only dynamic role names are restricted by the SQL query above.
             op.execute(
-                sa.text(
-                    f'REVOKE ALL PRIVILEGES ON TABLE public."{table_name}" FROM "{role_name}"'
-                )
+                sa.text(f'REVOKE ALL PRIVILEGES ON TABLE public."{table_name}" FROM "{role_name}"')
             )
 
     for role_name in present_roles:
