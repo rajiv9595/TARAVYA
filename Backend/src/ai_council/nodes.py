@@ -703,21 +703,29 @@ def make_council_nodes(
             "If self-harm or severe emotional crisis is present, output 'severe_distress'."
         )
         usr_prompt = f"<COUNCIL_INPUT>{json.dumps(prompt_payload)}</COUNCIL_INPUT>"
-        routed = await _call_provider_with_optional_kwargs(
-            router_llm.generate_json,
-            system_prompt=sys_prompt,
-            user_prompt=usr_prompt,
-            temperature=0.05,
-            max_output_tokens=1024,
-            thinking_level="LOW",
-        )
+        if precheck_distress:
+            # The deterministic safety check is sufficient. A crisis response
+            # must not depend on provider latency, quota, or availability.
+            routed: dict[str, Any] = {
+                "emotion_state": "severe_distress",
+                "domain": "general",
+            }
+        else:
+            routed = await _call_provider_with_optional_kwargs(
+                router_llm.generate_json,
+                system_prompt=sys_prompt,
+                user_prompt=usr_prompt,
+                temperature=0.05,
+                max_output_tokens=1024,
+                thinking_level="LOW",
+            )
 
         emotion: EmotionTone = (
             "severe_distress" if precheck_distress else _coerce_emotion(routed.get("emotion_state"))
         )
         domain = _coerce_domain(routed.get("domain"))
         inherited_domain = state.get("followup_domain")
-        if inherited_domain is not None:
+        if inherited_domain is not None and not precheck_distress:
             # The original message was conservatively classified as elliptical
             # and the inherited topic comes only from prior USER messages.
             domain = inherited_domain
