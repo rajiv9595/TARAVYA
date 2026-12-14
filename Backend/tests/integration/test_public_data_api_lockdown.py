@@ -112,14 +112,14 @@ async def test_future_public_objects_do_not_inherit_data_api_grants(
     engine = create_async_db_engine(integration_settings)
     try:
         async with engine.begin() as conn:
-            role_rows = await conn.execute(
+            roles = ("anon", "authenticated")
+            role_count = await conn.scalar(
                 sa.text(
-                    "SELECT rolname FROM pg_roles "
-                    "WHERE rolname IN ('anon', 'authenticated') ORDER BY rolname"
+                    "SELECT count(*) FROM pg_roles "
+                    "WHERE rolname IN ('anon', 'authenticated')"
                 )
             )
-            roles: list[str] = [str(value) for value in role_rows.scalars().all()]
-            if len(roles) != 2:
+            if role_count != len(roles):
                 # Developers may run integration tests against plain PostgreSQL.
                 # GitHub CI deliberately creates both roles before migration 0009.
                 if os.getenv("CI") == "true":
