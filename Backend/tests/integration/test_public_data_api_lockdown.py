@@ -77,5 +77,25 @@ async def test_backend_public_tables_have_rls_and_no_data_api_grants(
                 )
             ).all()
             assert all(not any(row[2:]) for row in exposed)
+
+            # The CI fixture grants sequence privileges before the 0009 upgrade.
+            # Confirm the migration also removes those indirect write capabilities.
+            sequence_grants = (
+                await conn.execute(
+                    sa.text(
+                        """
+                        SELECT r.rolname, c.relname,
+                               has_sequence_privilege(r.rolname, c.oid, 'USAGE'),
+                               has_sequence_privilege(r.rolname, c.oid, 'SELECT'),
+                               has_sequence_privilege(r.rolname, c.oid, 'UPDATE')
+                          FROM pg_roles r CROSS JOIN pg_class c
+                         WHERE r.rolname IN ('anon', 'authenticated')
+                           AND c.relnamespace = 'public'::regnamespace
+                           AND c.relkind = 'S'
+                        """
+                    )
+                )
+            ).all()
+            assert all(not any(row[2:]) for row in sequence_grants)
     finally:
         await engine.dispose()
