@@ -454,9 +454,9 @@ async def _live(api_key: str, *, show_answer: bool) -> int:
     for index, attempt in enumerate(result.verifier_attempts, start=1):
         # Report *why* the safety gate rejected the model. The source profile
         # is fictional and the trace is ephemeral; no prompt/key is persisted.
-        categories = ",".join(
-            sorted({code.split(":", 1)[0] for code in attempt.violation_codes})
-        ) or "none"
+        categories = (
+            ",".join(sorted({code.split(":", 1)[0] for code in attempt.violation_codes})) or "none"
+        )
         print(
             f"VERIFIER: pass={index} passed={attempt.passed} "
             f"repair_requested={attempt.repair_requested} "
