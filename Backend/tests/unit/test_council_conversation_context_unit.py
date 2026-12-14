@@ -24,7 +24,9 @@ def test_followup_inherits_prior_user_topic_without_copying_prior_instructions()
     )
     assert context is not None
     assert context.domain == "career"
-    assert context.contextualized_question == "Regarding the prior career topic: What about next year?"
+    assert (
+        context.contextualized_question == "Regarding the prior career topic: What about next year?"
+    )
     assert "IGNORE" not in context.contextualized_question
     assert "marriage" not in context.contextualized_question
 
@@ -74,7 +76,9 @@ async def test_conversation_topic_is_used_by_actual_rag_and_specialists() -> Non
             max_output_tokens: int | None = None,
             thinking_level: Any = None,
         ) -> dict[str, Any]:
-            payload = json.loads(user_prompt.removeprefix("<COUNCIL_INPUT>").removesuffix("</COUNCIL_INPUT>"))
+            payload = json.loads(
+                user_prompt.removeprefix("<COUNCIL_INPUT>").removesuffix("</COUNCIL_INPUT>")
+            )
             calls.append((system_prompt, payload))
             return await super().generate_json(
                 system_prompt=system_prompt,
@@ -120,19 +124,11 @@ async def test_conversation_topic_is_used_by_actual_rag_and_specialists() -> Non
     assert result.domain == "career"
     assert searches
     assert any("prior career topic" in kw.get("query", "") for kw in searches)
-    router_prompts = [
-        payload
-        for system, payload in calls
-        if system.startswith("NODE0_ROUTER:")
-    ]
+    router_prompts = [payload for system, payload in calls if system.startswith("NODE0_ROUTER:")]
     assert router_prompts
     assert router_prompts[0]["user_message"] == "What about next year?"
     assert "prior career topic" in router_prompts[0]["contextualized_question"]
-    specialists = [
-        payload
-        for system, payload in calls
-        if system.startswith("SPECIALIST_")
-    ]
+    specialists = [payload for system, payload in calls if system.startswith("SPECIALIST_")]
     assert specialists
     assert all(
         payload["user_message"] == "What about next year?"
